@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Arcade Portal // Standalone Web Collection</title>
+    <style>
+        :root {
+            --bg-color: #080a0f;
+            --card-bg: #111420;
+            --border-color: #1f2438;
+            --accent-green: #00ff66;
+            --accent-neon: #bf55ec; /* Vibrant Purple/Neon */
+            --text-color: #f0f3f5;
+            --text-muted: #79829a;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            background-image: linear-gradient(rgba(17, 20, 32, 0.5) 1px, transparent 1px),
+                              linear-gradient(90deg, rgba(17, 20, 32, 0.5) 1px, transparent 1px);
+            background-size: 30px 30px;
+            color: var(--text-color);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 3rem 1rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+            max-width: 600px;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            color: var(--text-color);
+            margin-bottom: 0.75rem;
+            text-shadow: 0 0 15px rgba(191, 85, 236, 0.3);
+        }
+
+        header p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            letter-spacing: 0.5px;
+        }
+
+        .arcade-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 2.5rem;
+            width: 100%;
+            max-width: 1100px;
+            padding: 0 1rem;
+        }
+
+        .game-card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 14px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1), 
+                        border-color 0.25s ease, 
+                        box-shadow 0.25s ease;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        /* Unique hover effects per card variant */
+        .game-card.variant-green:hover {
+            transform: translateY(-6px);
+            border-color: var(--accent-green);
+            box-shadow: 0 12px 30px rgba(0, 255, 102, 0.15);
+        }
+
+        .game-card.variant-neon:hover {
+            transform: translateY(-6px);
+            border-color: var(--accent-neon);
+            box-shadow: 0 12px 30px rgba(191, 85, 236, 0.15);
+        }
+
+        .game-thumbnail {
+            height: 180px;
+            background: linear-gradient(135deg, #151926, #080a0f);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3.5rem;
+            border-bottom: 1px solid var(--border-color);
+            position: relative;
+        }
+
+        /* Subtle wireframe overlay accent on image boxes */
+        .game-thumbnail::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px);
+            background-size: 100% 8px;
+        }
+
+        .game-info {
+            padding: 1.75rem;
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+        }
+
+        .game-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-bottom: 0.75rem;
+            letter-spacing: 0.5px;
+        }
+
+        .variant-green .game-title { color: #f0f3f5; }
+        .variant-neon .game-title { color: #f0f3f5; }
+
+        .game-description {
+            font-size: 0.95rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+            margin-bottom: 1.75rem;
+            flex-grow: 1;
+        }
+
+        .launch-btn {
+            background-color: transparent;
+            padding: 0.7rem 1.2rem;
+            border-radius: 8px;
+            font-weight: 600;
+            text-align: center;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 1.5px;
+            transition: background-color 0.2s, color 0.2s, border-color 0.2s;
+        }
+
+        .variant-green .launch-btn {
+            border: 1px solid var(--accent-green);
+            color: var(--accent-green);
+        }
+
+        .variant-neon .launch-btn {
+            border: 1px solid var(--accent-neon);
+            color: var(--accent-neon);
+        }
+
+        .game-card.variant-green:hover .launch-btn {
+            background-color: var(--accent-green);
+            color: var(--bg-color);
+        }
+
+        .game-card.variant-neon:hover .launch-btn {
+            background-color: var(--accent-neon);
+            color: var(--text-color);
+        }
+
+        footer {
+            margin-top: auto;
+            padding-top: 5rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Retro Arcade Portal</h1>
+        <p>A collection of standalone, high-performance web frameworks.</p>
+    </header>
+
+    <main class="arcade-grid">
+
+        <!-- GAME 1: TANK ARENA -->
+        <a href="./tank-arena-97/index.html" class="game-card variant-green">
+            <div class="game-thumbnail">🕹️</div>
+            <div class="game-info">
+                <div class="game-title">Tank Arena '97</div>
+                <div class="game-description">Classic MS-DOS tactical vehicle combat ported directly to HTML5. Features authentic physics curves, screen-slicing split-screen viewports, and WebRTC peer matchmaking.</div>
+                <div class="launch-btn">Deploy to Arena</div>
+            </div>
+        </a>
+
+        <!-- GAME 2: NEON & NOISE-CANCELING -->
+        <a href="./neon-noise-canceling/index.html" class="game-card variant-neon">
+            <div class="game-thumbnail">🎧</div>
+            <div class="game-info">
+                <div class="game-title">Neon & Noise-Canceling</div>
+                <div class="game-description">A dark, atmospheric Diablo II-style ARPG. Fight through a gothic manifestation of world-born anxieties using weaponized streaming tech, sensory regulation focus, and a summoned army of giant kitty plushies.</div>
+                <div class="launch-btn">Enter Comfort Zone</div>
+            </div>
+        </a>
+
+    </main>
+
+    <footer>
+        <p>&copy; BryceVanDizzle Art // Custom Gaming Environments</p>
+    </footer>
+
+</body>
+</html>

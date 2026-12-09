@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Retro 8-Ball Physics Sandbox</title>
+    <style>
+        /* Replicating the exact bare-bones standalone widget look */
+        body {
+            margin: 0;
+            background: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: sans-serif;
+        }
+        canvas {
+            border: 6px solid #4e342e; /* Minimalist wooden cushion rail */
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            background-color: #2e7d32; /* Classic clean felt green */
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="poolSandbox" width="800" height="400"></canvas>
+
+<script>
+const canvas = document.getElementById("poolSandbox");
+const ctx = canvas.getContext("2d");
+
+// Base configurations matching classic flat vector look
+const BALL_RADIUS = 12;
+const FRICTION = 0.982; // Hand-tuned slowdown deceleration rate
+const POCKET_RADIUS = 22;
+
+let cueBall = { x: 200, y: 200, vx: 0, vy: 0, color: "#ffffff" };
+let balls = [];
+let mouse = { x: 0, y: 0 };
+let isAiming = false;
+
+// Hardcoded bare pockets layout (just circles clipping the corners/sides)
+const pockets = [
+    { x: 0, y: 0 }, { x: 400, y: -5 }, { x: 800, y: 0 },
+    { x: 0, y: 400 }, { x: 400, y: 405 }, { x: 800, y: 400 }
+];
+
+// Initialize a standard tiny single-player test rack layout
+function initRack() {
+    balls = [];
+    // Cue ball
+    cueBall.x = 200; cueBall.y = 200; cueBall.vx = 0; cueBall.vy = 0;
+    
+    // Quick triangle formation setup for testing
+    let startX = 550;
+    let startY = 200;
+    let rowSpacing = BALL_RADIUS * 2;
+    
+    let colors = ["#ffeb3b", "#0288d1", "#e53935", "#311b92", "#f57c00", "#388e3c", "#8d6e63", "#111111"];
+    let colorIndex = 0;
+
+    for (let col = 0; col < 3; col++) {
+        for (let row = 0; row <= col; row++) {
+            balls.push({
+                x: startX + col * (BALL_RADIUS * 1.732),
+                y: startY + (row - col / 2) * rowSpacing,
+                vx: 0,
+                vy: 0,
+                color: colors[colorIndex % colors.length]
+            });
+            colorIndex++;
+        }
+    }
+}
+
+// Global mouse tracking logic
+canvas.addEventListener("mousedown", () => {
+    // Only allow shot generation if all physics calculations have zeroed out
+    let tableAtRest = (cueBall.vx === 0 && cueBall.vy === 0) && balls.every(b => b.vx === 0 && b.vy === 0);
+    if (tableAtRest) isAiming = true;
+});
+
+canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+
+canvas.addEventListener("mouseup", () => {
+    if (isAiming) {
+        let dx = mouse.x - cueBall.x;
+        let dy = mouse.y - cueBall.y;
+        let dist = Math.sqrt(dx * dx + dy * dy);
+        
+        // Pullback scaling coefficient factor
+        let powerScale = 0.16; 
+        let maxPower = 15;
+        
+        // Impulse applied inversely to the mouse pullback direction vector
+        let force = Math.min(dist * powerScale, maxPower);
+        let angle = Math.atan2(dy, dx);
+        
+        cueBall.vx = -Math.cos(angle) * force;
+        cueBall.vy = -Math.sin(angle) * force;
+        isAiming = false;
+    }
+});
+
+function resolveBallCollisions(b1, b2) {
+    let dx = b2.x - b1.x;
+    let dy = b2.y - b1.y;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (dist < BALL_RADIUS * 2) {
+        // Correct overlap immediately to prevent balls fusing/sticking
+        let overlap = (BALL_RADIUS * 2) - dist;
+        let nx = dx / dist;
+        let ny = dy / dist;
+        
+        b1.x -= nx * (overlap / 2);
+        b1.y -= ny * (overlap / 2);
+        b2.x += nx * (overlap / 2);
+        b2.y += ny * (overlap / 2);
+        
+        // 2D Elastic Collision Vector Swap
+        let kx = b1.vx - b2.vx;
+        let ky = b1.vy - b2.vy;
+        let p = nx * kx + ny * ky;
+        
+        if (p > 0) { // Moving towards each other
+            b1.vx -= p * nx;
+            b1.vy -= p * ny;
+            b2.vx += p * nx;
+            b2.vy += p * ny;
+        }
+    }
+}
+
+function updateFrame() {
+    let targetList = [cueBall, ...balls];
+    
+    // Apply kinematics and rail rebounds
+    targetList.forEach(b => {
+        b.x += b.vx; b.y += b.vy;
+        b.vx *= FRICTION; b.vy *= FRICTION;
+        
+        // Threshold check to avoid eternal floating decimals
+        if (Math.abs(b.vx) < 0.04) b.vx = 0;
+        if (Math.abs(b.vy) < 0.04) b.vy = 0;
+        
+        // Solid cushion vector inversion
+        if (b.x - BALL_RADIUS < 0) { b.x = BALL_RADIUS; b.vx *= -1; }
+        if (b.x + BALL_RADIUS > 800) { b.x = 800 - BALL_RADIUS; b.vx *= -1; }
+        if (b.y - BALL_RADIUS < 0) { b.y = BALL_RADIUS; b.vy *= -1; }
+        if (b.y + BALL_RADIUS > 400) { b.y = 400 - BALL_RADIUS; b.vy *= -1; }
+    });
+
+    // Compute macro collision interactions
+    for (let i = 0; i < targetList.length; i++) {
+        for (let j = i + 1; j < targetList.length; j++) {
+            resolveBallCollisions(targetList[i], targetList[j]);
+        }
+    }
+
+    // Check pocket tracking logic loop
+    balls = balls.filter(b => {
+        let pocketed = pockets.some(p => Math.sqrt((b.x - p.x)**2 + (b.y - p.y)**2) < POCKET_RADIUS);
+        return !pocketed;
+    });
+    
+    // Reset if the cue ball scratches
+    if (pockets.some(p => Math.sqrt((cueBall.x - p.x)**2 + (cueBall.y - p.y)**2) < POCKET_RADIUS)) {
+        cueBall.x = 200; cueBall.y = 200; cueBall.vx = 0; cueBall.vy = 0;
+    }
+}
+
+function drawScene() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Render Pockets (Simple flat solid circles)
+    ctx.fillStyle = "#111111";
+    pockets.forEach(p => {
+        ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2); ctx.fill();
+    });
+
+    // Draw Target Object Balls
+    balls.forEach(b => {
+        ctx.beginPath(); ctx.arc(b.x, b.y, BALL_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = b.color; ctx.fill(); ctx.closePath();
+    });
+
+    // Draw Cue Ball
+    ctx.beginPath(); ctx.arc(cueBall.x, cueBall.y, BALL_RADIUS, 0, Math.PI * 2);
+    ctx.fillStyle = cueBall.color; ctx.fill(); ctx.closePath();
+
+    // Render Clean Aiming Sightline & Drag Cue Handle
+    if (isAiming) {
+        let dx = mouse.x - cueBall.x;
+        let dy = mouse.y - cueBall.y;
+        let dist = Math.sqrt(dx * dx + dy * dy);
+        let angle = Math.atan2(dy, dx);
+        
+        // 1. Draw forward vector guide projection line
+        ctx.beginPath();
+        ctx.moveTo(cueBall.x, cueBall.y);
+        ctx.lineTo(cueBall.x - Math.cos(angle) * (dist * 1.5), cueBall.y - Math.sin(angle) * (dist * 1.5));
+        ctx.strokeStyle = "rgba(255,255,255,0.25)";
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]); // Reset fallback
+
+        // 2. Draw physical cue stick backing away based on cursor pullback length
+        let stickOffset = BALL_RADIUS + 10 + (dist * 0.15);
+        ctx.beginPath();
+        ctx.moveTo(cueBall.x + Math.cos(angle) * stickOffset, cueBall.y + Math.sin(angle) * stickOffset);
+        ctx.lineTo(cueBall.x + Math.cos(angle) * (stickOffset + 160), cueBall.y + Math.sin(angle) * (stickOffset + 160));
+        ctx.strokeStyle = "#e0a96d";
+        ctx.lineWidth = 5;
+        ctx.stroke();
+    }
+}
+
+function runLoop() {
+    updateFrame();
+    drawScene();
+    requestAnimationFrame(runLoop);
+}
+
+// Boot up game
+initRack();
+runLoop();
+</script>
+</body>
+</html>

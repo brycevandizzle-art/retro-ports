@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Retro 8-Ball Physics Sandbox Pro</title>
+    <style>
+        body {
+            margin: 0;
+            background: #111;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+        canvas {
+            box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+            background-color: #1b5e20; /* Deep rich velvet felt green */
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="poolSandbox" width="900" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("poolSandbox");
+const ctx = canvas.getContext("2d");
+
+// Layout & Boundary Specifications
+const FRAME_THICKNESS = 40; 
+const TABLE_WIDTH = 820;
+const TABLE_HEIGHT = 420;
+const PLAY_X1 = FRAME_THICKNESS;
+const PLAY_Y1 = FRAME_THICKNESS;
+const PLAY_X2 = PLAY_X1 + TABLE_WIDTH;
+const PLAY_Y2 = PLAY_Y1 + TABLE_HEIGHT;
+
+const BALL_RADIUS = 12;
+const FRICTION = 0.984; 
+const POCKET_RADIUS = 24;
+
+let cueBall = { x: PLAY_X1 + 200, y: PLAY_Y1 + 210, vx: 0, vy: 0, color: "#ffffff", id: 0 };
+let balls = [];
+let mouse = { x: 0, y: 0 };
+let isAiming = false;
+
+// Pocket placement centerpoints perfectly inset within the cushion junctions
+const pockets = [
+    { x: PLAY_X1, y: PLAY_Y1 }, { x: PLAY_X1 + TABLE_WIDTH/2, y: PLAY_Y1 - 2 }, { x: PLAY_X2, y: PLAY_Y1 },
+    { x: PLAY_X1, y: PLAY_Y2 }, { x: PLAY_X1 + TABLE_WIDTH/2, y: PLAY_Y2 + 2 }, { x: PLAY_X2, y: PLAY_Y2 }
+];
+
+function initRack() {
+    balls = [];
+    cueBall.x = PLAY_X1 + 200; cueBall.y = PLAY_Y1 + 210; cueBall.vx = 0; cueBall.vy = 0;
+    
+    let startX = PLAY_X1 + 550;
+    let startY = PLAY_Y1 + 210;
+    let rowSpacing = BALL_RADIUS * 2;
+    
+    let colors = ["#ffeb3b", "#0288d1", "#e53935", "#311b92", "#f57c00", "#388e3c", "#8d6e63", "#111111", "#ffb300", "#1e88e5"];
+    let colorIndex = 0;
+
+    for (let col = 0; col < 4; col++) {
+        for (let row = 0; row <= col; row++) {
+            balls.push({
+                id: colorIndex + 1,
+                x: startX + col * (BALL_RADIUS * 1.732),
+                y: startY + (row - col / 2) * rowSpacing,
+                vx: 0, vy: 0,
+                color: colors[colorIndex % colors.length]
+            });
+            colorIndex++;
+        }
+    }
+}
+
+// FIX: Global Window tracking events ensure drag stability outside canvas margins
+window.addEventListener("mousedown", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    let currentX = e.clientX - rect.left;
+    let currentY = e.clientY - rect.top;
+    
+    let tableAtRest = (cueBall.vx === 0 && cueBall.vy === 0) && balls.every(b => b.vx === 0 && b.vy === 0);
+    if (tableAtRest) {
+        // Track initial click near cue ball to start aiming loop
+        let dCue = Math.sqrt((currentX - cueBall.x)**2 + (currentY - cueBall.y)**2);
+        if (dCue < 100) isAiming = true;
+    }
+});
+
+window.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    mouse.x = e.clientX - rect.left;
+    mouse.y = e.clientY - rect.top;
+});
+
+window.addEventListener("mouseup", () => {
+    if (isAiming) {
+        let dx = mouse.x - cueBall.x;
+        let dy = mouse.y - cueBall.y;
+        let dist = Math.sqrt(dx * dx + dy * dy);
+        
+        let powerScale = 0.14; 
+        let maxPower = 16;
+        let force = Math.min(dist * powerScale, maxPower);
+        let angle = Math.atan2(dy, dx);
+        
+        cueBall.vx = -Math.cos(angle) * force;
+        cueBall.vy = -Math.sin(angle) * force;
+        isAiming = false;
+    }
+});
+
+function resolveBallCollisions(b1, b2) {
+    let dx = b2.x - b1.x;
+    let dy = b2.y - b1.y;
+    let dist = Math.sqrt(dx * dx + dy * dy);
+    
+    if (dist < BALL_RADIUS * 2) {
+        let overlap = (BALL_RADIUS * 2) - dist;
+        let nx = dx / dist;
+        let ny = dy / dist;
+        
+        b1.x -= nx * (overlap / 2); b1.y -= ny * (overlap / 2);
+        b2.x += nx * (overlap / 2); b2.y += ny * (overlap / 2);
+        
+        let kx = b1.vx - b2.vx; let ky = b1.vy - b2.vy;
+        let p = nx * kx + ny * ky;
+        
+        if (p > 0) {
+            b1.vx -= p * nx; b1.vy -= p * ny;
+            b2.vx += p * nx; b2.vy += p * ny;
+        }
+    }
+}
+
+function updateFrame() {
+    let targetList = [cueBall, ...balls];
+    
+    targetList.forEach(b => {
+        b.x += b.vx; b.y += b.vy;
+        b.vx *= FRICTION; b.vy *= FRICTION;
+        
+        if (Math.abs(b.vx) < 0.03) b.vx = 0;
+        if (Math.abs(b.vy) < 0.03) b.vy = 0;
+        
+        // Boundaries matched strictly to inner playable cushion walls
+        if (b.x - BALL_RADIUS < PLAY_X1) { b.x = PLAY_X1 + BALL_RADIUS; b.vx *= -1; }
+        if (b.x + BALL_RADIUS > PLAY_X2) { b.x = PLAY_X2 - BALL_RADIUS; b.vx *= -1; }
+        if (b.y - BALL_RADIUS < PLAY_Y1) { b.y = PLAY_Y1 + BALL_RADIUS; b.vy *= -1; }
+        if (b.y + BALL_RADIUS > PLAY_Y2) { b.y = PLAY_Y2 - BALL_RADIUS; b.vy *= -1; }
+    });
+
+    for (let i = 0; i < targetList.length; i++) {
+        for (let j = i + 1; j < targetList.length; j++) {
+            resolveBallCollisions(targetList[i], targetList[j]);
+        }
+    }
+
+    balls = balls.filter(b => {
+        return !pockets.some(p => Math.sqrt((b.x - p.x)**2 + (b.y - p.y)**2) < POCKET_RADIUS - 2);
+    });
+    
+    if (pockets.some(p => Math.sqrt((cueBall.x - p.x)**2 + (cueBall.y - p.y)**2) < POCKET_RADIUS - 2)) {
+        cueBall.x = PLAY_X1 + 200; cueBall.y = PLAY_Y1 + 210; cueBall.vx = 0; cueBall.vy = 0;
+    }
+}
+
+// Raycasting engine checks the primary sightline vector to generate tangent aim points
+function drawAdvancedAimLine() {
+    let dx = mouse.x - cueBall.x;
+    let dy = mouse.y - cueBall.y;
+    let angle = Math.atan2(dy, dx);
+    
+    // Shoot target projection vector in opposite direction of mouse pull back
+    let aimVx = -Math.cos(angle);
+    let aimVy = -Math.sin(angle);
+    
+    let closestBall = null;
+    let minT = Infinity;
+    
+    balls.forEach(target => {
+        let cx = cueBall.x - target.x;
+        let cy = cueBall.y - target.y;
+        
+        let b = 2 * (cx * aimVx + cy * aimVy);
+        let c = (cx * cx + cy * cy) - (BALL_RADIUS * 2) ** 2;
+        let discriminant = b * b - 4 * c;
+        
+        if (discriminant >= 0) {
+            let t1 = (-b - Math.sqrt(discriminant)) / 2;
+            if (t1 > 0 && t1 < minT) {
+                minT = t1;
+                closestBall = target;
+            }
+        }
+    });
+    
+    if (closestBall && minT < 1200) {
+        let contactX = cueBall.x + aimVx * minT;
+        let contactY = cueBall.y + aimVy * minT;
+        
+        // Primary cue sightline
+        ctx.beginPath();
+        ctx.moveTo(cueBall.x, cueBall.y);
+        ctx.lineTo(contactX, contactY);
+        ctx.strokeStyle = "rgba(255,255,255,0.4)";
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        
+        // Ghost layout indicator at collision point
+        ctx.beginPath();
+        ctx.arc(contactX, contactY, BALL_RADIUS, 0, Math.PI*2);
+        ctx.strokeStyle = "rgba(255,255,255,0.2)";
+        ctx.setLineDash([]);
+        ctx.stroke();
+        
+        // 90-Degree Tangent/Normal Breakdown Calculations
+        let normalX = closestBall.x - contactX;
+        let normalY = closestBall.y - contactY;
+        let dist = Math.sqrt(normalX*normalX + normalY*normalY);
+        if (dist > 0) { normalX /= dist; normalY /= dist; }
+        
+        let tangentX = -normalY;
+        let tangentY = normalX;
+        
+        // Object Ball Post-Hit Trajectory Guide
+        ctx.beginPath();
+        ctx.moveTo(closestBall.x, closestBall.y);
+        ctx.lineTo(closestBall.x + normalX * 60, closestBall.y + normalY * 60);
+        ctx.strokeStyle = "#4fc3f7"; 
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        
+        // Cue Ball Deflection Split Guide
+        ctx.beginPath();
+        ctx.moveTo(contactX, contactY);
+        let dotProduct = aimVx * tangentX + aimVy * tangentY;
+        ctx.lineTo(contactX + tangentX * Math.sign(dotProduct) * 60, contactY + tangentY * Math.sign(dotProduct) * 60);
+        ctx.strokeStyle = "#fff59d";
+        ctx.stroke();
+    } else {
+        // Fallback boundary wall intercept line
+        let endX = cueBall.x + aimVx * 1000;
+        let endY = cueBall.y + aimVy * 1000;
+        
+        if (endX < PLAY_X1 + BALL_RADIUS) endX = PLAY_X1 + BALL_RADIUS;
+        if (endX > PLAY_X2 - BALL_RADIUS) endX = PLAY_X2 - BALL_RADIUS;
+        if (endY < PLAY_Y1 + BALL_RADIUS) endY = PLAY_Y1 + BALL_RADIUS;
+        if (endY > PLAY_Y2 - BALL_RADIUS) endY = PLAY_Y2 - BALL_RADIUS;
+        
+        ctx.beginPath();
+        ctx.moveTo(cueBall.x, cueBall.y);
+        ctx.lineTo(endX, endY);
+        ctx.strokeStyle = "rgba(255,255,255,0.15)";
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+}
+
+function drawScene() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // 1. Solid Structural Wood Outer Frame
+    ctx.fillStyle = "#3e2723"; 
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    // Inner table cushion frame border
+    ctx.fillStyle = "#4e342e";
+    ctx.fillRect(PLAY_X1 - 10, PLAY_Y1 - 10, TABLE_WIDTH + 20, TABLE_HEIGHT + 20);
+    
+    // 2. Playable Felt Bed
+    ctx.fillStyle = "#1b5e20";
+    ctx.fillRect(PLAY_X1, PLAY_Y1, TABLE_WIDTH, TABLE_HEIGHT);
+    
+    // Diamond Sight Inlays along rails
+    ctx.fillStyle = "#d7ccc8";
+    for(let i = 1; i < 4; i++) {
+        ctx.beginPath(); ctx.arc(PLAY_X1 + (TABLE_WIDTH / 4) * i, PLAY_Y1 - 20, 3, 0, Math.PI*2); ctx.fill();
+        ctx.beginPath(); ctx.arc(PLAY_X1 + (TABLE_WIDTH / 4) * i, PLAY_Y2 + 20, 3, 0, Math.PI*2); ctx.fill();
+    }
+
+    // 3. Realistic Circular Cutout Pockets
+    pockets.forEach(p => {
+        // Deep interior pit shadow
+        ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
+        ctx.fillStyle = "#000000"; ctx.fill();
+// Cast metallic outer lip ring
+ctx.beginPath(); ctx.arc(p.x, p.y, POCKET_RADIUS, 0, Math.PI * 2);
+ctx.strokeStyle = "#263238"; ctx.lineWidth = 3; ctx.stroke();
+});
+// 4. Object Balls with Radial Gloss Highlights
+balls.forEach(b => {
+ctx.beginPath(); ctx.arc(b.x, b.y, BALL_RADIUS, 0, Math.PI * 2);
+ctx.fillStyle = b.color; ctx.fill();
+// Inner specular reflection gradient pass
+let gradient = ctx.createRadialGradient(b.x - 3, b.y - 3, 1, b.x, b.y, BALL_RADIUS);
+gradient.addColorStop(0, "rgba(255,255,255,0.4)");
+gradient.addColorStop(1, "rgba(0,0,0,0.3)");
+ctx.fillStyle = gradient; ctx.fill(); ctx.closePath();
+});
+// 5. Cue Ball
+ctx.beginPath(); ctx.arc(cueBall.x, cueBall.y, BALL_RADIUS, 0, Math.PI * 2);
+ctx.fillStyle = cueBall.color; ctx.fill();
+let cueGrad = ctx.createRadialGradient(cueBall.x - 3, cueBall.y - 3, 1, cueBall.x, cueBall.y, BALL_RADIUS);
+cueGrad.addColorStop(0, "rgba(255,255,255,0.6)");
+cueGrad.addColorStop(1, "rgba(0,0,0,0.1)");
+ctx.fillStyle = cueGrad; ctx.fill(); ctx.closePath();
+// 6. Interactive Aiming & Pullback Controls
+if (isAiming) {
+drawAdvancedAimLine();
+let dx = mouse.x - cueBall.x;
+let dy = mouse.y - cueBall.y;
+let dist = Math.sqrt(dx * dx + dy * dy);
+let angle = Math.atan2(dy, dx);
+let stickOffset = BALL_RADIUS + 12 + (dist * 0.15);
+ctx.beginPath();
+ctx.moveTo(cueBall.x + Math.cos(angle) * stickOffset, cueBall.y + Math.sin(angle) * stickOffset);
+ctx.lineTo(cueBall.x + Math.cos(angle) * (stickOffset + 180), cueBall.y + Math.sin(angle) * (stickOffset + 180));
+ctx.strokeStyle = "#ffcc80";
+ctx.lineWidth = 5;
+ctx.stroke();
+}
+}
+function runLoop() {
+updateFrame();
+drawScene();
+requestAnimationFrame(runLoop);
+}
+// Global key check to quickly reset a broken rack setup
+window.addEventListener("keydown", (e) => {
+if (e.key.toLowerCase() === 'r') initRack();
+});
+initRack();
+runLoop();

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIM Chat Room: BoardRoom 4</title>
+    <style>
+        /* Retro Windows/AOL Theme */
+        body {
+            background-color: #008080; /* Classic Windows Teal */
+            font-family: "MS Sans Serif", "Arial", sans-serif;
+            font-size: 13px;
+            margin: 20px;
+            color: #000;
+        }
+
+        .aim-window {
+            width: 650px;
+            background-color: #d4d0c8;
+            border: 2px solid;
+            border-color: #fff #404040 #404040 #fff;
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Title Bar */
+        .title-bar {
+            background: linear-gradient(90deg, #000080, #1084d0);
+            color: white;
+            padding: 4px 6px;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .title-bar-text {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .title-bar-controls button {
+            padding: 1px 4px;
+            font-size: 10px;
+            font-weight: bold;
+            background-color: #d4d0c8;
+            border: 1px solid;
+            border-color: #fff #404040 #404040 #fff;
+            cursor: pointer;
+        }
+
+        /* Menu Bar */
+        .menu-bar {
+            display: flex;
+            padding: 2px 6px;
+            gap: 12px;
+            border-bottom: 1px solid #808080;
+        }
+
+        .menu-bar span {
+            cursor: pointer;
+        }
+        .menu-bar span:hover {
+            background-color: #000080;
+            color: white;
+        }
+
+        /* Main Chat Layout */
+        .main-container {
+            display: flex;
+            padding: 6px;
+            gap: 6px;
+            height: 320px;
+        }
+
+        /* Left Side: Chat log & Input */
+        .chat-left {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .chat-box {
+            flex: 1;
+            background-color: #fff;
+            border: 2px solid;
+            border-color: #404040 #fff #fff #404040;
+            overflow-y: auto;
+            padding: 6px;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 14px;
+        }
+
+        /* Right Side: Buddy List / People in Room */
+        .chat-right {
+            width: 150px;
+            background-color: #fff;
+            border: 2px solid;
+            border-color: #404040 #fff #fff #404040;
+            display: flex;
+            flex-direction: column;
+            padding: 4px;
+        }
+
+        .room-info {
+            font-weight: bold;
+            border-bottom: 1px solid #d4d0c8;
+            padding-bottom: 4px;
+            margin-bottom: 4px;
+            font-size: 11px;
+        }
+
+        .people-list {
+            flex: 1;
+            overflow-y: auto;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 12px;
+        }
+
+        .people-list li {
+            padding: 2px;
+            cursor: pointer;
+        }
+
+        .people-list li:hover {
+            background-color: #000080;
+            color: #fff;
+        }
+
+        /* Control / Formatting Bar */
+        .format-bar {
+            display: flex;
+            gap: 4px;
+            background-color: #d4d0c8;
+            padding: 2px 0;
+            align-items: center;
+        }
+
+        .format-btn {
+            font-weight: bold;
+            padding: 1px 5px;
+            background: #d4d0c8;
+            border: 1px solid;
+            border-color: #fff #404040 #404040 #fff;
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .format-btn:active {
+            border-color: #404040 #fff #fff #404040;
+        }
+
+        /* Input and Send Section */
+        .input-container {
+            display: flex;
+            gap: 6px;
+            height: 60px;
+        }
+
+        .message-input {
+            flex: 1;
+            background-color: #fff;
+            border: 2px solid;
+            border-color: #404040 #fff #fff #404040;
+            padding: 4px;
+            resize: none;
+            font-family: Arial, sans-serif;
+            font-size: 13px;
+        }
+
+        .send-btn {
+            width: 70px;
+            background-color: #d4d0c8;
+            border: 2px solid;
+            border-color: #fff #404040 #404040 #fff;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .send-btn:active {
+            border-color: #404040 #fff #fff #404040;
+        }
+
+        /* Chat text styling */
+        .system-msg {
+            color: #0000ff;
+            font-style: italic;
+            font-size: 12px;
+            margin: 4px 0;
+        }
+
+        .username {
+            font-weight: bold;
+        }
+        
+        .user-self { color: #ff0000; }
+        .user-bot1 { color: #0000ff; }
+        .user-bot2 { color: #008000; }
+        .user-bot3 { color: #b22222; }
+    </style>
+</head>
+<body>
+
+    <div class="aim-window">
+        <!-- Title Bar -->
+        <div class="title-bar">
+            <div class="title-bar-text">
+                <span style="background:#ffcc00; color:#000; padding: 0 3px; font-weight:bold; border-radius:2px;">AOL</span> 
+                Room: BoardRoom 4
+            </div>
+            <div class="title-bar-controls">
+                <button>_</button>
+                <button>X</button>
+            </div>
+        </div>
+
+        <!-- Menu Bar -->
+        <div class="menu-bar">
+            <span><u>F</u>ile</span>
+            <span><u>E</u>dit</span>
+            <span><u>P</u>eople</span>
+            <span><u>H</u>elp</span>
+        </div>
+
+        <!-- Main Window Container -->
+        <div class="main-container">
+            <!-- Left Side -->
+            <div class="chat-left">
+                <!-- Chat Log -->
+                <div class="chat-box" id="chatBox">
+                    <div class="system-msg">*** You have entered room "BoardRoom 4" ***</div>
+                    <div class="system-msg">sk8r_boi99 has joined the room.</div>
+                    <div class="system-msg">X_cyber_goth_X has joined the room.</div>
+                </div>
+                
+                <!-- Formatting Toolbar -->
+                <div class="format-bar">
+                    <button class="format-btn" onclick="insertFormat('B')">B</button>
+                    <button class="format-btn" onclick="insertFormat('I')"><i>I</i></button>
+                    <button class="format-btn" onclick="insertFormat('U')"><u>U</u></button>
+                    <span style="border-left: 1px solid #808080; height: 14px; margin: 0 4px;"></span>
+                    <button class="format-btn" style="color: blue;">A</button>
+                    <button class="format-btn">Link</button>
+                    <button class="format-btn">:-)</button>
+                </div>
+
+                <!-- Input & Send -->
+                <div class="input-container">
+                    <textarea class="message-input" id="messageInput" placeholder="Type your message here..."></textarea>
+                    <button class="send-btn" id="sendBtn">Send</button>
+                </div>
+            </div>
+
+            <!-- Right Side (Buddy List) -->
+            <div class="chat-right">
+                <div class="room-info" id="roomCount">People (4)</div>
+                <ul class="people-list" id="peopleList">
+                    <li style="color: #ff0000; font-weight: bold;">ScreenName (You)</li>
+                    <li style="color: #0000ff;">sk8r_boi99</li>
+                    <li style="color: #008000;">X_cyber_goth_X</li>
+                    <li style="color: #b22222;">MatrixNeo2001</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <script>
+        const chatBox = document.getElementById('chatBox');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const peopleList = document.getElementById('peopleList');
+        const roomCount = document.getElementById('roomCount');
+
+        const botNames = ['sk8r_boi99', 'X_cyber_goth_X', 'MatrixNeo2001'];
+        const botClasses = ['user-bot1', 'user-bot2', 'user-bot3'];
+        
+        const botPhrases = [
+            "sup everyone? anyone modernizing their geocities page?",
+            "did anyone see the new Matrix trailer?? looks insane",
+            "brb, mom needs the phone line to call grandma...",
+            "g2g eating dinner soon",
+            "add me to your buddy list!",
+            "w/e, i'm just downloading mp3s on limewire right now lol",
+            "anyone want to cyber? jk jk ... unless?",
+            "s/s/l?",
+            "poms are so annoying today"
+        ];
+
+        // Synthesize retro audio blips using Web Audio API
+        function playChatSound(type) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'send') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(600, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(800, ctx.currentTime + 0.1);
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.1);
+                } else if (type === 'receive') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(400, ctx.currentTime);
+                    osc.frequency.setValueAtTime(300, ctx.currentTime + 0.05);
+                    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.12);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.12);
+                }
+            } catch (e) {
+                // Audio context might be blocked until the user interacts with the page
+            }
+        }
+
+        // Append message to log
+        function appendMessage(sender, text, senderClass) {
+            const msgDiv = document.createElement('div');
+            msgDiv.style.marginBottom = '4px';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = `username ${senderClass}`;
+            nameSpan.textContent = sender + ': ';
+
+            const textSpan = document.createElement('span');
+            textSpan.innerHTML = text; // Allows style tag injections from formatting 
+
+            msgDiv.appendChild(nameSpan);
+            msgDiv.appendChild(textSpan);
+            chatBox.appendChild(msgDiv);
+
+            // Auto scroll to bottom
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        // Send User Message
+        function handleSend() {
+            const text = messageInput.value.trim();
+            if (!text) return;
+
+            appendMessage('ScreenName', text, 'user-self');
+            messageInput.value = '';
+            playChatSound('send');
+        }
+
+        // Action triggers
+        sendBtn.addEventListener('click', handleSend);
+        messageInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+            }
+        });
+
+        // Insert html formatting wrapper tags
+        function insertFormat(tag) {
+            const start = messageInput.selectionStart;
+            const end = messageInput.selectionEnd;
+            const text = messageInput.value;
+            const selectedStr = text.substring(start, end);
+
+            const openTag = `<${tag.toLowerCase()}>`;
+            const closeTag = `</${tag.toLowerCase()}>`;
+
+            messageInput.value = text.substring(0, start) + openTag + selectedStr + closeTag + text.substring(end);
+            messageInput.focus();
+        }
+
+        // Simulated background chat room activity
+        setInterval(() => {
+            if (Math.random() > 0.4) {
+                const botIdx = Math.floor(Math.random() * botNames.length);
+                const phraseIdx = Math.floor(Math.random() * botPhrases.length);
+
+                appendMessage(botNames[botIdx], botPhrases[phraseIdx], botClasses[botIdx]);
+                playChatSound('receive');
+            }
+        }, 4000);
+    </script>
+</body>
+</html>

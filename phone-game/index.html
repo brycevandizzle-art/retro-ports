@@ -35,13 +35,11 @@
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
 
-        // Game State Variables
         let player, entities, particles, score, isGameOver, gameSpeed;
         let isTouching = false;
         let touchX = 0;
         let touchY = 0;
 
-        // Initialize/Resize Canvas Dynamic Sizing
         function resize() {
             canvas.width = window.innerWidth;
             canvas.height = window.innerHeight;
@@ -49,7 +47,6 @@
         }
         window.addEventListener('resize', resize);
 
-        // Core Game Initialization
         function initGame() {
             score = 0;
             isGameOver = false;
@@ -68,7 +65,6 @@
             };
         }
 
-        // Particle System for Explosions and Thrusters
         function spawnExplosion(x, y, color, count = 12) {
             for (let i = 0; i < count; i++) {
                 const angle = Math.random() * Math.PI * 2;
@@ -86,7 +82,6 @@
             }
         }
 
-        // Touch Input Hooks for Smooth Mobile Drag
         function handleStart(e) {
             const touch = e.touches[0];
             isTouching = true;
@@ -102,14 +97,12 @@
             if (!isTouching || isGameOver) return;
             const touch = e.touches[0];
             
-            // Calculate relative displacement delta for one-thumb tracking
             const dx = touch.clientX - touchX;
             const dy = touch.clientY - touchY;
             
             player.targetX += dx;
             player.targetY += dy;
             
-            // Lock controls to screen boundaries
             player.targetX = Math.max(player.radius, Math.min(canvas.width - player.radius, player.targetX));
             player.targetY = Math.max(player.radius, Math.min(canvas.height - player.radius, player.targetY));
             
@@ -125,15 +118,12 @@
         canvas.addEventListener('touchmove', handleMove, { passive: true });
         canvas.addEventListener('touchend', handleEnd, { passive: true });
 
-        // Physics Processing and Collision Matrix
         function update() {
             if (isGameOver) return;
 
-            // Interpolate ship coordinates toward finger position for lag-free motion
             player.x += (player.targetX - player.x) * 0.35;
             player.y += (player.targetY - player.y) * 0.35;
 
-            // Constant Shooting System
             if (player.shootCooldown > 0) {
                 player.shootCooldown--;
             } else {
@@ -143,12 +133,12 @@
                     y: player.y - player.radius,
                     radius: 3,
                     speed: -12,
-                    color: '#00f0ff'
+                    color: '#00f0ff',
+                    toRemove: false
                 });
-                player.shootCooldown = 8; // Adjust fire rate ticks
+                player.shootCooldown = 8;
             }
 
-            // Spawn Aggressive Interceptors
             if (Math.random() < 0.03 + (score * 0.0005)) {
                 entities.push({
                     type: 'enemy',
@@ -156,52 +146,54 @@
                     y: -20,
                     radius: Math.random() * 8 + 12,
                     speed: (Math.random() * 3 + 2) * gameSpeed,
-                    color: '#ff0055'
+                    color: '#ff0055',
+                    toRemove: false
                 });
             }
 
-            // Entity Loop
-            for (let i = entities.length - 1; i >= 0; i--) {
-                const e = entities[i];
+            // Move elements
+            entities.forEach(e => {
                 e.y += e.speed;
-
-                // Strip off-screen projectiles/enemies
                 if (e.y < -50 || e.y > canvas.height + 50) {
-                    entities.splice(i, 1);
-                    continue;
+                    e.toRemove = true;
+                }
+            });
+
+            // Clean, crash-free hit detection
+            for (let i = 0; i < entities.length; i++) {
+                const e = entities[i];
+                if (e.type !== 'enemy' || e.toRemove) continue;
+
+                // Player collision check
+                const distToPlayer = Math.hypot(e.x - player.x, e.y - player.y);
+                if (distToPlayer < e.radius + player.radius) {
+                    spawnExplosion(player.x, player.y, player.color, 30);
+                    spawnExplosion(e.x, e.y, e.color, 15);
+                    isGameOver = true;
+                    isTouching = false;
+                    return;
                 }
 
-                // Hit Detection Logic
-                if (e.type === 'enemy') {
-                    // Check against player position
-                    const distToPlayer = Math.hypot(e.x - player.x, e.y - player.y);
-                    if (distToPlayer < e.radius + player.radius) {
-                        spawnExplosion(player.x, player.y, player.color, 30);
-                        spawnExplosion(e.x, e.y, e.color, 15);
-                        isGameOver = true;
-                        isTouching = false;
-                    }
+                // Laser collision check
+                for (let j = 0; j < entities.length; j++) {
+                    const proj = entities[j];
+                    if (proj.type !== 'laser' || proj.toRemove) continue;
 
-                    // Check against player lasers
-                    for (let j = entities.length - 1; j >= 0; j--) {
-                        const proj = entities[j];
-                        if (proj.type === 'laser') {
-                            const distToProj = Math.hypot(e.x - proj.x, e.y - proj.y);
-                            if (distToProj < e.radius + proj.radius) {
-                                spawnExplosion(e.x, e.y, e.color, 15);
-                                score += 10;
-                                gameSpeed += 0.01;
-                                entities.splice(j, 1); // Drop laser
-                                const enemyIndex = entities.indexOf(e);
-                                if (enemyIndex !== -1) entities.splice(enemyIndex, 1); // Drop enemy
-                                break;
-                            }
-                        }
+                    const distToProj = Math.hypot(e.x - proj.x, e.y - proj.y);
+                    if (distToProj < e.radius + proj.radius) {
+                        spawnExplosion(e.x, e.y, e.color, 15);
+                        score += 10;
+                        gameSpeed += 0.005;
+                        e.toRemove = true;
+                        proj.toRemove = true;
+                        break;
                     }
                 }
             }
 
-            // Engine Particle Calculations
+            // Safely filter out destroyed entities without messing up loops
+            entities = entities.filter(e => !e.toRemove);
+
             for (let i = particles.length - 1; i >= 0; i--) {
                 const p = particles[i];
                 p.x += p.vx;
@@ -211,13 +203,12 @@
             }
         }
 
-        // Render Frame Output Pipeline
         function draw() {
-            // Draw deep vector space background
             ctx.fillStyle = '#080810';
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             if (isGameOver) {
+                ctx.shadowBlur = 0; // Turn off shadows
                 ctx.fillStyle = '#ffffff';
                 ctx.font = 'bold 28px sans-serif';
                 ctx.textAlign = 'center';
@@ -230,7 +221,7 @@
                 return;
             }
 
-            // Render Player Vector Triangles
+            // Draw player WITH glow
             ctx.shadowBlur = 15;
             ctx.shadowColor = player.color;
             ctx.strokeStyle = player.color;
@@ -242,42 +233,40 @@
             ctx.closePath();
             ctx.stroke();
 
-            // Render All Lasers and Obstacles
+            // CRITICAL FIX: Disable performance-heavy shadow blurs for everything else
+            ctx.shadowBlur = 0;
+
+            // Draw Lasers and Obstacles safely
             entities.forEach(e => {
-                ctx.shadowColor = e.color;
                 ctx.fillStyle = e.color;
                 ctx.beginPath();
                 ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
                 ctx.fill();
             });
 
-            // Render Floating Explosions
+            // Draw Explosions
             particles.forEach(p => {
-                ctx.shadowBlur = 0;
                 ctx.fillStyle = p.color;
                 ctx.globalAlpha = p.alpha;
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
                 ctx.fill();
             });
-            ctx.globalAlpha = 1.0; // Reset canvas transparency flags
+            ctx.globalAlpha = 1.0;
 
-            // Render Interface Heads Up Display
-            ctx.shadowBlur = 0;
+            // Interface Heads Up Display
             ctx.fillStyle = '#ffffff';
             ctx.font = 'bold 20px monospace';
             ctx.textAlign = 'left';
             ctx.fillText(`SCORE: ${score}`, 20, 40);
         }
 
-        // Loop Runner Executing at Hardware Frame Target
         function gameLoop() {
             update();
             draw();
             requestAnimationFrame(gameLoop);
         }
 
-        // Boot Pipeline Execution
         resize();
         requestAnimationFrame(gameLoop);
     </script>

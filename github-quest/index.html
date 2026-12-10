@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Retro Quest Sandbox</title>
+    <!-- External Modular Stylesheet Reference -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Main Game Canvas Viewport Frame -->
+        <canvas id="gameCanvas" width="800" height="420"></canvas>
+
+        <!-- Real-Time Combat Notification Log -->
+        <div id="chat-box">
+            <div id="chat-log"></div>
+        </div>
+
+        <!-- Player Stat HUD Panel Overlay -->
+        <div id="hud">
+            <div class="hud-section">
+                <div id="level-display">LV 1</div>
+                <div>
+                    <div class="stat-label">HEALTH</div>
+                    <div class="stat-bar">
+                        <div id="hp-fill"></div>
+                        <div id="hp-text" class="stat-text">100 / 100</div>
+                    </div>
+                </div>
+                <div>
+                    <div class="stat-label">EXP</div>
+                    <div class="stat-bar" id="xp-bar">
+                        <div id="xp-fill"></div>
+                        <div id="xp-text" class="stat-text">0 / 100</div>
+                    </div>
+                </div>
+            </div>
+            <div class="hud-section">
+                <div id="gold-display">$ 0</div>
+            </div>
+        </div>
+
+        <!-- Splash / Welcome Intro Screen Overlay -->
+        <div id="start-screen" class="screen">
+            <h1>RETRO QUEST</h1>
+            <p>A classic standalone open-world sandbox snippet. Use <b>W, A, S, D</b> or <b>Arrow Keys</b> to navigate. Walk directly into enemies to trade damage!</p>
+            <button class="btn" id="start-btn">ENTER WORLD</button>
+        </div>
+
+        <!-- Hardcore Failure Respawn Overlay -->
+        <div id="death-screen" class="screen hidden">
+            <h1 class="death-title">YOU DIED</h1>
+            <p>The wilderness claimed your character this time around.</p>
+            <button class="btn" id="respawn-btn">RESPAWN AT START</button>
+        </div>
+    </div>
+
+    <!-- Core Game Engine Script Implementation -->
+    <script src="game.js"></script>
+</body>
+</html>

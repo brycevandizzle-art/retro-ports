@@ -1,1 +1,213 @@
-html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Abuse (1996) — HTML5 Architecture Port</title>
+    <style>
+        /* Gritty 90s Cyberpunk Industrial Aesthetic */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #0b0f0b;
+            color: #33ff33; /* Classic Matrix/Radon Green CRT glow */
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: none; /* Hide standard cursor to show crosshair */
+        }
+
+        /* Scanline Overlay for CRT TV Look */
+        .crt-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            background-size: 100% 4px, 6px 100%;
+            z-index: 99;
+            pointer-events: none;
+        }
+
+        /* Sci-Fi Interface Console Frame */
+        .console-container {
+            width: 600px;
+            background: #141a14;
+            border: 3px solid #22aa22;
+            border-radius: 4px;
+            box-shadow: 0 0 20px rgba(51, 255, 51, 0.2);
+            padding: 20px;
+            position: relative;
+            box-sizing: border-box;
+        }
+
+        .header-panel {
+            border-bottom: 2px dashed #22aa22;
+            padding-bottom: 12px;
+            margin-bottom: 15px;
+            text-align: center;
+        }
+
+        .title {
+            font-size: 24px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: #fff;
+            text-shadow: 0 0 8px rgba(255,255,255,0.5);
+        }
+
+        .subtitle {
+            font-size: 12px;
+            color: #88ff88;
+            margin-top: 4px;
+        }
+
+        .status-box {
+            background: #000;
+            border: 1px solid #33ff33;
+            padding: 12px;
+            margin: 15px 0;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .blinking-cursor {
+            animation: blink 1s infinite;
+        }
+
+        /* Interactive Control Panel Button */
+        .btn-panel {
+            display: flex;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .btn-terminal {
+            background: transparent;
+            border: 2px solid #33ff33;
+            color: #33ff33;
+            padding: 10px 24px;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 14px;
+            cursor: none;
+            transition: all 0.2s ease;
+        }
+
+        .btn-terminal:hover {
+            background: #33ff33;
+            color: #000;
+            box-shadow: 0 0 12px rgba(51, 255, 51, 0.6);
+        }
+
+        /* Custom In-Game Crosshair Simulator (Abuse Signature Mechanic) */
+        #crosshair {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            pointer-events: none;
+            z-index: 100;
+            transform: translate(-50%, -50%);
+        }
+        #crosshair::before, #crosshair::after {
+            content: '';
+            position: absolute;
+            background: #ff3333; /* Red targeting crosshair */
+        }
+        #crosshair::before { top: 9px; left: 0; width: 20px; height: 2px; }
+        #crosshair::after { top: 0; left: 9px; width: 2px; height: 20px; }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="crt-overlay"></div>
+    <div id="crosshair"></div>
+
+    <div class="console-container">
+        <div class="header-panel">
+            <div class="title">ABUSE_PORT_SYS</div>
+            <div class="subtitle">Crack dot Com (1996) Source Preservation Target</div>
+        </div>
+
+        <div>
+            <strong>LOG_FILE:</strong> index_holding.html<br>
+            <strong>TARGET_ENV:</strong> WebGL / HTML5 Canvas Ecosystem
+        </div>
+
+        <div class="status-box">
+            > SOURCE CODE READ SUCCESSFUL...<br>
+            > DE-COUPLING MS-DOS DEPENDENCIES...<br>
+            > INITIALIZING EMCSCRIPTEN WASM PIPELINE...<br>
+            <span style="color: #ffcc00;">> STATUS: COMPILING DATA STRUCTS <span class="blinking-cursor">_</span></span>
+        </div>
+
+        <p style="font-size: 11px; text-align: justify; color: #88aa88; line-height: 1.4;">
+            Nick Vrenna is immune. The cell blocks have collapsed. The generic target pipeline is being analyzed to map mouse-aiming mechanics directly to standard HTML5 Pointer Lock APIs.
+        </p>
+
+        <div class="btn-panel">
+            <button class="btn-terminal" id="audioBtn">Initialize Mainframe Engine</button>
+        </div>
+    </div>
+
+    <script>
+        const crosshair = document.getElementById('crosshair');
+        const audioBtn = document.getElementById('audioBtn');
+        let audioCtx = null;
+
+        // Custom Mouse Pointer Tracking to match Abuse's mouse-look simulation
+        window.addEventListener('mousemove', (e) => {
+            crosshair.style.left = e.clientX + 'px';
+            crosshair.style.top = e.clientY + 'px';
+        });
+
+        // Safe Web Audio Engine creating a low, industrial sci-fi computer hum
+        audioBtn.addEventListener('click', () => {
+            if (!audioCtx) {
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    
+                    // Low generator frequency hum
+                    const mainHum = audioCtx.createOscillator();
+                    const filter = audioCtx.createBiquadFilter();
+                    const volume = audioCtx.createGain();
+
+                    mainHum.type = 'sawtooth';
+                    mainHum.frequency.setValueAtTime(55, audioCtx.currentTime); // Low A note
+
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(120, audioCtx.currentTime);
+
+                    volume.gain.setValueAtTime(0.15, audioCtx.currentTime);
+
+                    mainHum.connect(filter);
+                    filter.connect(volume);
+                    volume.connect(audioCtx.destination);
+
+                    mainHum.start();
+                    
+                    // Tiny interactive menu beep
+                    const clickTone = audioCtx.createOscillator();
+                    const clickVol = audioCtx.createGain();
+                    clickTone.frequency.setValueAtTime(880, audioCtx.currentTime);
+                    clickVol.gain.setValueAtTime(0.05, audioCtx.currentTime);
+                    clickVol.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                    clickTone.connect(clickVol);
+                    clickVol.connect(audioCtx.destination);
+                    clickTone.start();
+                    clickTone.stop(audioCtx.currentTime + 0.1);
+
+                    audioBtn.innerText = "System Audio Interfaced";
+                    audioBtn.style.borderColor = "#ffffff";
+                    audioBtn.style.color = "#ffffff";
+                } catch(e) {
+                    console.log("Audio pipeline block.");
+                }
+            }
+        });
+    </script>
+</body>
+</html>

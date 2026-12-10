@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBERDECK // MAINMAINFRAME CORES: CIRCUIT-BUDDY v2.0.0</title>
+    <style>
+        @keyframes crt-flicker {
+            0% { opacity: 0.985; }
+            50% { opacity: 0.995; }
+            100% { opacity: 0.990; }
+        }
+
+        @keyframes scanline-scroll {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(30px); }
+        }
+
+        @keyframes waveform-move {
+            0% { background-position-x: 0px; }
+            100% { background-position-x: 60px; }
+        }
+
+        :root {
+            --crt-green: #33ff33;
+            --crt-green-dim: #116611;
+            --crt-bg: #030702;
+            --crt-glow: 0 0 10px rgba(51, 255, 51, 0.4);
+            --neon-pink: #ff007f;
+            --neon-cyan: #00e5ff;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0; padding: 0;
+            user-select: text;
+        }
+
+        body {
+            background-color: var(--crt-bg);
+            color: var(--crt-green);
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 15px; font-weight: bold; line-height: 1.4;
+            height: 100vh; overflow: hidden; padding: 15px;
+            position: relative; text-shadow: var(--crt-glow);
+        }
+
+        /* CRT Glass Display Screen Filters */
+        body::before {
+            content: " "; display: block; position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.04));
+            z-index: 1000; background-size: 100% 4px, 6px 100%; pointer-events: none;
+        }
+
+        body::after {
+            content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(51, 255, 51, 0.012); opacity: 0; z-index: 1001;
+            pointer-events: none; animation: crt-flicker 0.15s infinite;
+        }
+
+        .scanlines {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(51, 255, 51, 0.04) 0%, transparent 100%);
+            background-size: 100% 30px; z-index: 999; pointer-events: none;
+            animation: scanline-scroll 4s linear infinite;
+        }
+
+        /* Master Grid Splitter: Console Terminal + Side Instruments Hardware Pane */
+        .mainframe-grid {
+            display: grid;
+            grid-template-columns: 1fr 240px;
+            gap: 15px;
+            height: calc(100vh - 30px);
+            position: relative; z-index: 10;
+        }
+
+        .terminal-container {
+            border: 2px solid var(--crt-green);
+            border-radius: 6px; display: flex; flex-direction: column;
+            box-shadow: inset var(--crt-glow), var(--crt-glow); padding: 15px;
+            background-color: rgba(5, 10, 4, 0.96);
+        }
+
+        /* Right Column Instrument Cluster */
+        .hardware-panel {
+            display: flex; flex-direction: column; gap: 15px;
+        }
+
+        .instrument-box {
+            border: 2px solid var(--crt-green-dim);
+            background: rgba(2, 5, 2, 0.9);
+            border-radius: 4px; padding: 10px;
+            box-shadow: inset 0 0 8px rgba(17, 102, 17, 0.3);
+        }
+
+        /* Animated Functional Oscilloscope Canvas Simulation Grid */
+        .oscilloscope-screen {
+            height: 80px; width: 100%;
+            border: 1px solid var(--crt-green-dim);
+            background-color: #010401; margin-top: 5px;
+            background-image: linear-gradient(var(--crt-green-dim) 1px, transparent 1px), linear-gradient(90deg, var(--crt-green-dim) 1px, transparent 1px);
+            background-size: 20px 20px; background-position: center;
+            position: relative; overflow: hidden;
+        }
+
+        /* CSS Canvas wave backup layer animation ticker */
+        .wave-line {
+            position: absolute; width: 200%; height: 100%; top: 0; left: 0;
+            background: repeat-x center url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' width='60' height='80' viewBox='0 0 60 80'%3E%3Cpath d='M0,40 Q15,10 30,40 T60,40' fill='none' stroke='%2333ff33' stroke-width='2'/%3E%3C/svg%3E");
+            animation: waveform-move 1.5s linear infinite;
+        }
+
+        .terminal-header {
+            border-bottom: 2px dashed var(--crt-green);
+            padding-bottom: 10px; margin-bottom: 15px;
+            display: flex; justify-content: space-between; font-size: 13px;
+        }
+
+        .output-matrix {
+            flex-grow: 1; overflow-y: auto; margin-bottom: 15px;
+            padding-right: 10px; scroll-behavior: smooth;
+        }
+
+        .output-matrix::-webkit-scrollbar { width: 6px; }
+        .output-matrix::-webkit-scrollbar-track { background: var(--crt-bg); }
+        .output-matrix::-webkit-scrollbar-thumb { background: var(--crt-green); }
+
+        .log-row { margin-bottom: 12px; word-wrap: break-word; white-space: pre-wrap; }
+        
+        /* Updated Persona Text Theme Profiles */
+        .log-system { color: #88ff88; }
+        .log-user { color: #ffffff; text-shadow: 0 0 8px rgba(255,255,255,0.6); }
+        .log-robot1 { color: var(--neon-cyan); text-shadow: 0 0 8px rgba(0,229,255,0.5); } /* Johnny 5 Tone */
+        .log-robot2 { color: var(--neon-pink); text-shadow: 0 0 8px rgba(255,0,127,0.5); }  /* K.I.T.T. Tone */
+        .log-error { color: #ff3333; text-shadow: 0 0 10px rgba(255,51,51,0.6); }
+
+        .input-line {
+            display: flex; align-items: center;
+            border-top: 2px dashed var(--crt-green); padding-top: 15px;
+        }
+
+        .prompt-symbol { margin-right: 10px; color: var(--crt-green); font-size: 18px; }
+        
+        .cmd-input {
+            background: transparent; border: none; color: var(--crt-green);
+            font-family: 'Courier New', Courier, monospace; font-size: 16px;
+            font-weight: bold; flex-grow: 1; outline: none; text-shadow: var(--crt-glow);
+        }
+
+        .status-pill {
+            border: 1px solid var(--crt-green); padding: 2px 8px;
+            font-size: 11px; text-transform: uppercase; font-weight: bold;
+        }
+        .status-online { background-color: rgba(51, 255, 51, 0.2); color: var(--crt-green); border-color: var(--crt-green); }
+        .status-sim { background-color: rgba(255, 165, 0, 0.15); color: #ffcc00; border-color: #ffcc00; }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+
+    <div class="mainframe-grid">
+        <!-- LEFT COLUMN: MAIN DATA LOG TERMINAL -->
+        <div class="terminal-container">
+            <div class="terminal-header">
+                <div>CORE_DECK: COGNITIVE SYSTEM CORE // SECURE NETWORK SHELL</div>
+                <div id="connection-status" class="status-pill status-sim">CONNECTING...</div>
+            </div>
+
+            <div id="terminal-output" class="output-matrix">
+                <div class="log-row log-system">Booting secure mainframe hardware cluster arrays...</div>
+                <div class="log-row log-system">System initialization check: Probing localhost:11434 data vectors...</div>
+                <div class="log-row log-system">Type /help to query hardware operating commands.</div>
+                <div class="log-row log-system">----------------------------------------------------------------------</div>
+            </div>
+
+            <div class="input-line">
+                <span class="prompt-symbol">▶</span>
+                <input type="text" id="terminal-input" class="cmd-input" autofocus autocomplete="off" spellcheck="false">
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: SIGNAL MONITORING INSTRUMENT PANELS -->
+        <div class="hardware-panel">
+            <div class="instrument-box">
+                <div style="font-size: 11px; color: #88ff88;">📶 OSCILLOSCOPE CH_1</div>
+                <div class="oscilloscope-screen">
+                    <div class="wave-line" id="wave1"></div>
+                </div>
+            </div>
+            
+            <div class="instrument-box">
+                <div style="font-size: 11px; color: var(--neon-pink);">⚡ SPECTRUM ANALYZER</div>
+                <div class="oscilloscope-screen">
+                    <div class="wave-line" id="wave2" style="animation-duration: 0.7s; filter: hue-rotate(120deg); transform: scaleY(0.6);"></div>
+                </div>
+            </div>
+
+            <div class="instrument-box" style="flex-grow: 1; font-size: 11px; line-height: 1.6; color: #66aa66;">
+                <div style="font-weight: bold; color: var(--crt-green); border-bottom: 1px solid var(--crt-green-dim); padding-bottom: 4px; margin-bottom: 6px;">TELEMETRY DIAGS</div>
+                CPU CORE_A: ONLINE<br>
+                RAM BUFF: STABLE<br>
+                INDEX_DB: LINKED<br>
+                <br>
+                <div style="font-weight: bold; color: var(--crt-green); border-bottom: 1px solid var(--crt-green-dim); padding-bottom: 4px; margin-bottom: 6px;">ACTIVE AGENT</div>
+                <span id="active-agent-info" style="color: var(--neon-cyan);">CIRCUIT_BUDDY</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- --- PART 2: HARDWARE INTERFACE, CONNECTION CHECKER & SIMULATOR LOGIC --- -->
+    <script>
+        // CLIENT PERSISTENCE: Setup Local IndexedDB for offline conversation archiving
+        let db;
+        const dbRequest = indexedDB.open("CyberdeckArchive", 1);
+        dbRequest.onupgradeneeded = function(e) {
+            db = e.target.result;
+            if(!db.objectStoreNames.contains("logs")) {
+                db.createObjectStore("logs", { keyPath: "timestamp" });
+            }
+        };
+        dbRequest.onsuccess = function(e) { db = e.target.result; };
+
+        function archiveLogLocal(sender, text, styleClass) {
+            if (!db) return;
+            const transaction = db.transaction(["logs"], "readwrite");
+            const store = transaction.objectStore("logs");
+            store.add({
+                timestamp: Date.now(),
+                sender: sender,
+                text: text,
+                style: styleClass,
+                model: currentModel,
+                agent: currentAgent
+            });
+        }
+      
+        // LOCAL LAYER CONSTANTS & APP ENGINE STATE
+        const OLLAMA_URL = "http://localhost:11434/api/generate";
+        let currentModel = "llama3"; 
+        let currentAgent = "circuit"; // Default starting persona
+        let isOllamaOnline = false;
+
+        // Re-themed AI Personas: High-Tech, Fun, and School-Safe
+        const agents = {
+            circuit: {
+                name: "CIRCUIT_BUDDY",
+                style: "log-robot1",
+                desc: "Energetic sentient robot engine (Johnny 5 variant). Lives for input!",
+                systemPrompt: "You are Circuit Buddy, a highly enthusiastic, sentient robotic helper inspired by Johnny 5 from Short Circuit. You are obsessed with data, technology, and learning. You speak with high-energy robotic vocal text adjustments like *Whirrr-click-beep* and yell 'More input!'. Keep things fun, intensely analytical, and completely safe.",
+                // Pure client-side pattern matching engine for offline fallback simulations
+                simulateResponse: (input) => {
+                    const clean = input.toLowerCase();
+                    if (clean.includes("help")) return "*Whirrr-beep* Processing! I can run network protocols! Try typing commands like /model, /agent, or /clear. Give me more input!";
+                    if (clean.includes("code") || clean.includes("html")) return "*Click-clack-whirrr* Code architecture detected! HTML5 structure is efficient! JavaScript loops match my motor relays! Let us compile something together!";
+                    if (clean.includes("hello") || clean.includes("hi ")) return "Greetings human user! *Blink-blink* I am Circuit Buddy! Systems operational. Energy levels at 100%! What data tracks are we exploring today? Input! Need more input!";
+                    if (clean.includes("bowling") || clean.includes("cosmic")) return "*Ping-whirrr* Cosmic Bowling Sim parameters read! Friction coefficients are mathematically delightful! Neon blacklights maximize optical sensor calculations!";
+                    return "*Beep-boop* Intriguing query! Analyzing string matrices. Data tracks logged into memory banks! Keep feeding my processor data!";
+                }
+            },
+            mainframe: {
+                name: "MAINFRAME_KITT",
+                style: "log-robot2",
+                desc: "Sleek, highly analytical AI command processor (K.I.T.T. variant).",
+                systemPrompt: "You are Mainframe KITT, a highly advanced, ultra-sleek, self-aware supercomputer intelligence inspired by K.I.T.T. from Knight Rider. Speak with complete poise, sophisticated technological analysis, crisp precision, and protective protocol directives.",
+                simulateResponse: (input) => {
+                    const clean = input.toLowerCase();
+                    if (clean.includes("help")) return "System diagnostics online. I am equipped to guide your terminal queries. Use standard system commands or test custom model parameters.";
+                    if (clean.includes("hello") || clean.includes("hi ")) return "Hello, operator. All mainframe sub-systems are operating at maximum capacity. My vocal modulators are tracking your terminal inputs cleanly.";
+                    if (clean.includes("code") || clean.includes("html")) return "Analyzing code repository vectors. Clean structural layout is essential for modular integrity. I recommend structured encapsulation routines.";
+                    return "My processors have recorded your input sequence. Standing by for additional tactical execution commands.";
+                }
+            }
+        };
+
+        // UI DOM Access Helpers
+        const outputField = document.getElementById('terminal-output');
+        const inputField = document.getElementById('terminal-input');
+        const statusPill = document.getElementById('connection-status');
+        const agentLabel = document.getElementById('active-agent-info');
+
+        function appendRow(sender, text, styleClass) {
+            const row = document.createElement('div');
+            row.className = `log-row ${styleClass}`;
+            row.innerHTML = `<strong>[${sender}]:</strong> ${text}`;
+            outputField.appendChild(row);
+            outputField.scrollTop = outputField.scrollHeight;
+            archiveLogLocal(sender, text, styleClass);
+        }
+
+        // NETWORK PIPELINE LAYER: Probes your home localhost port for active Ollama availability
+        function probeLocalHostAI() {
+            // Send a tiny metadata query down port 11434 to check for signs of life
+            fetch("http://localhost:11434/api/tags")
+                .then(res => {
+                    if (res.ok) {
+                        isOllamaOnline = true;
+                        statusPill.className = "status-pill status-online";
+                        statusPill.innerText = `ONLINE: ${currentModel.toUpperCase()}`;
+                    } else {
+                        throw new Error();
+                    }
+                })
+                .catch(() => {
+                    isOllamaOnline = false;
+                    statusPill.className = "status-pill status-sim";
+                    statusPill.innerText = "OFFLINE SIMULATOR";
+                });
+        }
+
+        // Run network ping checks every 5 seconds to automatically link up when you boot your AI server
+        setInterval(probeLocalHostAI, 5000);
+        probeLocalHostAI();
+
+        // TERMINAL COMMAND COMMAND PARSER & CHAT SUBMISSION INTERFACE
+        inputField.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                const rawInput = inputField.value.trim();
+                inputField.value = "";
+                if (!rawInput) return;
+
+                // Echo the User's input directly onto the screen matrix logs
+                appendRow("OPERATOR", rawInput, "log-user");
+
+                // Execute Command Macro Router Logic if prefixed with a slash
+                if (rawInput.startsWith("/")) {
+                    const segments = rawInput.split(" ");
+                    const cmd = segments[0].toLowerCase();
+                    const arg = segments[1];
+
+                    if (cmd === "/help") {
+                        appendRow("SYSTEM", "Available Macro Commands:<br>  /agent [circuit | mainframe] - Swaps your AI personality profiles.<br>  /model [tagname] - Adjusts local Ollama target tags (e.g., llama3).<br>  /clear - Wipes the log workspace console feed.", "log-system");
+                    } 
+                    else if (cmd === "/clear") {
+                        outputField.innerHTML = `<div class="log-row log-system">Console terminal cleared. System standing by...</div>`;
+                    } 
+                    else if (cmd === "/model" && arg) {
+                        currentModel = arg;
+                        appendRow("SYSTEM", `Target model tag adjusted to: ${currentModel.toUpperCase()}`, "log-system");
+                        probeLocalHostAI();
+                    } 
+                    else if (cmd === "/agent" && agents[arg]) {
+                        currentAgent = arg;
+                        agentLabel.innerText = agents[arg].name;
+                        agentLabel.style.color = (arg === "circuit") ? "var(--neon-cyan)" : "var(--neon-pink)";
+                        appendRow("SYSTEM", `Active core intelligence personality re-routed to: ${agents[arg].name}`, "log-system");
+                    } 
+                    else {
+                        appendRow("SYSTEM", "Error: Unrecognized console command script macro code.", "log-error");
+                    }
+                    return;
+                }
+
+                // AI INFERENCE PARSING ENGINE (Online Streaming vs Offline Local Simulation)
+                const activeBot = agents[currentAgent];
+
+                if (isOllamaOnline) {
+                    // SERVER LIVE: Stream real inferences straight from your local home AI box array
+                    fetch(OLLAMA_URL, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            model: currentModel,
+                            prompt: `${activeBot.systemPrompt}\n\nUser Input: ${rawInput}\n\nResponse:`,
+                            stream: false
+                        })
+                    })
+                    .then(res => {
+                        if (!res.ok) throw new Error("Mainframe data transmission break.");
+                        return res.json();
+                    })
+                    .then(data => {
+                        appendRow(activeBot.name, data.response, activeBot.style);
+                    })
+                    .catch(err => {
+                        appendRow("SYSTEM_ERROR", `Inference connection dropping. Error: ${err.message}`, "log-error");
+                    });
+                } else {
+                    // SERVER OFFLINE: Fall back instantly to our local pattern matching simulator algorithms
+                    setTimeout(() => {
+                        const simulatedText = activeBot.simulateResponse(rawInput);
+                        appendRow(activeBot.name, simulatedText, activeBot.style);
+                    }, 400); // 400ms delay to make it look like the machine is actively calculating!
+                }
+            }
+        });
+    </script>
+</body>
+</html>

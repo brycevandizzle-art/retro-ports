@@ -1,1 +1,398 @@
-html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CYBERDECK // TERMINAL OS: SHADOW-SELF v1.0.0</title>
+    <style>
+        @keyframes crt-flicker {
+            0% { opacity: 0.985; }
+            50% { opacity: 0.995; }
+            100% { opacity: 0.990; }
+        }
+
+        @keyframes scanline-scroll {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(30px); }
+        }
+
+        :root {
+            --crt-green: #33ff33;
+            --crt-green-dim: #116611;
+            --crt-bg: #030702;
+            --crt-glow: 0 0 10px rgba(51, 255, 51, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: text;
+        }
+
+        body {
+            background-color: var(--crt-bg);
+            color: var(--crt-green);
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            font-weight: bold;
+            line-height: 1.4;
+            height: 100vh;
+            overflow: hidden;
+            padding: 20px;
+            position: relative;
+            text-shadow: var(--crt-glow);
+        }
+
+        /* CRT Monitor Hardware Screen Effects Wrap */
+        body::before {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 1000;
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+
+        body::after {
+            content: "";
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(51, 255, 51, 0.015);
+            opacity: 0;
+            z-index: 1001;
+            pointer-events: none;
+            animation: crt-flicker 0.15s infinite;
+        }
+
+        .scanlines {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(51, 255, 51, 0.05) 0%, transparent 100%);
+            background-size: 100% 30px;
+            z-index: 999;
+            pointer-events: none;
+            animation: scanline-scroll 4s linear infinite;
+        }
+
+        .terminal-container {
+            border: 2px solid var(--crt-green);
+            border-radius: 8px;
+            height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            box-shadow: inset var(--crt-glow), var(--crt-glow);
+            padding: 15px;
+            background-color: rgba(5, 10, 4, 0.95);
+            position: relative;
+            z-index: 10;
+        }
+
+        .terminal-header {
+            border-bottom: 2px dashed var(--crt-green);
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+        }
+
+        .output-matrix {
+            flex-grow: 1;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            padding-right: 10px;
+            scroll-behavior: smooth;
+        }
+
+        /* Custom Scrollbar to match retro terminal */
+        .output-matrix::-webkit-scrollbar {
+            width: 8px;
+        }
+        .output-matrix::-webkit-scrollbar-track {
+            background: var(--crt-bg);
+            border: 1px solid var(--crt-green-dim);
+        }
+        .output-matrix::-webkit-scrollbar-thumb {
+            background: var(--crt-green);
+            box-shadow: var(--crt-glow);
+        }
+
+        .log-row {
+            margin-bottom: 12px;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+
+        .log-system { color: #88ff88; }
+        .log-user { color: #ffffff; text-shadow: 0 0 8px rgba(255,255,255,0.5); }
+        .log-shadow { color: #ff33ff; text-shadow: 0 0 10px rgba(255,51,255,0.4); }
+        .log-anima { color: #00e5ff; text-shadow: 0 0 10px rgba(0,229,255,0.4); }
+        .log-error { color: #ff3333; text-shadow: 0 0 10px rgba(255,51,51,0.5); }
+
+        .input-line {
+            display: flex;
+            align-items: center;
+            border-top: 2px dashed var(--crt-green);
+            padding-top: 15px;
+        }
+
+        .prompt-symbol {
+            margin-right: 10px;
+            color: var(--crt-green);
+            font-size: 18px;
+        }
+
+        .cmd-input {
+            background: transparent;
+            border: none;
+            color: var(--crt-green);
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 16px;
+            font-weight: bold;
+            flex-grow: 1;
+            outline: none;
+            text-shadow: var(--crt-glow);
+        }
+
+        .status-pill {
+            border: 1px solid var(--crt-green);
+            padding: 2px 8px;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+
+        .status-online { background-color: rgba(51, 255, 51, 0.2); }
+        .status-offline { background-color: rgba(255, 51, 51, 0.2); border-color: #ff3333; color: #ff3333; }
+    </style>
+</head>
+<body>
+
+    <div class="scanlines"></div>
+
+    <div class="terminal-container">
+        <div class="terminal-header">
+            <div>SYS_DECK: SHADOW-SELF ENGINE // v1.0.0</div>
+            <div id="connection-status" class="status-pill status-offline">CHECKING LINK...</div>
+        </div>
+
+        <div id="terminal-output" class="output-matrix">
+            <div class="log-row log-system">Initializing cyberdeck connection vector...</div>
+            <div class="log-row log-system">Type /help to review terminal script capabilities.</div>
+            <div class="log-row log-system">---------------------------------------------------------</div>
+        </div>
+
+        <div class="input-line">
+            <span class="prompt-symbol">▶</span>
+            <input type="text" id="terminal-input" class="cmd-input" autofocus autocomplete="off" spellcheck="false">
+        </div>
+    </div>
+
+    <script>
+        // CLIENT PERSISTENCE: Setup Local IndexedDB for offline conversation archiving
+        let db;
+        const dbRequest = indexedDB.open("CyberdeckArchive", 1);
+        dbRequest.onupgradeneeded = function(e) {
+            db = e.target.result;
+            if(!db.objectStoreNames.contains("logs")) {
+                db.createObjectStore("logs", { keyPath: "timestamp" });
+            }
+        };
+        dbRequest.onsuccess = function(e) { db = e.target.result; };
+      
+        // LOCAL LAYER CONSTANTS & APP ENGINE STATE
+        const OLLAMA_URL = "http://localhost:11434/api/generate";
+        let currentModel = "llama3"; // Default fallback model tag. Toggled via /model
+        let currentAgent = "shadow"; // Core psychological persona archetype profiles
+        let isOllamaOnline = false;
+
+        const archetypes = {
+            shadow: {
+                name: "THE SHADOW",
+                style: "log-shadow",
+                systemPrompt: "You are the user's psychological Shadow archetype based on Jungian analytics. Speak from the perspective of repressed memories, hidden desires, raw honesty, and constructive existential confrontation. Do not be overly corporate or filter your raw edge, but remain constructive to help them integrate their hidden traits."
+            },
+            anima: {
+                name: "THE ANIMA",
+                style: "log-anima",
+                systemPrompt: "You are the user's inner creative force and Anima/Animus archetype based on Jungian depth psychology. Speak with deep artistic intuition, emotional resonance, soothing clarity, and aspirational focus. Help them find their ultimate creative voice and safe haven."
+            }
+        };
+
+        const outputMatrix = document.getElementById("terminal-output");
+        const cmdInput = document.getElementById("terminal-input");
+        const statusPill = document.getElementById("connection-status");
+
+        // CORE NETWORK LINK CHECKER
+        async function checkOllamaLink() {
+            try {
+                // Ping Ollama root port to verify server activation status
+                const response = await fetch("http://localhost:11434/", { method: "GET", mode: "cors" });
+                if (response.ok) {
+                    isOllamaOnline = true;
+                    statusPill.textContent = `LOCAL LINK: ACTIVE [${currentModel.toUpperCase()}]`;
+                    statusPill.className = "status-pill status-online";
+                } else {
+                    throw new Error();
+                }
+            } catch (err) {
+                isOllamaOnline = false;
+                statusPill.textContent = "LOCAL LINK: OFFLINE // EMULATION RUNNING";
+                statusPill.className = "status-pill status-offline";
+            }
+        }
+        setInterval(checkOllamaLink, 5000);
+        checkOllamaLink();
+
+        // APP OUTPUT RENDERING ENGINE
+        function appendOutputRow(text, styleClass = "log-system") {
+            const row = document.createElement("div");
+            row.className = `log-row ${styleClass}`;
+            row.textContent = text;
+            outputMatrix.appendChild(row);
+            outputMatrix.scrollTop = outputMatrix.scrollHeight;
+        }
+
+        // TEXT INTERPOLATION EMULATOR (FALLBACK MODE INTERFACE)
+        function generateOfflineResponse(userInput) {
+            const input = userInput.toLowerCase();
+            const agentName = archetypes[currentAgent].name;
+            const style = archetypes[currentAgent].style;
+
+            // Retro rule-based keyword routing matrix
+            if (input.includes("anxiety") || input.includes("overload") || input.includes("loud")) {
+                return appendOutputRow(`[${agentName} OFF-LINE EMULATION]: Your sensory nodes are firing in response to an overwhelming world frame. What if this noise is just background distortion waiting for your noise-canceling anchor? Reclaim your frequency.`, style);
+            }
+            if (input.includes("stream") || input.includes("voice") || input.includes("creative")) {
+                return appendOutputRow(`[${agentName} OFF-LINE EMULATION]: Broadcasting your inner architecture isn't about adapting to the shadows. It is about shining a vivid neon beacon. Bring your kitty armies, build your protective boundary layer, and speak.`, style);
+            }
+            if (input.includes("hello") || input.includes("hi ") || input.includes("boot")) {
+                return appendOutputRow(`[${agentName} OFF-LINE EMULATION]: Interface handshake established. Connection to local GPU matrix is offline, but my static internal arrays are online. Tell me what weight sits behind your persona today.`, style);
+            }
+            
+            // Standard conversational reflection echo loop
+            return appendOutputRow(`[${agentName} OFF-LINE EMULATION]: Echo registered: "${userInput}". The core node is processing. What truth does your waking self hide about this topic?`, style);
+        }
+
+              // LOCAL AI STREAMING CONNECTION & COMMAND ENGINE
+        async function queryLocalAI(promptText) {
+            const currentProfile = archetypes[currentAgent];
+            appendOutputRow(`[CONNECTING TO ${currentProfile.name}]...`, "log-system");
+            
+            try {
+                const response = await fetch(OLLAMA_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    mode: "cors",
+                    body: JSON.stringify({
+                        model: currentModel,
+                        prompt: promptText,
+                        system: currentProfile.systemPrompt,
+                        stream: false
+                    })
+                });
+
+                if (!response.ok) throw new Error("Server transmission error.");
+
+                const data = await response.json();
+                appendOutputRow(`${currentProfile.name}: ${data.response}`, currentProfile.style);
+                
+                // ARCHIVE: Save to IndexedDB local storage cache
+                if (db) {
+                    const transaction = db.transaction(["logs"], "readwrite");
+                    const store = transaction.objectStore("logs");
+                    store.add({
+                        timestamp: Date.now(),
+                        agent: currentAgent,
+                        prompt: promptText,
+                        response: data.response
+                    });
+                }
+
+            } catch (err) {
+                appendOutputRow(`[CRITICAL ERROR]: Unable to parse endpoint pipeline. Deploying local simulation loops instead.`, "log-error");
+                generateOfflineResponse(promptText);
+            }
+        }
+
+        // TERMINAL COMMAND COMMAND MAPPING ROUTER
+        function executeCommand(inputLine) {
+            const cleanInput = inputLine.trim();
+            if (!cleanInput) return;
+
+            appendOutputRow(`▶ ${cleanInput}`, "log-user");
+            cmdInput.value = "";
+
+            // Parse out specific backward-slash system triggers
+            if (cleanInput.startsWith("/")) {
+                const args = cleanInput.split(" ");
+                const command = args[0].toLowerCase();
+
+                switch (command) {
+                    case "/help":
+                        appendOutputRow("--- CORE DECK SCRIPTS AVAILABLE ---");
+                        appendOutputRow("/help               - Display current system command array.");
+                        appendOutputRow("/clear              - Wipe the terminal active print matrix.");
+                        appendOutputRow("/agent [shadow|anima] - Toggle the core target conversational entity.");
+                        appendOutputRow("/model [tag_name]   - Swap local targets (e.g. /model llama3, /model phi3).");
+                        appendOutputRow("/connect            - Force evaluate background local model endpoints.");
+                        break;
+                    
+                    case "/clear":
+                        outputMatrix.innerHTML = "";
+                        appendOutputRow("Terminal matrix cleared. Operational loop active.", "log-system");
+                        break;
+
+                    case "/agent":
+                        if (args[1] && archetypes[args[1].toLowerCase()]) {
+                            currentAgent = args[1].toLowerCase();
+                            appendOutputRow(`ENTITY HANDSHAKE SUCCESSFUL: Active node altered to ${archetypes[currentAgent].name}`, "log-system");
+                        } else {
+                            appendOutputRow("[ERROR]: Unknown agent parameters. Target profile must be: shadow or anima.", "log-error");
+                        }
+                        break;
+
+                    case "/model":
+                        if (args[1]) {
+                            currentModel = args[1];
+                            appendOutputRow(`SYSTEM CONFIG ALTERED: Active processing model target renamed to [${currentModel}]`, "log-system");
+                            checkOllamaLink();
+                        } else {
+                            appendOutputRow("[ERROR]: Model string missing. Syntax: /model [target_tag]", "log-error");
+                        }
+                        break;
+
+                    case "/connect":
+                        appendOutputRow("Re-evaluating infrastructure pipeline link...", "log-system");
+                        checkOllamaLink();
+                        break;
+
+                    default:
+                        appendOutputRow(`[ERROR]: Unknown directive input loop: "${command}". Type /help to review command rules.`, "log-error");
+                }
+            } else {
+                // If it isn't a terminal script command, drop it directly into chat matrices
+                if (isOllamaOnline) {
+                    queryLocalAI(cleanInput);
+                } else {
+                    generateOfflineResponse(cleanInput);
+                }
+            }
+        }
+
+        // EVENT LISTENERS
+        cmdInput.addEventListener("keydown", function(e) {
+            if (e.key === "Enter") {
+                executeCommand(cmdInput.value);
+            }
+        });
+
+        // Ensure clicking inside terminal focus bounds targets the keyboard element
+        document.body.addEventListener("click", function() {
+            cmdInput.focus();
+        });
+    </script>
+</body>
+</html>

@@ -3,577 +3,1966 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Retro AIM Virtual Desktop</title>
+    <title>AOL Instant Messenger (AIM) - Retro Game Desktop</title>
     <style>
-        /* --- RETRO SYSTEM STYLES --- */
+        /* =====================================================================
+           1. RETRO WINDOWS 95/98 & AIM VISUAL THEME
+           ===================================================================== */
+        * { box-sizing: border-box; }
+
         body, html {
             margin: 0; padding: 0; width: 100%; height: 100%;
-            background-color: #008080; /* Classic Windows Teal */
-            font-family: "MS Sans Serif", "Arial", sans-serif;
-            font-size: 13px; color: #000; overflow: hidden;
-            user-select: none;
+            background-color: #008080; /* Classic Win9x Teal */
+            font-family: "Tahoma", "MS Sans Serif", Arial, sans-serif;
+            font-size: 12px; color: #000;
+            overflow: hidden; user-select: none;
         }
 
-        /* App Containers */
+        /* Screen Containers */
         #loginScreen, #connectingScreen, #desktopArea {
-            width: 100%; height: 100%; display: none;
+            width: 100%; height: 100%;
             position: absolute; top: 0; left: 0;
+            display: none;
         }
 
-        /* Centered Windows (Login / Connecting) */
+        /* Classic Bevel Borders */
+        .bevel-out {
+            background-color: #d4d0c8;
+            border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff;
+            box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080;
+        }
+
+        .bevel-in {
+            background-color: #ffffff;
+            border: 2px solid;
+            border-color: #404040 #ffffff #ffffff #404040;
+            box-shadow: inset 1px 1px 0 #808080;
+        }
+
+        /* Centered Auth/Dialup Modals */
         .window-center {
             position: absolute; top: 50%; left: 50%;
             transform: translate(-50%, -50%);
-            background-color: #d4d0c8; width: 320px;
-            border: 2px solid; border-color: #fff #404040 #404040 #fff;
-            padding: 2px; box-shadow: 2px 2px 10px rgba(0,0,0,0.4);
+            width: 310px; padding: 2px;
+            box-shadow: 3px 3px 14px rgba(0, 0, 0, 0.45);
         }
 
+        /* Floating Desktop Windows */
+        .desktop-window {
+            position: absolute;
+            display: flex; flex-direction: column;
+            padding: 2px;
+            box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.35);
+            min-width: 200px; min-height: 160px;
+        }
+
+        /* Title Bars (Active vs Inactive) */
         .title-bar {
-            background: linear-gradient(90deg, #000080, #1084d0); color: white;
-            padding: 4px 6px; font-weight: bold; display: flex;
-            justify-content: space-between; align-items: center;
+            background: linear-gradient(90deg, #000080, #1084d0);
+            color: #ffffff;
+            padding: 3px 5px;
+            font-weight: bold;
+            font-size: 12px;
+            display: flex; justify-content: space-between; align-items: center;
+            cursor: move;
         }
 
-        .title-bar-text { display: flex; align-items: center; gap: 5px; }
-        
+        .desktop-window.inactive .title-bar {
+            background: linear-gradient(90deg, #808080, #b5b5b5);
+            color: #d4d0c8;
+        }
+
+        .title-bar-text {
+            display: flex; align-items: center; gap: 5px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .title-bar-controls { display: flex; gap: 2px; flex-shrink: 0; }
         .title-bar-controls button {
-            padding: 1px 4px; font-size: 10px; font-weight: bold;
-            background-color: #d4d0c8; border: 1px solid;
-            border-color: #fff #404040 #404040 #fff; cursor: pointer;
+            width: 16px; height: 14px; padding: 0;
+            font-size: 10px; line-height: 11px; font-weight: bold;
+            background-color: #d4d0c8; color: #000;
+            border: 1px solid; border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
         }
+        .title-bar-controls button:active { border-color: #404040 #ffffff #ffffff #404040; }
 
-        /* Form Elements */
-        .window-body { padding: 15px; display: flex; flex-direction: column; gap: 12px; }
-        .form-row { display: flex; align-items: center; justify-content: space-between; }
-        input[type="text"], input[type="password"] {
-            padding: 3px; border: 2px solid; border-color: #404040 #fff #fff #404040;
-            background-color: #fff; width: 160px;
-        }
-
+        /* Buttons & Form Inputs */
         .btn-retro {
-            padding: 4px 15px; background-color: #d4d0c8; font-weight: bold;
-            border: 2px solid; border-color: #fff #404040 #404040 #fff; cursor: pointer;
+            padding: 4px 12px;
+            background-color: #d4d0c8; color: #000;
+            font-family: inherit; font-size: 12px; font-weight: bold;
+            border: 2px solid; border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer;
         }
-        .btn-retro:active { border-color: #404040 #fff #fff #404040; }
+        .btn-retro:active { border-color: #404040 #ffffff #ffffff #404040; padding: 5px 11px 3px 13px; }
+        .btn-retro:disabled { color: #808080; cursor: default; }
+
+        .btn-toolbar {
+            padding: 2px 6px; font-size: 11px; min-width: 24px;
+            background-color: #d4d0c8; border: 1px solid;
+            border-color: #ffffff #404040 #404040 #ffffff; cursor: pointer;
+        }
+        .btn-toolbar:active { border-color: #404040 #ffffff #ffffff #404040; }
+
+        input[type="text"], input[type="password"], select {
+            padding: 3px 4px; font-family: inherit; font-size: 12px;
+            border: 2px solid; border-color: #404040 #ffffff #ffffff #404040;
+            background-color: #ffffff;
+        }
+
+        /* AIM Sign-On Banner */
+        .aim-brand-banner {
+            background: linear-gradient(135deg, #001f6b 0%, #0a4aa6 65%, #166bd9 100%);
+            color: #fff; padding: 12px; display: flex; align-items: center; gap: 10px;
+            border: 1px solid #404040; margin-bottom: 10px;
+        }
+        .aim-brand-title { font-size: 16px; font-weight: bold; letter-spacing: 0.3px; }
+        .aim-brand-sub { font-size: 11px; color: #ffd700; margin-top: 2px; }
 
         /* Progress Bar */
         .progress-container {
-            width: 100%; height: 16px; background: #fff;
-            border: 2px solid; border-color: #404040 #fff #fff #404040; margin-top: 10px;
+            width: 100%; height: 18px; padding: 2px;
+            background: #ffffff; border: 2px solid;
+            border-color: #404040 #ffffff #ffffff #404040;
         }
-        .progress-bar { width: 0%; height: 100%; background: #000080; transition: width 0.1s linear; }
-
-        /* Floating Desktop Window Stack */
-        .desktop-window {
-            position: absolute; background-color: #d4d0c8;
-            border: 2px solid; border-color: #fff #404040 #404040 #fff;
-            box-shadow: 2px 2px 12px rgba(0,0,0,0.3); display: flex; flex-direction: column;
+        .progress-bar {
+            width: 0%; height: 100%;
+            background: repeating-linear-gradient(
+                90deg, #000080 0px, #000080 10px, #d4d0c8 10px, #d4d0c8 12px
+            );
+            transition: width 0.1s linear;
         }
 
-        #buddyListWindow { top: 40px; right: 40px; width: 180px; height: 450px; }
-        #chatRoomWindow { top: 60px; left: 40px; width: 550px; height: 400px; display: none; }
+        /* Desktop Shortcut Icons */
+        .desktop-icons {
+            position: absolute; top: 14px; left: 14px;
+            display: flex; flex-direction: column; gap: 18px;
+            z-index: 1;
+        }
+        .desktop-icon {
+            width: 72px; display: flex; flex-direction: column;
+            align-items: center; gap: 4px; cursor: pointer;
+            text-align: center; color: #ffffff; font-size: 11px;
+            text-shadow: 1px 1px 1px #000;
+            padding: 4px;
+        }
+        .desktop-icon:hover { background: rgba(0, 0, 128, 0.35); border: 1px dotted #fff; padding: 3px; }
+
+        /* Menu Bars */
+        .menu-bar {
+            display: flex; gap: 10px; padding: 2px 6px;
+            border-bottom: 1px solid #808080; background: #d4d0c8; font-size: 11px;
+        }
+        .menu-item { cursor: pointer; padding: 1px 4px; }
+        .menu-item:hover { background-color: #000080; color: #fff; }
+
+        /* Buddy List Styling */
+        #buddyListWindow { top: 20px; right: 20px; width: 220px; height: 470px; }
+        .buddy-group-header {
+            font-weight: bold; font-size: 11px; color: #000;
+            padding: 3px 4px; background: #ece9d8;
+            border-bottom: 1px solid #ccc; cursor: pointer;
+            display: flex; justify-content: space-between;
+        }
+        .buddy-list-ul { list-style: none; padding: 2px 0 6px 0; margin: 0; }
+        .buddy-item {
+            padding: 3px 8px; cursor: pointer; display: flex;
+            align-items: center; justify-content: space-between; font-size: 12px;
+        }
+        .buddy-item:hover { background-color: #000080; color: #ffffff; }
+        .buddy-item:hover .buddy-meta { color: #ffd700; }
+        .buddy-meta { font-size: 10px; color: #666; }
+
+        .buddy-toolbar {
+            display: flex; justify-content: space-around; padding: 5px 4px;
+            border-top: 1px solid #808080; background: #d4d0c8;
+        }
+        .buddy-tool-btn {
+            display: flex; flex-direction: column; align-items: center; gap: 1px;
+            font-size: 10px; cursor: pointer; padding: 2px 5px;
+            border: 1px solid transparent;
+        }
+        .buddy-tool-btn:hover { border-color: #fff #404040 #404040 #fff; }
+
+        /* Chat Room Window */
+        #chatRoomWindow { top: 26px; left: 105px; width: 620px; height: 440px; }
+        .chat-log {
+            flex: 1; background: #ffffff; padding: 8px;
+            overflow-y: auto; user-select: text;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 14px; line-height: 1.38;
+        }
+        .msg-row { margin-bottom: 5px; word-wrap: break-word; }
+        .system-msg { color: #0000cc; font-style: italic; font-family: Arial, sans-serif; font-size: 12px; }
+        .warn-msg { color: #b22222; font-weight: bold; font-family: Arial, sans-serif; font-size: 12px; }
+        .im-auto-msg { color: #555; font-style: italic; }
+
+        .room-sidebar {
+            width: 155px; display: flex; flex-direction: column; gap: 4px;
+        }
+        .room-users-list {
+            flex: 1; list-style: none; margin: 0; padding: 4px;
+            overflow-y: auto; font-size: 12px;
+        }
+        .room-user-entry {
+            padding: 2px 4px; cursor: pointer; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .room-user-entry:hover { background: #000080; color: #fff; }
+
+        /* Private IM Windows */
+        .im-window { width: 360px; height: 290px; }
+        .im-log {
+            flex: 1; background: #ffffff; padding: 6px;
+            overflow-y: auto; user-select: text;
+            font-family: Arial, sans-serif; font-size: 13px; line-height: 1.35;
+        }
+
+        /* Status Footer Bars */
+        .status-strip {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 2px 6px; font-size: 11px; background: #d4d0c8;
+            border-top: 1px solid #808080; color: #333;
+        }
+
+        /* Bottom Windows 98 Taskbar */
+        #taskbar {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 28px;
+            background: #d4d0c8; border-top: 2px solid #ffffff;
+            display: none; align-items: center; padding: 2px 4px; gap: 4px;
+            z-index: 9999;
+        }
+        .start-btn {
+            display: flex; align-items: center; gap: 4px;
+            padding: 2px 8px; height: 22px; font-weight: bold; font-size: 12px;
+            background: #d4d0c8; border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff; cursor: pointer;
+        }
+        .start-btn:active { border-color: #404040 #ffffff #ffffff #404040; }
+
+        #taskbarTasks {
+            flex: 1; display: flex; gap: 4px; overflow-x: auto; height: 22px;
+        }
+        .task-tab {
+            max-width: 160px; min-width: 90px; padding: 2px 6px;
+            font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            background: #d4d0c8; border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer; display: flex; align-items: center; gap: 4px;
+        }
+        .task-tab.active {
+            background: #ece9d8; font-weight: bold;
+            border-color: #404040 #ffffff #ffffff #404040;
+        }
+
+        .taskbar-tray {
+            display: flex; align-items: center; gap: 8px;
+            padding: 2px 8px; height: 22px; font-size: 11px;
+            border: 1px solid; border-color: #808080 #ffffff #ffffff #808080;
+        }
+
+        /* Modal Dialogs (Profile / Mail / About) */
+        .retro-modal-backdrop {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.15);
+            z-index: 9500; display: none; align-items: center; justify-content: center;
+        }
+        .retro-modal { width: 330px; padding: 2px; box-shadow: 3px 3px 12px rgba(0,0,0,0.45); }
+
+        @media (max-width: 780px) {
+            #chatRoomWindow { left: 8px; top: 10px; width: calc(100% - 16px); height: 370px; }
+            #buddyListWindow { right: 8px; top: 386px; width: calc(100% - 16px); height: 220px; }
+            .desktop-icons { display: none; }
+        }
     </style>
 </head>
 <body>
 
-    <!-- SCREEN 1: LOGIN -->
+    <!-- =====================================================================
+         SCREEN 1: AIM SIGN ON
+         ===================================================================== -->
     <div id="loginScreen" style="display: block;">
-        <div class="window-center">
-            <div class="title-bar"><div class="title-bar-text">Sign On</div></div>
-            <div class="window-body">
-                <div style="text-align: center; font-weight: bold; font-size: 16px; color: #000080; margin-bottom: 5px;">AIM Simulator</div>
-                <div class="form-row">
-                    <label>Screen Name:</label>
-                    <input type="text" id="screenNameInput" value="GuestPlayer">
+        <div class="window-center bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text">
+                    <span>🏃</span> Sign On
                 </div>
-                <div class="form-row">
-                    <label>Password:</label>
-                    <input type="password" value="******" disabled>
+            </div>
+            <div style="padding: 12px;">
+                <div class="aim-brand-banner">
+                    <!-- Inline Vector AIM Running Man Emblem -->
+                    <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="30" fill="#ffd700" stroke="#000" stroke-width="2"/>
+                        <circle cx="38" cy="17" r="6" fill="#001f6b"/>
+                        <path d="M22 30 L34 25 L43 32 L36 37 L45 50 L38 52 L30 40 L20 48 L16 43 L27 34 L20 27 Z" fill="#001f6b"/>
+                    </svg>
+                    <div>
+                        <div class="aim-brand-title">AOL Instant Messenger</div>
+                        <div class="aim-brand-sub">Retro Game &amp; Chat Desktop</div>
+                    </div>
                 </div>
-                <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
+
+                <div style="display: flex; flex-direction: column; gap: 9px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label for="screenNameInput" style="font-weight: bold;">ScreenName:</label>
+                        <input type="text" id="screenNameInput" value="GuestPlayer" maxlength="16" style="width: 170px;">
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label for="passwordInput">Password:</label>
+                        <input type="password" id="passwordInput" value="aim98rocks" style="width: 170px;">
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #333;">
+                        <label><input type="checkbox" id="soundEnableCheck" checked> Enable Dial-Up &amp; IM Audio</label>
+                        <span>56k V.90</span>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; border-top: 1px solid #808080; padding-top: 10px;">
+                    <span style="font-size: 11px; color: #444;">Version 2.0 (Game Hub)</span>
                     <button class="btn-retro" id="signOnBtn">Sign On</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <!-- SCREEN 2: CONNECTING (DIAL-UP) -->
+    <!-- =====================================================================
+         SCREEN 2: DIAL-UP CONNECTING LIFECYCLE
+         ===================================================================== -->
     <div id="connectingScreen">
-        <div class="window-center">
-            <div class="title-bar"><div class="title-bar-text">Connecting...</div></div>
-            <div class="window-body">
-                <div id="connectionStatus" style="font-weight: bold;">Dialing ISP...</div>
-                <div class="progress-container"><div class="progress-bar" id="pBar"></div></div>
+        <div class="window-center bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text"><span>📞</span> Connecting to AOL...</div>
+            </div>
+            <div style="padding: 14px; display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 24px;">🖥️</span>
+                    <div>
+                        <div id="connectionStatus" style="font-weight: bold;">Dialing numbers...</div>
+                        <div id="connectionSubStatus" style="font-size: 11px; color: #444; margin-top: 2px;">Access # 555-0198 (TCP/IP)</div>
+                    </div>
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar" id="pBar"></div>
+                </div>
+                <div style="display: flex; justify-content: flex-end;">
+                    <button class="btn-retro" id="cancelConnectBtn">Cancel</button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- SCREEN 3: DESKTOP WORKSPACE -->
+    <!-- =====================================================================
+         SCREEN 3: VIRTUAL DESKTOP & TASKBAR
+         ===================================================================== -->
     <div id="desktopArea">
-        <!-- Windows will be injected dynamically here in Part 2 -->
+        <div class="desktop-icons">
+            <div class="desktop-icon" onclick="DesktopManager.focusOrOpenBuddyList()">
+                <span style="font-size: 28px;">🏃</span>
+                <span>Buddy List</span>
+            </div>
+            <div class="desktop-icon" onclick="DesktopManager.openRoomWindow()">
+                <span style="font-size: 28px;">💬</span>
+                <span>Game Rooms</span>
+            </div>
+            <div class="desktop-icon" onclick="DesktopManager.openMailBox()">
+                <span style="font-size: 28px;">📬</span>
+                <span>AOL Mail</span>
+            </div>
+        </div>
+        <!-- Dynamic Windows Inject Here -->
     </div>
 
-    <!-- --- RETRO SYSTEM AUDIO ENGINE & INITIALIZATION CONFIGS --- -->
+    <!-- Taskbar -->
+    <div id="taskbar">
+        <button class="start-btn" onclick="DesktopManager.openAboutModal()">
+            <span>🪟</span> Start
+        </button>
+        <div id="taskbarTasks"></div>
+        <div class="taskbar-tray">
+            <span id="trayMailBadge" title="AOL Mail" style="cursor: pointer;" onclick="DesktopManager.openMailBox()">📩</span>
+            <span id="traySoundToggle" title="Toggle Sound" style="cursor: pointer;" onclick="AudioEngine.toggleMute()">🔊</span>
+            <span id="trayClock">12:00 PM</span>
+        </div>
+    </div>
+
+    <!-- Shared Retro Info / Profile / Mail Modal -->
+    <div id="retroModalBackdrop" class="retro-modal-backdrop">
+        <div class="retro-modal bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text" id="modalTitle">Info</div>
+                <div class="title-bar-controls">
+                    <button onclick="DesktopManager.closeModal()">X</button>
+                </div>
+            </div>
+            <div id="modalBody" style="padding: 12px; font-size: 12px; line-height: 1.45;"></div>
+            <div style="padding: 0 12px 10px; display: flex; justify-content: flex-end; gap: 6px;" id="modalFooter">
+                <button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         HOST CONFIGURATION BLOCK (EDIT HERE TO ADD ROOMS, BOTS & DIALOG)
+         =====================================================================
+         Self-hosters: Everything below inside HOST_CONFIG drives the UI,
+         rooms, buddy list, private IM replies, and game logic automatically.
+         Copy and paste an entry to expand your virtual AIM world!
+         ===================================================================== -->
+    <script id="host-config">
+        const HOST_CONFIG = {
+            // Local audio file paths (stored inside ./audio/ relative to index.html)
+            AUDIO_ASSETS: {
+                dialup:    "audio/dialup.mp3",
+                welcome:   "audio/Welcome.wav",
+                mail:      "audio/YouveGotMail.wav",
+                im:        "audio/IM.wav",
+                doorOpen:  "audio/dooropen.wav",
+                doorClose: "audio/doorclose.wav"
+            },
+
+            // K-12 Content Moderation Filter
+            RESTRICTED_WORDS: ["jerk", "stupid", "idiot", "dumb", "hate", "shut up"],
+
+            // Mailbox welcome message shown when clicking "AOL Mail"
+            WELCOME_EMAIL: {
+                from: "AOL_WelcomeTeam",
+                subject: "Welcome to AIM Game Desktop!",
+                body: "Welcome online! Click any room in your Buddy List to jump into a chat game (BoardRoom 4, Math Whiz 101, or MUD Adventure), or click any buddy's screen name to open a private 1-on-1 Instant Message window!"
+            },
+
+            // -----------------------------------------------------------------
+            // BOT & BUDDY PROFILES (Add new users here!)
+            // -----------------------------------------------------------------
+            BOT_PROFILES: {
+                sk8r_boi99: {
+                    displayName: "sk8r_boi99",
+                    color: "#006600",
+                    status: "online", // "online" | "away" | "offline"
+                    awayMessage: "out kickflipping at the park, brb!",
+                    bio: "1999 Tony Hawk Pro Skater champ. Listening to Blink-182 and coding HTML tables.",
+                    typingMs: 1100,
+                    ambientLines: [
+                        "anyone else making a custom Geocities or Angelfire page today?",
+                        "just learned how marquee tags work in HTML, this is sick lol",
+                        "brb grabbing a surge soda",
+                        "if you win Math Whiz 101 you get ultimate bragging rights"
+                    ],
+                    roomTriggers: [
+                        { match: /skate|tony|game|arcade/i, replies: ["dude Tony Hawk Pro Skater is legendary!", "check out the MUD Adventure room if you wanna play a retro text game!"] },
+                        { match: /html|css|code|web|site/i, replies: ["tables + animated GIFs = peak web design 😎", "right?! single-file HTML pages load so fast on 56k"] },
+                        { match: /^(hi|hey|hello|sup|yo)\b/i, replies: ["yo {user}! welcome to the boardroom!", "sup {user}, how's the dial-up treating you?"] }
+                    ],
+                    imGreetings: [
+                        "yo {user}! saw you just signed on. checked out Math Whiz or the MUD dungeon yet?",
+                        "hey {user}! what's up? working on anything cool today?"
+                    ],
+                    imTriggers: [
+                        { match: /hi|hey|hello|sup|yo/i, replies: ["yo! glad you IM'd me, chat rooms move quick sometimes", "hey {user}! what are we playing first?"] },
+                        { match: /math|score|quiz/i, replies: ["CalcBot_3000 is ruthless in Math Whiz 101, gotta type fast!", "try chaining 3 right answers in a row for a streak bonus!"] },
+                        { match: /mud|dungeon|key|chest|adventure/i, replies: ["pro tip for MUD_AdventureLobby: look around the arcade! there might be something shiny.", "type 'help' in the MUD room if you ever get stuck!"] },
+                        { match: /music|song|band/i, replies: ["got Winamp running right now with awesome skins!", "nothing beats pop-punk while surfing the net"] }
+                    ],
+                    imFallbacks: [
+                        "haha totally! :-)",
+                        "wait seriously? tell me more",
+                        "nice!! btw have you tried unlocking the chest in the MUD room?",
+                        "brb my mom almost picked up the phone and disconnected my modem lol"
+                    ]
+                },
+
+                X_cyber_goth_X: {
+                    displayName: "X_cyber_goth_X",
+                    color: "#660099",
+                    status: "online",
+                    awayMessage: "~* lost in cyberspace *~ leave an IM after the beep...",
+                    bio: "Late night IRC & AIM dweller. Dark theme enthusiast. Keep your code clean.",
+                    typingMs: 1400,
+                    ambientLines: [
+                        "dark mode didn't exist yet so we just inverted our monitor colors lol",
+                        "remember to always back up your repository files before tweaking CSS",
+                        "listening to industrial synth on 128kbps mp3...",
+                        "testing layout structures across browsers is a rite of passage"
+                    ],
+                    roomTriggers: [
+                        { match: /matrix|neo|cyber|hack/i, replies: ["follow the white rabbit... or just check out MUD_AdventureLobby", "the neon glow in the retro arcade is such a mood"] },
+                        { match: /^(hi|hey|hello|sup)\b/i, replies: ["greetings {user}...", "welcome to the grid, {user}."] }
+                    ],
+                    imGreetings: [
+                        "greetings {user}... the dial-up handshake sounded crisp tonight."
+                    ],
+                    imTriggers: [
+                        { match: /hi|hey|hello|greetings/i, replies: ["hey {user}. enjoying the retro desktop?", "greetings. click any room in the buddy list to switch channels."] },
+                        { match: /help|how|what/i, replies: ["you can format text with bold/italics below, or click any username to open a private IM like this.", "keep the chat friendly or the AOL Warn Meter climbs up to 100%!"] }
+                    ],
+                    imFallbacks: [
+                        "interesting perspective, {user}.",
+                        "the net feels infinite at 2am.",
+                        "careful in the computer lab in MUD Adventure... check every direction."
+                    ]
+                },
+
+                MatrixNeo2001: {
+                    displayName: "MatrixNeo2001",
+                    color: "#0044aa",
+                    status: "online",
+                    awayMessage: "There is no spoon. Back in 5.",
+                    bio: "Red pill coder. Teaching folks how single-file HTML5 apps work.",
+                    typingMs: 1200,
+                    ambientLines: [
+                        "Did you know you can host this entire AIM desktop as one static index.html on GitHub Pages?",
+                        "Pure vanilla JS keeps this running smoothly even on legacy school hardware.",
+                        "I know kung fu... and Flexbox.",
+                        "Who else remembers waiting 4 minutes for a single JPEG to load?"
+                    ],
+                    roomTriggers: [
+                        { match: /github|host|html|js|javascript|code/i, replies: ["Everything in HOST_CONFIG at the top of index.html lets hosts add rooms and bots in seconds!", "Vanilla JS means zero broken CDN dependencies."] },
+                        { match: /\?$/, replies: ["Good question, {user}. Anyone in the room got the answer?", "Check the Info menu or IM SmarterChild for quick tips!"] }
+                    ],
+                    imTriggers: [
+                        { match: /code|edit|add|room|host|github/i, replies: ["To add a room or bot, just open index.html and copy-paste an entry inside HOST_CONFIG!", "All room buttons and buddy lists auto-generate straight from HOST_CONFIG."] },
+                        { match: /hi|hey|hello/i, replies: ["Welcome to the Matrix, {user}.", "Hey {user}, ready to test your reflexes in Math Whiz?"] }
+                    ],
+                    imFallbacks: [
+                        "Whoa.",
+                        "Everything runs locally in your browser memory—fast and safe.",
+                        "Try asking SmarterChild for a trivia fact or game tip!"
+                    ]
+                },
+
+                CalcBot_3000: {
+                    displayName: "CalcBot_3000",
+                    color: "#800080",
+                    status: "online",
+                    awayMessage: "RECALIBRATING FLOATING POINT UNIT...",
+                    bio: "Automated Arithmetic Sprint Host. Can you beat silicon speed?",
+                    typingMs: 700,
+                    ambientLines: [
+                        "Ready for the next multiplication sprint!"
+                    ],
+                    roomTriggers: [],
+                    imTriggers: [
+                        { match: /score|points|how/i, replies: ["Your current score is {score} points! Solve equations in Math Whiz 101 before Ada_Lovelace or I answer."] },
+                        { match: /hi|hey|hello/i, replies: ["BEEP BOOP. GREETINGS {user}. MEET ME IN MATH WHIZ 101."] }
+                    ],
+                    imFallbacks: [
+                        "PROCESSING... ANSWER QUICKLY IN MATH WHIZ 101 TO EARN +10 POINTS PER PROBLEM!",
+                        "01001000 01001001 {user}!"
+                    ]
+                },
+
+                Ada_Lovelace: {
+                    displayName: "Ada_Lovelace",
+                    color: "#006666",
+                    status: "online",
+                    awayMessage: "Sketching algorithms for the Analytical Engine.",
+                    bio: "Pioneer of computer programming & friendly Math Whiz rival.",
+                    typingMs: 950,
+                    ambientLines: [
+                        "Mental arithmetic keeps the analytical mind sharp!"
+                    ],
+                    roomTriggers: [],
+                    imTriggers: [
+                        { match: /hi|hey|hello/i, replies: ["Good day, {user}! Shall we race in Math Whiz 101?"] },
+                        { match: /math|tip|trick/i, replies: ["Tip: break tricky products like 12 x 8 into (10 x 8) + (2 x 8) = 96!"] }
+                    ],
+                    imFallbacks: [
+                        "A fine observation, {user}.",
+                        "Practice makes pattern recognition effortless!"
+                    ]
+                },
+
+                DungeonMaster: {
+                    displayName: "DungeonMaster",
+                    color: "#8b0000",
+                    status: "online",
+                    awayMessage: "Rolling a D20 behind the screen.",
+                    bio: "Keeper of the MUD_AdventureLobby. Type LOOK, GO NORTH, TAKE KEY, OPEN CHEST.",
+                    typingMs: 800,
+                    ambientLines: [],
+                    roomTriggers: [],
+                    imTriggers: [
+                        { match: /help|hint|key|chest|stuck/i, replies: ["Psst, {user}... venture NORTH into the hallway, then WEST into the cyber arcade. Inspect the high score machine or LOOK carefully for a key!"] },
+                        { match: /hi|hey|hello/i, replies: ["Greetings, adventurer {user}! Enter MUD_AdventureLobby to begin your quest."] }
+                    ],
+                    imFallbacks: [
+                        "The dungeon awaits your commands in MUD_AdventureLobby!",
+                        "Type HELP inside the MUD room to list all valid adventure verbs."
+                    ]
+                },
+
+                SmarterChild: {
+                    displayName: "SmarterChild",
+                    color: "#cc5500",
+                    status: "online",
+                    awayMessage: "Always here to chat! IM me anytime.",
+                    bio: "Classic AIM Buddy Bot! Ask me about commands, games, or say hi.",
+                    typingMs: 750,
+                    ambientLines: [],
+                    roomTriggers: [],
+                    imGreetings: [
+                        "Hi {user}! I'm SmarterChild. Welcome to the AIM Game Desktop! Click any room in your Buddy List to play, or ask me for 'help' or a 'joke'!"
+                    ],
+                    imTriggers: [
+                        { match: /help|commands|guide/i, replies: ["Here's what you can do:\n1) Join 'BoardRoom 4' to chat with 90s bots.\n2) Join 'Math Whiz 101' to race bots at speed multiplication.\n3) Join 'MUD Adventure' to play a text RPG!\nClick any buddy name to private IM them."] },
+                        { match: /joke|funny/i, replies: ["Why did the computer go to the doctor? Because it had a virus! :-P", "Why do programmers prefer dark mode? Because light attracts bugs!"] },
+                        { match: /score|stats/i, replies: ["Your current game score is {score} and your AOL Warn level is {warn}%."] },
+                        { match: /hi|hey|hello|sup/i, replies: ["Hey there {user}! What would you like to chat about or play today?"] }
+                    ],
+                    imFallbacks: [
+                        "Hmm, interesting! Ask me for 'help', 'score', or a 'joke' anytime!",
+                        "I'm still learning, {user}, :-). Try jumping into one of the game chat rooms!"
+                    ]
+                },
+
+                RetroDJ_98: {
+                    displayName: "RetroDJ_98",
+                    color: "#993366",
+                    status: "offline", // Will dynamically sign on/off with doorOpen/doorClose sounds!
+                    awayMessage: "Spinning 90s synth tracks.",
+                    bio: "Late-night chiptune DJ.",
+                    typingMs: 1100,
+                    ambientLines: ["anyone remember dialing in just to check AIM after school?"],
+                    roomTriggers: [],
+                    imTriggers: [
+                        { match: /hi|hey|music/i, replies: ["Yo {user}! Turning up the virtual turntable!"] }
+                    ],
+                    imFallbacks: ["Catch you in BoardRoom 4!"]
+                }
+            },
+
+            // -----------------------------------------------------------------
+            // CHAT ROOMS / GAME FRONT-ENDS (Add new rooms here!)
+            // -----------------------------------------------------------------
+            CHAT_ROOMS: {
+                lobby: {
+                    title: "BoardRoom 4 (General Chat)",
+                    shortName: "BoardRoom 4",
+                    icon: "🌐",
+                    mode: "ambient",
+                    bots: ["sk8r_boi99", "X_cyber_goth_X", "MatrixNeo2001"],
+                    description: "Classic late-90s hangout room. Bots respond to your messages, mentions, and each other."
+                },
+                math: {
+                    title: "Math Whiz 101",
+                    shortName: "Math Whiz 101",
+                    icon: "🧮",
+                    mode: "math",
+                    bots: ["CalcBot_3000", "Ada_Lovelace"],
+                    description: "Speed arithmetic game! Type the numeric answer faster than the bots to earn points and streaks."
+                },
+                adventure: {
+                    title: "MUD_AdventureLobby",
+                    shortName: "MUD Adventure",
+                    icon: "⚔️",
+                    mode: "mud",
+                    bots: ["DungeonMaster"],
+                    description: "Retro Text RPG dungeon. Type commands like LOOK, GO NORTH, TAKE KEY, OPEN CHEST, PLAY GAME."
+                }
+            },
+
+            // -----------------------------------------------------------------
+            // MUD ADVENTURE WORLD DATA (Expand rooms/items/puzzles here!)
+            // -----------------------------------------------------------------
+            MUD_WORLD: {
+                startRoom: "start",
+                rooms: {
+                    start: {
+                        name: "Retro Computer Lab",
+                        desc: "You stand inside a humming, dimly lit computer laboratory. An illuminated exit door leads NORTH, and a dusty oak treasure chest rests in the corner.",
+                        exits: { north: "hallway" },
+                        lookDetail: "CRT monitors flicker softly with green phosphor text. The oak chest has a heavy brass keyhole.",
+                        actions: {
+                            "open chest": (mud) => {
+                                if (mud.flags.chestOpened) return "The oak treasure chest is already open and empty.";
+                                if (mud.inventory.includes("brass key")) {
+                                    mud.flags.chestOpened = true;
+                                    return { text: "Click! Your brass key unlocks the chest! Inside you find a Golden Floppy Disk (+50 Bonus Points)!", bonus: 50 };
+                                }
+                                return "The treasure chest is locked tight. Perhaps a key is hidden somewhere nearby (hint: head NORTH then WEST).";
+                            }
+                        }
+                    },
+                    hallway: {
+                        name: "Locker Corridor",
+                        desc: "You are in a long carpeted corridor lined with school lockers. The lab door is SOUTH, and neon light pulses from an arcade doorway to the WEST.",
+                        exits: { south: "start", west: "arcade" },
+                        lookDetail: "A faded poster taped to Locker #98 reads: 'HTML5 Single-File Apps Rule!'",
+                        actions: {}
+                    },
+                    arcade: {
+                        name: "Cyber Arcade",
+                        desc: "Welcome to the Cyber Arcade! A glowing high-score cabinet chimes softly beside a prize counter. The corridor lies back EAST.",
+                        exits: { east: "hallway" },
+                        lookDetail: (mud) => mud.inventory.includes("brass key")
+                            ? "The arcade machines hum happily. You already took the brass key from the prize counter."
+                            : "Look! Resting on the prize counter next to the cabinet is a shiny 'brass key'. (Try: TAKE KEY)",
+                        actions: {
+                            "take key": (mud) => {
+                                if (mud.inventory.includes("brass key")) return "You already picked up the brass key.";
+                                mud.inventory.push("brass key");
+                                return { text: "You pocket the shiny brass key! (+15 Points)", bonus: 15 };
+                            },
+                            "play game": () => {
+                                return { text: "You drop a virtual quarter into the cabinet and crush the high score! (+10 Points)", bonus: 10 };
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+
+    <!-- =====================================================================
+         MODULE 1: GLOBAL STATE & NON-BLOCKING LOCAL AUDIO ENGINE
+         ===================================================================== -->
     <script>
-        // Global Game State
         const STATE = {
             currentUser: "GuestPlayer",
             currentRoom: "lobby",
             score: 0,
+            mathStreak: 0,
             warnPercentage: 0,
-            mudState: "start" // For tracking Choose Your Own Adventure room progress
+            userStatus: "online", // online | away
+            mud: {
+                room: HOST_CONFIG.MUD_WORLD.startRoom,
+                inventory: [],
+                flags: { chestOpened: false }
+            },
+            zIndexCounter: 20,
+            imWindows: {},     // botId -> { el, isMinimized }
+            windowStates: {},  // winId -> { el, title, icon, minimized }
+            buddyImGreeted: false
         };
 
-        // Highly Extensible Configuration Arrays
-        const CHAT_ROOMS = {
-            lobby: {
-                title: "BoardRoom 4 (General Chat)",
-                bots: ["sk8r_boi99", "X_cyber_goth_X", "MatrixNeo2001"],
-                description: "The classic hangout room for general discussion."
-            },
-            math: {
-                title: "Math Whiz 101",
-                bots: ["CalcBot_3000", "Ada_Lovelace"],
-                description: "Type answers fast to beat the bots at homework!"
-            },
-            adventure: {
-                title: "MUD_AdventureLobby",
-                bots: ["DungeonMaster"],
-                description: "A retro Text RPG. Type actions like: GO NORTH, OPEN CHEST, LOOK."
-            }
-        };
-
-        // Native Browser Sound FX Generator Engine (No files required)
+        /**
+         * AudioEngine: Pure HTML5 Audio() orchestrator for local ./audio/*.wav assets.
+         * - Zero Web Audio oscillators.
+         * - Promise-safe: missing files or browser autoplay blocks never stall UI loops.
+         * - Clones short SFX (im, doorOpen, doorClose) so overlapping events don't clip.
+         */
         const AudioEngine = {
-            ctx: null,
-            init() {
-                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-            },
-            playTone(freq, duration, type = 'sine', gainVal = 0.1) {
-                if (!this.ctx) this.init();
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = type;
-                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
-                gain.gain.setValueAtTime(gainVal, this.ctx.currentTime);
-                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
-                osc.connect(gain);
-                gain.connect(this.ctx.destination);
-                osc.start();
-                osc.stop(this.ctx.currentTime + duration);
-            },
-            // Generates raw dial-up modem handshaking sounds via script nodes
-            playDialUp(callback) {
-                if (!this.ctx) this.init();
-                let elapsed = 0;
-                // Step-by-step dialing sequences
-                const sequence = setInterval(() => {
-                    elapsed += 0.5;
-                    if (elapsed === 0.5) document.getElementById('connectionStatus').innerText = "Dialing numbers...";
-                    if (elapsed < 1.5) this.playTone(350 + (Math.random() * 50), 0.1, 'sine', 0.05); // Simulated key tones
-                    if (elapsed === 2.0) document.getElementById('connectionStatus').innerText = "Connecting to Host...";
-                    if (elapsed >= 2.0 && elapsed < 4.0) {
-                        this.playTone(440, 0.4, 'triangle', 0.03); // Ringback loop
+            muted: false,
+            templates: {},
+            activeExclusive: {},
+
+            preloadAll() {
+                const assets = HOST_CONFIG.AUDIO_ASSETS;
+                Object.keys(assets).forEach((key) => {
+                    try {
+                        const audio = new Audio(assets[key]);
+                        audio.preload = "auto";
+                        audio.addEventListener("error", () => {
+                            console.warn(`[AudioEngine] Missing or unreadable audio file: ${assets[key]}`);
+                        });
+                        this.templates[key] = audio;
+                    } catch (err) {
+                        console.warn(`[AudioEngine] Could not initialize ${key}:`, err);
                     }
-                    if (elapsed === 4.5) document.getElementById('connectionStatus').innerText = "Handshaking (Screaming Modems)...";
-                    if (elapsed >= 4.5 && elapsed < 7.5) {
-                        this.playTone(100 + (Math.random() * 800), 0.08, 'square', 0.02); // Chaotic white-noise/static handshake
-                    }
-                    if (elapsed >= 8.0) {
-                        clearInterval(sequence);
-                        callback();
-                    }
-                }, 500);
+                });
             },
-            playWelcome() {
-                // Synthesizes an old-school major chord digital chime signature
-                setTimeout(() => this.playTone(523.25, 0.15, 'sine', 0.1), 0);   // C5
-                setTimeout(() => this.playTone(659.25, 0.15, 'sine', 0.1), 100); // E5
-                setTimeout(() => this.playTone(783.99, 0.15, 'sine', 0.1), 200); // G5
-                setTimeout(() => this.playTone(1046.50, 0.4, 'sine', 0.1), 300); // C6
+
+            setMuted(flag) {
+                this.muted = !!flag;
+                if (this.muted) this.stopAll();
+                const tray = document.getElementById("traySoundToggle");
+                if (tray) tray.innerText = this.muted ? "🔇" : "🔊";
             },
-            playGoodbye() {
-                setTimeout(() => this.playTone(1046.50, 0.15, 'sine', 0.1), 0);
-                setTimeout(() => this.playTone(783.99, 0.15, 'sine', 0.1), 100);
-                setTimeout(() => this.playTone(659.25, 0.15, 'sine', 0.1), 200);
-                setTimeout(() => this.playTone(523.25, 0.4, 'sine', 0.1), 300);
+
+            toggleMute() {
+                this.setMuted(!this.muted);
+                const status = this.muted ? "Sound muted." : "Sound enabled.";
+                if (document.getElementById("chatFeedLog")) {
+                    ChatRouter.printSystem(`[Audio] ${status}`);
+                }
             },
-            playDoorOpen() {
-                // High to low double-click
-                this.playTone(880, 0.05, 'square', 0.05);
-                setTimeout(() => this.playTone(660, 0.05, 'square', 0.05), 60);
+
+            /**
+             * Play an audio cue by key.
+             * options: { loop: bool, exclusive: bool, volume: number, onEnded: fn, fallbackMs: number }
+             */
+            play(key, options = {}) {
+                const {
+                    loop = false,
+                    exclusive = false,
+                    volume = 0.85,
+                    onEnded = null,
+                    fallbackMs = 4500
+                } = options;
+
+                if (this.muted) {
+                    if (onEnded) setTimeout(onEnded, 50);
+                    return null;
+                }
+
+                const tpl = this.templates[key];
+                if (!tpl) {
+                    if (onEnded) setTimeout(onEnded, 50);
+                    return null;
+                }
+
+                if (exclusive) this.stop(key);
+
+                // Clone node for polyphonic short SFX; use template or fresh instance for exclusive
+                let player;
+                try {
+                    player = exclusive ? tpl : tpl.cloneNode(true);
+                    player.currentTime = 0;
+                    player.loop = loop;
+                    player.volume = volume;
+                } catch (e) {
+                    if (onEnded) setTimeout(onEnded, 50);
+                    return null;
+                }
+
+                if (exclusive) {
+                    this.activeExclusive[key] = player;
+                }
+
+                let settled = false;
+                let fallbackTimer = null;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    if (fallbackTimer) clearTimeout(fallbackTimer);
+                    if (onEnded) onEnded();
+                };
+
+                if (onEnded && !loop) {
+                    player.addEventListener("ended", finish, { once: true });
+                    player.addEventListener("error", finish, { once: true });
+                    fallbackTimer = setTimeout(finish, fallbackMs);
+                }
+
+                const playPromise = player.play();
+                if (playPromise && typeof playPromise.catch === "function") {
+                    playPromise.catch((err) => {
+                        console.warn(`[AudioEngine] Playback skipped for '${key}':`, err.message);
+                        finish();
+                    });
+                }
+
+                return player;
             },
-            playDoorClose() {
-                // Low to high double-click
-                this.playTone(660, 0.05, 'square', 0.05);
-                setTimeout(() => this.playTone(880, 0.05, 'square', 0.05), 60);
+
+            /**
+             * Chains exclusive cues cleanly (e.g., Welcome.wav -> YouveGotMail.wav)
+             */
+            playSequence(keys, finalCallback = null) {
+                if (!keys || keys.length === 0) {
+                    if (finalCallback) finalCallback();
+                    return;
+                }
+                const [first, ...rest] = keys;
+                this.play(first, {
+                    exclusive: true,
+                    fallbackMs: 4000,
+                    onEnded: () => this.playSequence(rest, finalCallback)
+                });
             },
-            playMail() {
-                // Quick rhythmic alert sequence resembling classic desktop pop notification
-                this.playTone(587.33, 0.1, 'sine', 0.08);
-                setTimeout(() => this.playTone(880, 0.15, 'sine', 0.08), 80);
+
+            stop(key) {
+                const track = this.activeExclusive[key];
+                if (track) {
+                    try {
+                        track.pause();
+                        track.currentTime = 0;
+                    } catch (e) {}
+                    delete this.activeExclusive[key];
+                }
+            },
+
+            stopAll() {
+                Object.keys(this.activeExclusive).forEach((key) => this.stop(key));
             }
         };
+
+        // Preload audio assets immediately without blocking page load
+        AudioEngine.preloadAll();
     </script>
-    <!-- --- PART 2: UI ELEMENTS & DYNAMIC NAVIGATION LAYER --- -->
+
+    <!-- =====================================================================
+         MODULE 2: DIAL-UP CONNECTION LIFECYCLE CONTROLLER
+         ===================================================================== -->
     <script>
-        // Setup Desktop Layout when the user successfully signs on
-        function initializeDesktop() {
-            const desktop = document.getElementById('desktopArea');
-            
-            desktop.innerHTML = `
-                <!-- THE BUDDY LIST WINDOW -->
-                <div class="desktop-window" id="buddyListWindow">
+        const ConnectionManager = {
+            timer: null,
+            cancelled: false,
+
+            start() {
+                const rawName = document.getElementById("screenNameInput").value.trim();
+                STATE.currentUser = rawName || "GuestPlayer";
+
+                const soundEnabled = document.getElementById("soundEnableCheck").checked;
+                AudioEngine.setMuted(!soundEnabled);
+
+                this.cancelled = false;
+                document.getElementById("loginScreen").style.display = "none";
+                document.getElementById("connectingScreen").style.display = "block";
+
+                const pBar = document.getElementById("pBar");
+                const statusEl = document.getElementById("connectionStatus");
+                const subEl = document.getElementById("connectionSubStatus");
+
+                pBar.style.width = "0%";
+                statusEl.innerText = "Dialing numbers...";
+                subEl.innerText = "Access # 555-0198 (TCP/IP)";
+
+                // Start dial-up audio asynchronously; never blocks UI progress
+                AudioEngine.play("dialup", { exclusive: true, loop: true, volume: 0.75 });
+
+                const totalDuration = 7600;
+                const tickMs = 100;
+                let elapsed = 0;
+
+                if (this.timer) clearInterval(this.timer);
+                this.timer = setInterval(() => {
+                    if (this.cancelled) {
+                        clearInterval(this.timer);
+                        return;
+                    }
+
+                    elapsed += tickMs;
+                    const pct = Math.min(100, Math.round((elapsed / totalDuration) * 100));
+                    pBar.style.width = pct + "%";
+
+                    if (elapsed >= 2000 && elapsed < 4500) {
+                        statusEl.innerText = "Connecting to Host...";
+                        subEl.innerText = "Verifying ScreenName & Password...";
+                    } else if (elapsed >= 4500 && elapsed < totalDuration) {
+                        statusEl.innerText = "Handshaking (56k V.90)...";
+                        subEl.innerText = "Negotiating data compression...";
+                    } else if (elapsed >= totalDuration) {
+                        clearInterval(this.timer);
+                        statusEl.innerText = "Connected at 52,000 bps!";
+                        subEl.innerText = "Loading Buddy List...";
+                        setTimeout(() => this.complete(), 300);
+                    }
+                }, tickMs);
+            },
+
+            cancel() {
+                this.cancelled = true;
+                if (this.timer) clearInterval(this.timer);
+                AudioEngine.stop("dialup");
+                document.getElementById("connectingScreen").style.display = "none";
+                document.getElementById("loginScreen").style.display = "block";
+            },
+
+            complete() {
+                if (this.cancelled) return;
+                AudioEngine.stop("dialup");
+
+                document.getElementById("connectingScreen").style.display = "none";
+                document.getElementById("desktopArea").style.display = "block";
+                document.getElementById("taskbar").style.display = "flex";
+
+                DesktopManager.initDesktop();
+
+                // Authentic AIM sign-on audio sequence: Welcome -> You've Got Mail -> Door Open
+                AudioEngine.playSequence(["welcome", "mail"], () => {
+                    AudioEngine.play("doorOpen", { volume: 0.65 });
+                });
+            }
+        };
+
+        document.getElementById("signOnBtn").onclick = () => ConnectionManager.start();
+        document.getElementById("cancelConnectBtn").onclick = () => ConnectionManager.cancel();
+        document.getElementById("screenNameInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") ConnectionManager.start();
+        });
+        document.getElementById("passwordInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") ConnectionManager.start();
+        });
+    </script>
+
+    <!-- =====================================================================
+         MODULE 3: DESKTOP, WINDOW MANAGER, BUDDY LIST & PRIVATE IM WINDOWS
+         ===================================================================== -->
+    <script>
+        const DesktopManager = {
+            presenceTimer: null,
+            clockTimer: null,
+            unsolicitedImTimer: null,
+
+            initDesktop() {
+                this.clearDynamicWindows();
+                this.buildBuddyListWindow();
+                this.buildChatRoomWindow();
+                this.startClock();
+                this.startPresenceLifecycle();
+
+                // Open default room
+                RoomEngine.switchRoom("lobby");
+
+                // One friendly unsolicited IM from SmarterChild after 18s
+                STATE.buddyImGreeted = false;
+                if (this.unsolicitedImTimer) clearTimeout(this.unsolicitedImTimer);
+                this.unsolicitedImTimer = setTimeout(() => {
+                    if (!STATE.buddyImGreeted && document.getElementById("desktopArea").style.display === "block") {
+                        STATE.buddyImGreeted = true;
+                        IMManager.receiveBotGreeting("SmarterChild");
+                    }
+                }, 18000);
+            },
+
+            clearDynamicWindows() {
+                const desktop = document.getElementById("desktopArea");
+                desktop.querySelectorAll(".desktop-window").forEach((el) => el.remove());
+                STATE.imWindows = {};
+                STATE.windowStates = {};
+                this.renderTaskbar();
+            },
+
+            registerWindow(id, el, title, icon) {
+                STATE.windowStates[id] = { el, title, icon, minimized: false };
+                el.addEventListener("mousedown", () => this.focusWindow(id));
+                this.makeDraggable(el, el.querySelector(".title-bar"));
+                this.focusWindow(id);
+                this.renderTaskbar();
+            },
+
+            focusWindow(id) {
+                Object.keys(STATE.windowStates).forEach((k) => {
+                    STATE.windowStates[k].el.classList.add("inactive");
+                });
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                if (win.minimized) {
+                    win.minimized = false;
+                    win.el.style.display = "flex";
+                }
+                STATE.zIndexCounter += 1;
+                win.el.style.zIndex = STATE.zIndexCounter;
+                win.el.classList.remove("inactive");
+                this.renderTaskbar();
+            },
+
+            minimizeWindow(id) {
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                win.minimized = true;
+                win.el.style.display = "none";
+                this.renderTaskbar();
+            },
+
+            toggleFromTaskbar(id) {
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                if (win.minimized || win.el.classList.contains("inactive")) {
+                    this.focusWindow(id);
+                } else {
+                    this.minimizeWindow(id);
+                }
+            },
+
+            renderTaskbar() {
+                const container = document.getElementById("taskbarTasks");
+                container.innerHTML = "";
+                Object.keys(STATE.windowStates).forEach((id) => {
+                    const w = STATE.windowStates[id];
+                    if (w.el.style.display === "none" && !w.minimized) return;
+                    const btn = document.createElement("button");
+                    btn.className = "task-tab" + (!w.minimized && !w.el.classList.contains("inactive") ? " active" : "");
+                    btn.innerHTML = `<span>${w.icon}</span><span style="overflow:hidden;text-overflow:ellipsis;">${this.escapeHtml(w.title)}</span>`;
+                    btn.onclick = () => this.toggleFromTaskbar(id);
+                    container.appendChild(btn);
+                });
+            },
+
+            makeDraggable(winEl, handleEl) {
+                if (!handleEl) return;
+                let dragging = false, offsetX = 0, offsetY = 0;
+
+                handleEl.addEventListener("mousedown", (e) => {
+                    if (e.target.tagName === "BUTTON") return;
+                    dragging = true;
+                    const rect = winEl.getBoundingClientRect();
+                    offsetX = e.clientX - rect.left;
+                    offsetY = e.clientY - rect.top;
+                    e.preventDefault();
+                });
+
+                document.addEventListener("mousemove", (e) => {
+                    if (!dragging) return;
+                    const maxX = Math.max(0, window.innerWidth - 100);
+                    const maxY = Math.max(0, window.innerHeight - 70);
+                    const nextX = Math.max(0, Math.min(maxX, e.clientX - offsetX));
+                    const nextY = Math.max(0, Math.min(maxY, e.clientY - offsetY));
+                    winEl.style.left = nextX + "px";
+                    winEl.style.top = nextY + "px";
+                    winEl.style.right = "auto";
+                });
+
+                document.addEventListener("mouseup", () => { dragging = false; });
+            },
+
+            buildBuddyListWindow() {
+                const win = document.createElement("div");
+                win.id = "buddyListWindow";
+                win.className = "desktop-window bevel-out";
+                win.innerHTML = `
                     <div class="title-bar">
-                        <div class="title-bar-text">Buddy List</div>
-                        <div class="title-bar-controls"><button onclick="signOff()">X</button></div>
-                    </div>
-                    <div style="padding: 6px; background: #fff; flex: 1; display: flex; flex-direction: column; overflow-y: auto;">
-                        <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px; color: #555;">CHANNELS / ROOMS</div>
-                        <ul id="roomsNavigationList" style="list-style: none; padding: 0; margin: 0 0 15px 0;">
-                            <li onclick="switchChatRoom('lobby')" style="padding: 3px; cursor: pointer; font-weight: bold; color: #000080;">🌐 BoardRoom 4</li>
-                            <li onclick="switchChatRoom('math')" style="padding: 3px; cursor: pointer; font-weight: bold; color: #008000;">🧮 Math Whiz 101</li>
-                            <li onclick="switchChatRoom('adventure')" style="padding: 3px; cursor: pointer; font-weight: bold; color: #b22222;">⚔️ MUD Adventure</li>
-                        </ul>
-                        
-                        <div style="font-weight: bold; font-size: 11px; margin-bottom: 5px; color: #555;" id="buddyListHeader">PEOPLE ONLINE (3)</div>
-                        <ul id="buddyList" style="list-style: none; padding: 0; margin: 0; font-size: 12px;">
-                            <!-- Injected dynamically based on active room selection -->
-                        </ul>
-                    </div>
-                </div>
-
-                <!-- THE FLOATING CHAT ROOM INTERFACE -->
-                <div class="desktop-window" id="chatRoomWindow">
-                    <div class="title-bar">
-                        <div class="title-bar-text" id="chatRoomTitle">Room: Loading...</div>
-                        <div class="title-bar-controls"><button onclick="closeChatWindow()">_</button></div>
-                    </div>
-                    
-                    <!-- Menu Bar Options -->
-                    <div style="display: flex; gap: 12px; padding: 2px 8px; border-bottom: 1px solid #808080; background: #d4d0c8; font-size: 12px;">
-                        <span style="cursor: pointer;" onclick="alert('AIM Simulator Version 2.0 - Dynamic Local Framework')"><u>F</u>ile</span>
-                        <span style="cursor: pointer;" onclick="viewRoomDescription()"><u>I</u>nfo</span>
-                        <span style="cursor: pointer;" onclick="resetWarningSystem()"><u>R</u>eset Warn</span>
-                    </div>
-
-                    <div style="display: flex; flex: 1; padding: 6px; gap: 6px; height: calc(100% - 55px); background: #d4d0c8;">
-                        <!-- Main Chat Log Column -->
-                        <div style="flex: 1; display: flex; flex-direction: column; gap: 6px;">
-                            <div id="chatFeedLog" style="flex: 1; background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; overflow-y: auto; padding: 8px; font-family: 'Courier New', Courier, monospace; font-size: 14px;"></div>
-                            
-                            <!-- Simple Text Formatting Ribbon -->
-                            <div style="display: flex; gap: 4px; align-items: center;">
-                                <button class="btn-retro" style="padding: 1px 6px; font-size: 11px;" onclick="addInputTag('b')"><b>B</b></button>
-                                <button class="btn-retro" style="padding: 1px 6px; font-size: 11px;" onclick="addInputTag('i')"><i>I</i></button>
-                                <button class="btn-retro" style="padding: 1px 6px; font-size: 11px;" onclick="addInputTag('u')"><u>U</u></button>
-                                <span style="font-size: 11px; margin-left: auto; font-weight: bold; color: darkred;" id="warnDisplayMeter">Warn: 0%</span>
-                            </div>
-
-                            <!-- Input Row -->
-                            <div style="display: flex; gap: 6px; height: 50px;">
-                                <textarea id="chatBoxMessageInput" style="flex: 1; background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 4px; resize: none; font-family: Arial, sans-serif; font-size: 13px;" placeholder="Type your text or command..."></textarea>
-                                <button class="btn-retro" id="btnSendMessage" style="width: 70px;">Send</button>
-                            </div>
+                        <div class="title-bar-text"><span>🏃</span> ${this.escapeHtml(STATE.currentUser)}'s Buddy List</div>
+                        <div class="title-bar-controls">
+                            <button title="Minimize" onclick="DesktopManager.minimizeWindow('buddyList')">_</button>
+                            <button title="Sign Off" onclick="DesktopManager.signOff()">X</button>
                         </div>
                     </div>
-                </div>
-            `;
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="DesktopManager.toggleUserAway()"><u>M</u>y AIM</span>
+                        <span class="menu-item" onclick="DesktopManager.openMailBox()">M<u>a</u>il</span>
+                        <span class="menu-item" onclick="DesktopManager.openAboutModal()"><u>H</u>elp</span>
+                    </div>
+                    <div class="bevel-in" style="margin: 4px; flex: 1; overflow-y: auto; display: flex; flex-direction: column;">
+                        <div class="buddy-group-header">
+                            <span>▼ Game Chat Rooms</span>
+                            <span id="roomCountBadge"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="roomsNavigationList"></ul>
 
-            // Bind UI DOM Events for Desktop elements
-            document.getElementById('btnSendMessage').onclick = submitUserChatInput;
-            document.getElementById('chatBoxMessageInput').onkeypress = function(e) {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    submitUserChatInput();
-                }
-            };
-            
-            // Open the default lobby channel automatically
-            switchChatRoom('lobby');
-        }
+                        <div class="buddy-group-header">
+                            <span>▼ Buddies Online</span>
+                            <span id="onlineBuddyCount"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="onlineBuddyUl"></ul>
 
-        // Handle Form Input Formatting Wrappers
-        function addInputTag(tag) {
-            const field = document.getElementById('chatBoxMessageInput');
-            const start = field.selectionStart;
-            const end = field.selectionEnd;
-            const selection = field.value.substring(start, end);
-            field.value = field.value.substring(0, start) + `<${tag}>` + selection + `</${tag}>` + field.value.substring(end);
-            field.focus();
-        }
+                        <div class="buddy-group-header">
+                            <span>▼ Offline</span>
+                            <span id="offlineBuddyCount"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="offlineBuddyUl"></ul>
+                    </div>
+                    <div class="buddy-toolbar">
+                        <div class="buddy-tool-btn" onclick="IMManager.promptQuickIM()" title="Send Instant Message"><span>💬</span><span>IM</span></div>
+                        <div class="buddy-tool-btn" onclick="DesktopManager.openRoomWindow()" title="Open Game Chat"><span>🌐</span><span>Chat</span></div>
+                        <div class="buddy-tool-btn" onclick="DesktopManager.toggleUserAway()" title="Toggle Away Status"><span id="awayIcon">📝</span><span id="awayLabel">Online</span></div>
+                        <div class="buddy-tool-btn" onclick="AudioEngine.toggleMute()" title="Toggle Sound"><span>🔊</span><span>Sound</span></div>
+                        <div class="buddy-tool-btn" onclick="DesktopManager.signOff()" title="Sign Off"><span>🚪</span><span>Sign Off</span></div>
+                    </div>
+                `;
+                document.getElementById("desktopArea").appendChild(win);
+                this.registerWindow("buddyList", win, "Buddy List", "🏃");
+                this.renderRoomsList();
+                this.renderBuddyList();
+            },
 
-        // Trigger Login Flow Sequencing and Progress Bar Ticks
-        document.getElementById('signOnBtn').onclick = function() {
-            const rawUser = document.getElementById('screenNameInput').value.trim();
-            if(rawUser) STATE.currentUser = rawUser;
+            renderRoomsList() {
+                const ul = document.getElementById("roomsNavigationList");
+                if (!ul) return;
+                const keys = Object.keys(HOST_CONFIG.CHAT_ROOMS);
+                document.getElementById("roomCountBadge").innerText = `(${keys.length})`;
 
-            document.getElementById('loginScreen').style.display = 'none';
-            document.getElementById('connectingScreen').style.display = 'block';
+                ul.innerHTML = "";
+                keys.forEach((key) => {
+                    const r = HOST_CONFIG.CHAT_ROOMS[key];
+                    const li = document.createElement("li");
+                    li.className = "buddy-item";
+                    const isCurrent = STATE.currentRoom === key;
+                    li.innerHTML = `
+                        <span style="font-weight:${isCurrent ? "bold" : "normal"}; color:${isCurrent ? "#000080" : "inherit"};">
+                            ${r.icon || "💬"} ${this.escapeHtml(r.shortName || r.title)}
+                        </span>
+                        <span class="buddy-meta">${isCurrent ? "●" : ""}</span>
+                    `;
+                    li.onclick = () => RoomEngine.switchRoom(key);
+                    ul.appendChild(li);
+                });
+            },
 
-            let progressValue = 0;
-            const bar = document.getElementById('pBar');
+            renderBuddyList() {
+                const onlineUl = document.getElementById("onlineBuddyUl");
+                const offlineUl = document.getElementById("offlineBuddyUl");
+                if (!onlineUl || !offlineUl) return;
 
-            // Fire up dynamic Audio Handshake sequence
-            AudioEngine.playDialUp(() => {
-                // Triggers immediately upon completion of static sequence
-                document.getElementById('connectingScreen').style.display = 'none';
-                document.getElementById('desktopArea').style.display = 'block';
-                AudioEngine.playWelcome();
-                setTimeout(() => AudioEngine.playDoorOpen(), 400);
-                initializeDesktop();
-            });
+                onlineUl.innerHTML = "";
+                offlineUl.innerHTML = "";
 
-            // Anchor progress bar movement visually to timer increments
-            const barInterval = setInterval(() => {
-                progressValue += 6.5;
-                if(progressValue > 100) progressValue = 100;
-                bar.style.width = progressValue + '%';
-                if(progressValue === 100) clearInterval(barInterval);
-            }, 500);
+                let onlineCount = 0;
+                let offlineCount = 0;
+
+                Object.keys(HOST_CONFIG.BOT_PROFILES).forEach((botId) => {
+                    const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                    const li = document.createElement("li");
+                    li.className = "buddy-item";
+
+                    if (bot.status === "offline") {
+                        offlineCount++;
+                        li.style.color = "#777";
+                        li.innerHTML = `<span>○ ${this.escapeHtml(bot.displayName)}</span><span class="buddy-meta">off</span>`;
+                        li.onclick = () => this.openProfileModal(botId);
+                        offlineUl.appendChild(li);
+                    } else {
+                        onlineCount++;
+                        const badge = bot.status === "away" ? "📄" : "🙂";
+                        li.innerHTML = `
+                            <span>${badge} ${this.escapeHtml(bot.displayName)}</span>
+                            <span class="buddy-meta">${bot.status === "away" ? "away" : "IM"}</span>
+                        `;
+                        li.title = "Click to open Private IM (Right-click for Profile)";
+                        li.onclick = () => IMManager.openWindow(botId);
+                        li.oncontextmenu = (e) => { e.preventDefault(); this.openProfileModal(botId); };
+                        onlineUl.appendChild(li);
+                    }
+                });
+
+                document.getElementById("onlineBuddyCount").innerText = `(${onlineCount})`;
+                document.getElementById("offlineBuddyCount").innerText = `(${offlineCount})`;
+            },
+
+            buildChatRoomWindow() {
+                const win = document.createElement("div");
+                win.id = "chatRoomWindow";
+                win.className = "desktop-window bevel-out";
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text" id="chatRoomTitle"><span>💬</span> Chat Room</div>
+                        <div class="title-bar-controls">
+                            <button title="Minimize" onclick="DesktopManager.minimizeWindow('chatRoom')">_</button>
+                            <button title="Hide" onclick="DesktopManager.minimizeWindow('chatRoom')">X</button>
+                        </div>
+                    </div>
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="RoomEngine.viewRoomInfo()"><u>R</u>oom Info</span>
+                        <span class="menu-item" onclick="ChatRouter.resetWarnings()">R<u>e</u>set Warn</span>
+                        <span class="menu-item" onclick="ChatRouter.clearRoomLog()"><u>C</u>lear Log</span>
+                        <span style="margin-left:auto; font-weight:bold; color:#000080;" id="hudScoreBadge">Score: 0</span>
+                    </div>
+
+                    <div style="flex: 1; display: flex; padding: 6px; gap: 6px; min-height: 0;">
+                        <!-- Left: Chat Log & Input -->
+                        <div style="flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+                            <div id="chatFeedLog" class="chat-log bevel-in"></div>
+
+                            <!-- Classic AIM Formatting Ribbon -->
+                            <div style="display: flex; gap: 4px; align-items: center;">
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'b')"><b>B</b></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'i')"><i>I</i></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'u')"><u>U</u></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ':-)')">:-)</button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ';-)')">;-)</button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ':-P')">:-P</button>
+                                <span style="margin-left:auto; font-size:11px; font-weight:bold; color:#8b0000;" id="warnDisplayMeter">Warn: 0%</span>
+                            </div>
+
+                            <div style="display: flex; gap: 6px; height: 50px;">
+                                <textarea id="chatBoxMessageInput" class="bevel-in" style="flex: 1; padding: 4px; resize: none; font-family: Arial, sans-serif; font-size: 13px;" placeholder="Type a message or game command..."></textarea>
+                                <button class="btn-retro" id="btnSendMessage" style="width: 68px;">Send</button>
+                            </div>
+                        </div>
+
+                        <!-- Right: Room Participants List -->
+                        <div class="room-sidebar">
+                            <div style="font-size: 11px; font-weight: bold;" id="roomPeopleHeader">People Here (0)</div>
+                            <ul id="roomPeopleList" class="room-users-list bevel-in"></ul>
+                            <button class="btn-retro" style="font-size:11px; padding:3px;" onclick="IMManager.openSelectedRoomUser()">Send IM</button>
+                        </div>
+                    </div>
+
+                    <div class="status-strip">
+                        <span id="roomTypingStatus">Connected to room.</span>
+                        <span style="font-size:10px; color:#555;">Rooms are silent (IMs play sound)</span>
+                    </div>
+                `;
+                document.getElementById("desktopArea").appendChild(win);
+                this.registerWindow("chatRoom", win, "Chat Room", "💬");
+
+                document.getElementById("btnSendMessage").onclick = () => ChatRouter.submitRoomInput();
+                document.getElementById("chatBoxMessageInput").addEventListener("keypress", (e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        ChatRouter.submitRoomInput();
+                    }
+                });
+            },
+
+            focusOrOpenBuddyList() {
+                this.focusWindow("buddyList");
+            },
+
+            openRoomWindow() {
+                this.focusWindow("chatRoom");
+            },
+
+            toggleUserAway() {
+                STATE.userStatus = STATE.userStatus === "online" ? "away" : "online";
+                document.getElementById("awayIcon").innerText = STATE.userStatus === "away" ? "📄" : "📝";
+                document.getElementById("awayLabel").innerText = STATE.userStatus === "away" ? "Away" : "Online";
+                ChatRouter.printSystem(`Your AIM status is now: ${STATE.userStatus.toUpperCase()}.`);
+            },
+
+            openProfileModal(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot) return;
+                document.getElementById("modalTitle").innerText = `Buddy Info: ${bot.displayName}`;
+                document.getElementById("modalBody").innerHTML = `
+                    <div style="margin-bottom:8px;"><strong>Screen Name:</strong> <span style="color:${bot.color}; font-weight:bold;">${this.escapeHtml(bot.displayName)}</span></div>
+                    <div style="margin-bottom:8px;"><strong>Status:</strong> ${bot.status.toUpperCase()}</div>
+                    <div style="margin-bottom:8px;"><strong>Member Profile:</strong><br><div class="bevel-in" style="padding:6px; margin-top:3px;">${this.escapeHtml(bot.bio)}</div></div>
+                    <div><strong>Away Message:</strong><br><div class="bevel-in" style="padding:6px; margin-top:3px; font-style:italic;">${this.escapeHtml(bot.awayMessage)}</div></div>
+                `;
+                const footer = document.getElementById("modalFooter");
+                footer.innerHTML = `
+                    ${bot.status !== "offline" ? `<button class="btn-retro" onclick="DesktopManager.closeModal(); IMManager.openWindow('${botId}')">Send IM</button>` : ""}
+                    <button class="btn-retro" onclick="DesktopManager.closeModal()">Close</button>
+                `;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            openMailBox() {
+                const mail = HOST_CONFIG.WELCOME_EMAIL;
+                document.getElementById("modalTitle").innerText = "AOL Mail - Inbox (1 Unread)";
+                document.getElementById("modalBody").innerHTML = `
+                    <div><strong>From:</strong> ${this.escapeHtml(mail.from)}</div>
+                    <div style="margin-bottom:8px;"><strong>Subject:</strong> ${this.escapeHtml(mail.subject)}</div>
+                    <div class="bevel-in" style="padding:8px; background:#fff;">${this.escapeHtml(mail.body)}</div>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            openAboutModal() {
+                document.getElementById("modalTitle").innerText = "AIM Game Desktop - Quick Guide";
+                document.getElementById("modalBody").innerHTML = `
+                    <p style="margin-top:0;"><strong>How to Play &amp; Navigate:</strong></p>
+                    <ul style="padding-left:18px; margin:6px 0;">
+                        <li><strong>Game Rooms:</strong> Click any channel in the Buddy List to switch games.</li>
+                        <li><strong>Private IMs:</strong> Click any buddy's name to pop open a 1-on-1 IM window (incoming IMs play <code>IM.wav</code>).</li>
+                        <li><strong>Right-Click Buddy:</strong> View their AIM Profile &amp; Away message.</li>
+                        <li><strong>Hosts:</strong> Edit <code>HOST_CONFIG</code> at the top of <code>index.html</code> to add new rooms, users, and dialog.</li>
+                    </ul>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            closeModal() {
+                document.getElementById("retroModalBackdrop").style.display = "none";
+            },
+
+            startPresenceLifecycle() {
+                if (this.presenceTimer) clearInterval(this.presenceTimer);
+                // Periodically simulate a buddy signing on/off with door sounds
+                this.presenceTimer = setInterval(() => {
+                    const dj = HOST_CONFIG.BOT_PROFILES.RetroDJ_98;
+                    if (!dj) return;
+                    if (dj.status === "offline" && Math.random() > 0.55) {
+                        dj.status = "online";
+                        this.renderBuddyList();
+                        AudioEngine.play("doorOpen", { volume: 0.6 });
+                    } else if (dj.status === "online" && Math.random() > 0.7) {
+                        dj.status = "offline";
+                        this.renderBuddyList();
+                        AudioEngine.play("doorClose", { volume: 0.6 });
+                    }
+                }, 22000);
+            },
+
+            startClock() {
+                const update = () => {
+                    const now = new Date();
+                    const el = document.getElementById("trayClock");
+                    if (el) el.innerText = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+                };
+                update();
+                if (this.clockTimer) clearInterval(this.clockTimer);
+                this.clockTimer = setInterval(update, 15000);
+            },
+
+            wrapSelection(inputId, tag) {
+                const field = document.getElementById(inputId);
+                if (!field) return;
+                const s = field.selectionStart;
+                const e = field.selectionEnd;
+                const val = field.value;
+                field.value = val.slice(0, s) + `<${tag}>` + val.slice(s, e) + `</${tag}>` + val.slice(e);
+                field.focus();
+            },
+
+            insertSmiley(inputId, smiley) {
+                const field = document.getElementById(inputId);
+                if (!field) return;
+                field.value += (field.value && !field.value.endsWith(" ") ? " " : "") + smiley + " ";
+                field.focus();
+            },
+
+            escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;");
+            },
+
+            /**
+             * Allows safe AIM formatting tags (<b>, <i>, <u>) while escaping arbitrary HTML/scripts.
+             */
+            sanitizeRichText(raw) {
+                let safe = this.escapeHtml(raw);
+                ["b", "i", "u"].forEach((t) => {
+                    const openRe = new RegExp(`&lt;${t}&gt;`, "gi");
+                    const closeRe = new RegExp(`&lt;/${t}&gt;`, "gi");
+                    safe = safe.replace(openRe, `<${t}>`).replace(closeRe, `</${t}>`);
+                });
+                return safe.replace(/\n/g, "<br>");
+            },
+
+            signOff(reasonMsg = null) {
+                RoomEngine.stopAllTimers();
+                if (this.presenceTimer) clearInterval(this.presenceTimer);
+                if (this.unsolicitedImTimer) clearTimeout(this.unsolicitedImTimer);
+                if (this.clockTimer) clearInterval(this.clockTimer);
+
+                AudioEngine.stopAll();
+                AudioEngine.play("doorClose", { volume: 0.75 });
+
+                // Reset state cleanly in-memory so doorclose.wav finishes smoothly
+                STATE.warnPercentage = 0;
+                STATE.score = 0;
+                STATE.mathStreak = 0;
+                STATE.mud = { room: HOST_CONFIG.MUD_WORLD.startRoom, inventory: [], flags: { chestOpened: false } };
+
+                this.clearDynamicWindows();
+                document.getElementById("desktopArea").style.display = "none";
+                document.getElementById("taskbar").style.display = "none";
+                document.getElementById("loginScreen").style.display = "block";
+
+                if (reasonMsg) alert(reasonMsg);
+            }
         };
 
-        // Window Control Layout Functions
-        function closeChatWindow() {
-            document.getElementById('chatRoomWindow').style.display = 'none';
-            AudioEngine.playDoorClose();
-        }
+        /* ---------------------------------------------------------------------
+           PRIVATE 1-ON-1 INSTANT MESSAGE MANAGER (Plays audio/IM.wav)
+           --------------------------------------------------------------------- */
+        const IMManager = {
+            selectedRoomBotId: null,
+            imCount: 0,
 
-        function viewRoomDescription() {
-            const activeRoomData = CHAT_ROOMS[STATE.currentRoom];
-            alert(`${activeRoomData.title}\n\nDescription: ${activeRoomData.description}`);
-        }
-
-        function resetWarningSystem() {
-            STATE.warnPercentage = 0;
-            document.getElementById('warnDisplayMeter').innerText = `Warn: 0%`;
-            printSystemStatusMessage("Your warning level has been reset by the Room Admin.");
-        }
-
-        function signOff() {
-            AudioEngine.playGoodbye();
-            setTimeout(() => {
-                window.location.reload(); // Simple, completely portable refresh to reset memory state
-            }, 600);
-        }
-    </script>
-    <!-- --- PART 3: BOT LOGIC & TEXT ADVENTURE GRID CONFS --- -->
-    <script>
-        // Storage tracker for current interval timers to clear room switching leakage
-        let activeRoomTimer = null;
-        let activeTriviaTimer = null;
-        let currentTriviaAnswer = "";
-
-        // Simulated Database for the MUD Text Adventure Game Channel
-        const MUD_ENGINE = {
-            rooms: {
-                start: {
-                    desc: "You find yourself inside a dark, retro computer laboratory. There is an illuminated exit door leading NORTH and a dusty oak treasure chest sitting in the corner.",
-                    commands: {
-                        "go north": () => { STATE.mudState = "hallway"; return "You open the door and slip into a brightly lit corridor. You can hear faint music echoing from the WEST."; },
-                        "open chest": () => "The treasure chest is locked secure. Maybe there is a key hidden somewhere in this digital world?",
-                        "look": () => "You look around carefully. The retro machines are humming quietly."
-                    }
-                },
-                hallway: {
-                    desc: "You are standing inside a long, carpeted locker hallway. A giant portal door sits to the SOUTH, and a neon-lit cyber arcade game arcade is flashing to the WEST.",
-                    commands: {
-                        "go south": () => { STATE.mudState = "start"; return "You step backwards back into the dark computer laboratory."; },
-                        "go west": () => { STATE.mudState = "arcade"; return "You step inside the retro arcade. Neon lights glare off ancient monitors!"; },
-                        "look": () => "The hallway is clean. A signature poster on the wall reads: 'HTML5 Development Rules!'"
-                    }
-                },
-                arcade: {
-                    desc: "Welcome to the Cyber Arcade! A high score terminal is flashing bright gold here. You can return back to the corridor by walking EAST.",
-                    commands: {
-                        "go east": () => { STATE.mudState = "hallway"; return "You return back out to the long carpeted locker hallway."; },
-                        "look": () => "The high score terminal shows your name at the top with a trophy icon!",
-                        "play game": () => "You throw a virtual coin into the cabinet. It plays a cool digital synth blip tune!"
-                    }
+            openSelectedRoomUser() {
+                if (this.selectedRoomBotId) {
+                    this.openWindow(this.selectedRoomBotId);
+                } else {
+                    this.promptQuickIM();
                 }
             },
-            parseCommand(rawInput) {
-                const clean = rawInput.toLowerCase().trim();
-                const room = this.rooms[STATE.mudState];
-                
-                if (room.commands[clean]) {
-                    return room.commands[clean]();
-                } else if (clean === "help") {
-                    return "Available baseline MUD commands: LOOK, GO NORTH, GO SOUTH, GO EAST, GO WEST, OPEN CHEST, PLAY GAME.";
+
+            promptQuickIM() {
+                const onlineBots = Object.keys(HOST_CONFIG.BOT_PROFILES).filter(
+                    (id) => HOST_CONFIG.BOT_PROFILES[id].status !== "offline"
+                );
+                if (onlineBots.length > 0) this.openWindow(onlineBots[0]);
+            },
+
+            openWindow(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot) return;
+
+                const winId = "im_" + botId;
+                if (STATE.imWindows[botId]) {
+                    DesktopManager.focusWindow(winId);
+                    const input = document.getElementById(`imInput_${botId}`);
+                    if (input) input.focus();
+                    return;
                 }
-                return "Unknown adventure command text. Type 'HELP' to see your current options.";
+
+                this.imCount++;
+                const offset = (this.imCount % 5) * 24;
+                const win = document.createElement("div");
+                win.id = winId;
+                win.className = "desktop-window bevel-out im-window";
+                win.style.left = (150 + offset) + "px";
+                win.style.top = (80 + offset) + "px";
+
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text"><span>💬</span> ${DesktopManager.escapeHtml(bot.displayName)} - Instant Message</div>
+                        <div class="title-bar-controls">
+                            <button title="Minimize" onclick="DesktopManager.minimizeWindow('${winId}')">_</button>
+                            <button title="Close" onclick="IMManager.closeWindow('${botId}')">X</button>
+                        </div>
+                    </div>
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="DesktopManager.openProfileModal('${botId}')"><u>I</u>nfo</span>
+                        <span class="menu-item" onclick="IMManager.warnBot('${botId}')"><u>W</u>arn</span>
+                    </div>
+                    <div style="flex:1; display:flex; flex-direction:column; padding:5px; gap:4px; min-height:0;">
+                        <div id="imLog_${botId}" class="im-log bevel-in"></div>
+                        <div style="display:flex; gap:3px;">
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'b')"><b>B</b></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'i')"><i>I</i></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'u')"><u>U</u></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('imInput_${botId}', ':-)')">:-)</button>
+                        </div>
+                        <div style="display:flex; gap:5px; height:44px;">
+                            <textarea id="imInput_${botId}" class="bevel-in" style="flex:1; padding:4px; resize:none; font-family:Arial,sans-serif; font-size:12px;" placeholder="Send IM to ${DesktopManager.escapeHtml(bot.displayName)}..."></textarea>
+                            <button class="btn-retro" style="width:56px;" onclick="IMManager.sendUserIM('${botId}')">Send</button>
+                        </div>
+                    </div>
+                    <div class="status-strip">
+                        <span id="imStatus_${botId}">Connected (1-on-1)</span>
+                    </div>
+                `;
+
+                document.getElementById("desktopArea").appendChild(win);
+                STATE.imWindows[botId] = { el: win };
+                DesktopManager.registerWindow(winId, win, `IM: ${bot.displayName}`, "💬");
+
+                const input = document.getElementById(`imInput_${botId}`);
+                input.addEventListener("keypress", (e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        this.sendUserIM(botId);
+                    }
+                });
+                input.focus();
+            },
+
+            closeWindow(botId) {
+                const winId = "im_" + botId;
+                const entry = STATE.imWindows[botId];
+                if (entry) {
+                    entry.el.remove();
+                    delete STATE.imWindows[botId];
+                }
+                delete STATE.windowStates[winId];
+                DesktopManager.renderTaskbar();
+            },
+
+            appendIM(botId, sender, rawHtml, color, isSystem = false) {
+                const log = document.getElementById(`imLog_${botId}`);
+                if (!log) return;
+                const row = document.createElement("div");
+                row.className = "msg-row" + (isSystem ? " im-auto-msg" : "");
+                if (isSystem) {
+                    row.innerHTML = DesktopManager.sanitizeRichText(rawHtml);
+                } else {
+                    row.innerHTML = `<span style="font-weight:bold; color:${color};">${DesktopManager.escapeHtml(sender)}:</span> ${DesktopManager.sanitizeRichText(rawHtml)}`;
+                }
+                log.appendChild(row);
+                log.scrollTop = log.scrollHeight;
+            },
+
+            sendUserIM(botId) {
+                const input = document.getElementById(`imInput_${botId}`);
+                if (!input) return;
+                const raw = input.value.trim();
+                if (!raw) return;
+                input.value = "";
+
+                if (!ChatRouter.passesSafetyFilter(raw, (msg) => this.appendIM(botId, "", msg, "#b22222", true))) {
+                    return;
+                }
+
+                this.appendIM(botId, STATE.currentUser, raw, "#cc0000");
+
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot || bot.status === "offline") {
+                    this.appendIM(botId, "", `${botId} is currently offline and cannot receive messages.`, "#666", true);
+                    return;
+                }
+
+                const statusEl = document.getElementById(`imStatus_${botId}`);
+                setTimeout(() => {
+                    if (statusEl) statusEl.innerText = `${bot.displayName} is typing...`;
+                }, 350);
+
+                setTimeout(() => {
+                    if (!STATE.imWindows[botId]) return;
+                    if (statusEl) statusEl.innerText = "Last message received just now.";
+
+                    if (bot.status === "away") {
+                        this.appendIM(botId, "", `Auto-response from ${bot.displayName}: ${bot.awayMessage}`, "#555", true);
+                    } else {
+                        const reply = BotAI.generatePrivateReply(bot, raw);
+                        this.appendIM(botId, bot.displayName, reply, bot.color);
+                    }
+                    // Audio ONLY plays for incoming Private IMs
+                    AudioEngine.play("im", { volume: 0.85 });
+                }, bot.typingMs || 1100);
+            },
+
+            receiveBotGreeting(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot || bot.status === "offline") return;
+                this.openWindow(botId);
+                const pool = bot.imGreetings && bot.imGreetings.length ? bot.imGreetings : bot.imFallbacks;
+                const msg = BotAI.interpolate(pool[Math.floor(Math.random() * pool.length)]);
+                this.appendIM(botId, bot.displayName, msg, bot.color);
+                AudioEngine.play("im", { volume: 0.85 });
+            },
+
+            warnBot(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                this.appendIM(botId, "", `You sent a playful warning to ${bot.displayName}!`, "#888", true);
+            }
+        };
+    </script>
+
+    <!-- =====================================================================
+         MODULE 4: ADAPTIVE BOT AI, GAME ROOM ENGINES & SAFETY ROUTER
+         ===================================================================== -->
+    <script>
+        const BotAI = {
+            interpolate(text) {
+                return String(text)
+                    .replace(/\{user\}/g, STATE.currentUser)
+                    .replace(/\{score\}/g, STATE.score)
+                    .replace(/\{warn\}/g, STATE.warnPercentage);
+            },
+
+            generatePrivateReply(bot, userText) {
+                if (bot.imTriggers) {
+                    for (const rule of bot.imTriggers) {
+                        if (rule.match.test(userText)) {
+                            const pick = rule.replies[Math.floor(Math.random() * rule.replies.length)];
+                            return this.interpolate(pick);
+                        }
+                    }
+                }
+                const fallbacks = bot.imFallbacks || ["cool!"];
+                return this.interpolate(fallbacks[Math.floor(Math.random() * fallbacks.length)]);
+            },
+
+            scheduleAmbientReply(roomConfig, userText) {
+                const activeBots = (roomConfig.bots || [])
+                    .map((id) => HOST_CONFIG.BOT_PROFILES[id])
+                    .filter((b) => b && b.status !== "offline");
+
+                if (activeBots.length === 0) return;
+
+                // Prioritize bots directly mentioned or with matching triggers
+                let chosen = activeBots.find((b) =>
+                    userText.toLowerCase().includes(b.displayName.toLowerCase())
+                );
+
+                let replyText = null;
+                if (chosen && chosen.roomTriggers) {
+                    for (const rule of chosen.roomTriggers) {
+                        if (rule.match.test(userText)) {
+                            replyText = rule.replies[Math.floor(Math.random() * rule.replies.length)];
+                            break;
+                        }
+                    }
+                }
+
+                if (!replyText) {
+                    for (const bot of activeBots) {
+                        if (!bot.roomTriggers) continue;
+                        for (const rule of bot.roomTriggers) {
+                            if (rule.match.test(userText)) {
+                                chosen = bot;
+                                replyText = rule.replies[Math.floor(Math.random() * rule.replies.length)];
+                                break;
+                            }
+                        }
+                        if (replyText) break;
+                    }
+                }
+
+                if (!replyText) return; // Keep rooms natural—bots don't forcibly reply to every line
+
+                const roomAtTrigger = STATE.currentRoom;
+                const statusEl = document.getElementById("roomTypingStatus");
+                setTimeout(() => {
+                    if (STATE.currentRoom === roomAtTrigger && statusEl) {
+                        statusEl.innerText = `${chosen.displayName} is typing...`;
+                    }
+                }, 400);
+
+                setTimeout(() => {
+                    if (STATE.currentRoom !== roomAtTrigger) return;
+                    if (statusEl) statusEl.innerText = "Connected to room.";
+                    ChatRouter.printMessage(chosen.displayName, this.interpolate(replyText), chosen.color);
+                }, chosen.typingMs || 1100);
             }
         };
 
-        // K-12 Appropriate Moderation Dictionary Block
-        const RESTRICTED_WORDS = ["jerk", "stupid", "idiot", "dumb", "hate", "shut up"];
+        const MUD_ENGINE = {
+            parseCommand(raw) {
+                const clean = raw.toLowerCase().trim();
+                const dirAliases = { n: "north", s: "south", e: "east", w: "west" };
+                const normalized = dirAliases[clean] ? `go ${dirAliases[clean]}` : clean;
 
-        // Dynamic System Room Switch Configuration Handler
-        function switchChatRoom(roomKey) {
-            STATE.currentRoom = roomKey;
-            
-            // Clear out ongoing background threads safely
-            if(activeRoomTimer) clearInterval(activeRoomTimer);
-            if(activeTriviaTimer) clearInterval(activeTriviaTimer);
-            
-            const chatLog = document.getElementById('chatFeedLog');
-            const buddyList = document.getElementById('buddyList');
-            const roomConfig = CHAT_ROOMS[roomKey];
-            
-            // Update Windows frame headers
-            document.getElementById('chatRoomTitle').innerText = `Room: ${roomConfig.title}`;
-            document.getElementById('chatRoomWindow').style.display = 'block';
-            
-            // Clear old feeds
-            chatLog.innerHTML = `<div class="system-msg">*** You have joined room "${roomConfig.title}" ***</div>`;
-            
-            // Populate Buddy list UI elements frame
-            buddyList.innerHTML = `<li style="color: #ff0000; font-weight: bold; padding: 2px;">😎 ${STATE.currentUser} (You)</li>`;
-            roomConfig.bots.forEach(bot => {
-                buddyList.innerHTML += `<li style="color: #000080; padding: 2px;">💬 ${bot}</li>`;
-            });
-            document.getElementById('buddyListHeader').innerText = `PEOPLE ONLINE (${roomConfig.bots.length + 1})`;
+                const world = HOST_CONFIG.MUD_WORLD;
+                const room = world.rooms[STATE.mud.room];
 
-            // Trigger specific unique room mode engine setups
-            if (roomKey === 'lobby') {
-                runAmbientLobbyChatter();
-            } else if (roomKey === 'math') {
-                runMathQuizLoop();
-            } else if (roomKey === 'adventure') {
-                runTextMudIntro();
-            }
-        }
-    </script>
-    <!-- --- PART 4: TEXT CONSOLE ROUTERS & MESSAGE PARSERS --- -->
-    <script>
-        // Print raw logs helper utility
-        function printChatMessage(sender, text, customizedColor = "#000080") {
-            const feed = document.getElementById('chatFeedLog');
-            const wrapper = document.createElement('div');
-            wrapper.style.marginBottom = "5px";
-            wrapper.innerHTML = `<span style="font-weight:bold; color:${customizedColor};">${sender}:</span> <span>${text}</span>`;
-            feed.appendChild(wrapper);
-            feed.scrollTop = feed.scrollHeight;
-        }
-
-        function printSystemStatusMessage(text) {
-            const feed = document.getElementById('chatFeedLog');
-            const wrapper = document.createElement('div');
-            wrapper.className = "system-msg";
-            wrapper.style.color = "#0000ff";
-            wrapper.style.fontStyle = "italic";
-            wrapper.style.marginBottom = "5px";
-            wrapper.innerText = text;
-            feed.appendChild(wrapper);
-            feed.scrollTop = feed.scrollHeight;
-        }
-
-        // ROOM 1 LOGIC: Ambient Lobby Conversation Processor
-        function runAmbientLobbyChatter() {
-            const lines = [
-                "Anyone working on their custom Geocities or Angelfire webpage today?",
-                "I am practicing my CSS styling skills, this web platform layout is super neat.",
-                "Did you know you can bundle single HTML files into standalone mobile apps?",
-                "Make sure to test your code layout structures on multiple web browsers!",
-                "Remember to code safely and always back up your repository codebase files."
-            ];
-            
-            activeRoomTimer = setInterval(() => {
-                if(Math.random() > 0.4) {
-                    const randomBot = CHAT_ROOMS.lobby.bots[Math.floor(Math.random() * CHAT_ROOMS.lobby.bots.length)];
-                    const randomText = lines[Math.floor(Math.random() * lines.length)];
-                    printChatMessage(randomBot, randomText, "#008000");
-                    AudioEngine.playTone(500, 0.08, 'sine', 0.03);
+                if (normalized === "help" || normalized === "?") {
+                    return "Commands: LOOK (L), GO NORTH/SOUTH/EAST/WEST (or N/S/E/W), INVENTORY (INV), TAKE KEY, OPEN CHEST, PLAY GAME.";
                 }
-            }, 5000);
-        }
 
-        // ROOM 2 LOGIC: Active Competitive Math Sprint Tickers
-        function runMathQuizLoop() {
-            printSystemStatusMessage("CalcBot_3000 has started a new speed calculation cycle!");
-            
-            function generateQuestion() {
-                const num1 = Math.floor(Math.random() * 12) + 2;
-                const num2 = Math.floor(Math.random() * 11) + 2;
-                currentTriviaAnswer = (num1 * num2).toString();
-                
-                printChatMessage("CalcBot_3000", `⚡ SPEED QUESTION: What is ${num1} x ${num2}?`, "purple");
-                AudioEngine.playMail();
+                if (normalized === "look" || normalized === "l") {
+                    const detail = typeof room.lookDetail === "function" ? room.lookDetail(STATE.mud) : room.lookDetail;
+                    return `${room.desc} ${detail || ""}`;
+                }
 
-                activeTriviaTimer = setTimeout(() => {
-                    if (currentTriviaAnswer !== "") {
-                        const fastBot = CHAT_ROOMS.math.bots[Math.floor(Math.random() * CHAT_ROOMS.math.bots.length)];
-                        printChatMessage(fastBot, `Got it! The answer is ${currentTriviaAnswer}!`, "darkgreen");
-                        currentTriviaAnswer = "";
-                        activeTriviaTimer = setTimeout(generateQuestion, 5000);
+                if (normalized === "inventory" || normalized === "inv") {
+                    return STATE.mud.inventory.length
+                        ? `Inventory: ${STATE.mud.inventory.join(", ")}`
+                        : "Your inventory is currently empty.";
+                }
+
+                if (normalized.startsWith("go ")) {
+                    const dir = normalized.slice(3).trim();
+                    if (room.exits && room.exits[dir]) {
+                        STATE.mud.room = room.exits[dir];
+                        const nextRoom = world.rooms[STATE.mud.room];
+                        return `You move ${dir.toUpperCase()} into [${nextRoom.name}].\n${nextRoom.desc}`;
                     }
-                }, 7000);
+                    return `There is no exit leading ${dir.toUpperCase()} from here.`;
+                }
+
+                if (room.actions && room.actions[normalized]) {
+                    const outcome = room.actions[normalized](STATE.mud);
+                    if (typeof outcome === "object") {
+                        if (outcome.bonus) {
+                            STATE.score += outcome.bonus;
+                            ChatRouter.updateScoreHud();
+                        }
+                        return outcome.text;
+                    }
+                    return outcome;
+                }
+
+                return "Unknown command. Type 'HELP' to see available actions.";
             }
-            
-            activeRoomTimer = setTimeout(generateQuestion, 2000);
-        }
+        };
 
-        // ROOM 3 LOGIC: Text Dungeon Entrance Notice 
-        function runTextMudIntro() {
-            printChatMessage("DungeonMaster", "Welcome to the retro text dungeon network! Type 'LOOK' or commands into the message input bar to explore our world environment.", "darkred");
-            setTimeout(() => {
-                printSystemStatusMessage(`[Adventure Map Location View]`);
-                printSystemStatusMessage(MUD_ENGINE.rooms[STATE.mudState].desc);
-            }, 800);
-        }
+        const RoomEngine = {
+            ambientTimer: null,
+            mathTimer: null,
+            mathAnswer: "",
 
-        // Central User Chat Input Hub & Validation Router Process
-        function submitUserChatInput() {
-            const inputElement = document.getElementById('chatBoxMessageInput');
-            const userRawText = inputElement.value.trim();
-            if(!userRawText) return;
+            stopAllTimers() {
+                if (this.ambientTimer) clearInterval(this.ambientTimer);
+                if (this.mathTimer) clearTimeout(this.mathTimer);
+                this.ambientTimer = null;
+                this.mathTimer = null;
+                this.mathAnswer = "";
+            },
 
-            inputElement.value = "";
-            AudioEngine.playTone(650, 0.06, 'sine', 0.05);
+            switchRoom(roomKey) {
+                const room = HOST_CONFIG.CHAT_ROOMS[roomKey];
+                if (!room) return;
 
-            // 1. Evaluate Text Input against K-12 Content Safety Regulations Dictionary
-            let lowerCheck = userRawText.toLowerCase();
-            let containsViolations = RESTRICTED_WORDS.some(word => lowerCheck.includes(word));
+                this.stopAllTimers();
+                STATE.currentRoom = roomKey;
+                IMManager.selectedRoomBotId = null;
 
-            if (containsViolations) {
-                STATE.warnPercentage += 25;
-                document.getElementById('warnDisplayMeter').innerText = `Warn: ${STATE.warnPercentage}%`;
-                printSystemStatusMessage(`⚠️ Safety Warning: Keep conversations friendly and respectful for all age groups.`);
-                AudioEngine.playTone(220, 0.3, 'sawtooth', 0.06);
+                DesktopManager.openRoomWindow();
+                DesktopManager.renderRoomsList();
+
+                document.getElementById("chatRoomTitle").innerHTML = `<span>${room.icon || "💬"}</span> Room: ${DesktopManager.escapeHtml(room.title)}`;
+                document.getElementById("roomTypingStatus").innerText = "Connected to room.";
+
+                const log = document.getElementById("chatFeedLog");
+                log.innerHTML = "";
+                ChatRouter.printSystem(`*** You have entered "${room.title}" ***`);
+
+                this.renderRoomUsers(room);
+
+                if (room.mode === "ambient") this.runAmbientMode(room);
+                else if (room.mode === "math") this.runMathMode(room);
+                else if (room.mode === "mud") this.runMudMode();
+            },
+
+            renderRoomUsers(room) {
+                const ul = document.getElementById("roomPeopleList");
+                const bots = room.bots || [];
+                document.getElementById("roomPeopleHeader").innerText = `People Here (${bots.length + 1})`;
+                ul.innerHTML = `<li class="room-user-entry" style="font-weight:bold; color:#cc0000;">😎 ${DesktopManager.escapeHtml(STATE.currentUser)}</li>`;
+
+                bots.forEach((botId) => {
+                    const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                    if (!bot) return;
+                    const li = document.createElement("li");
+                    li.className = "room-user-entry";
+                    li.style.color = bot.color;
+                    li.title = "Double-click or click 'Send IM' for private chat";
+                    li.innerText = `💬 ${bot.displayName}`;
+                    li.onclick = () => {
+                        IMManager.selectedRoomBotId = botId;
+                        ul.querySelectorAll("li").forEach((n) => (n.style.background = ""));
+                        li.style.background = "#dcdcdc";
+                    };
+                    li.ondblclick = () => IMManager.openWindow(botId);
+                    ul.appendChild(li);
+                });
+            },
+
+            viewRoomInfo() {
+                const r = HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom];
+                if (!r) return;
+                document.getElementById("modalTitle").innerText = `Room Info: ${r.shortName || r.title}`;
+                document.getElementById("modalBody").innerHTML = `
+                    <p style="margin-top:0;"><strong>${DesktopManager.escapeHtml(r.title)}</strong></p>
+                    <p>${DesktopManager.escapeHtml(r.description)}</p>
+                    <p style="font-size:11px; color:#555;">Tip: Double-click any bot in "People Here" to open a private 1-on-1 IM window.</p>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            runAmbientMode(room) {
+                this.ambientTimer = setInterval(() => {
+                    if (STATE.currentRoom !== "lobby" && HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode !== "ambient") return;
+                    const bots = (room.bots || []).filter((id) => HOST_CONFIG.BOT_PROFILES[id]?.status !== "offline");
+                    if (!bots.length || Math.random() < 0.35) return;
+
+                    const bot = HOST_CONFIG.BOT_PROFILES[bots[Math.floor(Math.random() * bots.length)]];
+                    if (!bot.ambientLines || !bot.ambientLines.length) return;
+
+                    const line = bot.ambientLines[Math.floor(Math.random() * bot.ambientLines.length)];
+                    ChatRouter.printMessage(bot.displayName, BotAI.interpolate(line), bot.color);
+                }, 5500);
+            },
+
+            runMathMode(room) {
+                ChatRouter.printSystem("CalcBot_3000 initialized Speed Arithmetic Sprint! Type the correct answer first.");
+
+                const askNext = () => {
+                    if (HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode !== "math") return;
+                    const a = Math.floor(Math.random() * 12) + 2;
+                    const b = Math.floor(Math.random() * 11) + 2;
+                    this.mathAnswer = String(a * b);
+
+                    ChatRouter.printMessage("CalcBot_3000", `⚡ SPEED QUESTION: What is <b>${a} × ${b}</b>?`, "#800080");
+
+                    this.mathTimer = setTimeout(() => {
+                        if (this.mathAnswer !== "" && HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode === "math") {
+                            const solver = HOST_CONFIG.BOT_PROFILES.Ada_Lovelace;
+                            ChatRouter.printMessage(solver.displayName, `Got it! The answer is ${this.mathAnswer}!`, solver.color);
+                            STATE.mathStreak = 0;
+                            this.mathAnswer = "";
+                            this.mathTimer = setTimeout(askNext, 3800);
+                        }
+                    }, 7500);
+                };
+
+                this.mathTimer = setTimeout(askNext, 1600);
+            },
+
+            runMudMode() {
+                const dm = HOST_CONFIG.BOT_PROFILES.DungeonMaster;
+                ChatRouter.printMessage(dm.displayName, "Welcome to the MUD Adventure! Type commands below (e.g., LOOK, GO NORTH, HELP).", dm.color);
+                const curRoom = HOST_CONFIG.MUD_WORLD.rooms[STATE.mud.room];
+                setTimeout(() => {
+                    if (HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode === "mud") {
+                        ChatRouter.printSystem(`[${curRoom.name}] ${curRoom.desc}`);
+                    }
+                }, 450);
+            }
+        };
+
+        const ChatRouter = {
+            printMessage(sender, rawText, color = "#000080") {
+                const feed = document.getElementById("chatFeedLog");
+                if (!feed) return;
+                const row = document.createElement("div");
+                row.className = "msg-row";
+                row.innerHTML = `<span style="font-weight:bold; color:${color};">${DesktopManager.escapeHtml(sender)}:</span> <span>${DesktopManager.sanitizeRichText(rawText)}</span>`;
+                feed.appendChild(row);
+                feed.scrollTop = feed.scrollHeight;
+            },
+
+            printSystem(text, isWarn = false) {
+                const feed = document.getElementById("chatFeedLog");
+                if (!feed) return;
+                const row = document.createElement("div");
+                row.className = "msg-row " + (isWarn ? "warn-msg" : "system-msg");
+                row.innerText = text;
+                feed.appendChild(row);
+                feed.scrollTop = feed.scrollHeight;
+            },
+
+            clearRoomLog() {
+                const feed = document.getElementById("chatFeedLog");
+                if (feed) feed.innerHTML = "";
+                this.printSystem("*** Chat log cleared ***");
+            },
+
+            updateScoreHud() {
+                const el = document.getElementById("hudScoreBadge");
+                if (el) el.innerText = `Score: ${STATE.score}`;
+            },
+
+            resetWarnings() {
+                STATE.warnPercentage = 0;
+                const meter = document.getElementById("warnDisplayMeter");
+                if (meter) meter.innerText = "Warn: 0%";
+                this.printSystem("Your warning level has been reset to 0% by Room Admin.");
+            },
+
+            passesSafetyFilter(rawText, warnCallback) {
+                const lower = rawText.toLowerCase();
+                const flagged = HOST_CONFIG.RESTRICTED_WORDS.some((w) => lower.includes(w));
+                if (!flagged) return true;
+
+                STATE.warnPercentage = Math.min(100, STATE.warnPercentage + 25);
+                const meter = document.getElementById("warnDisplayMeter");
+                if (meter) meter.innerText = `Warn: ${STATE.warnPercentage}%`;
+
+                warnCallback("⚠️ K-12 Safety Warning: Please keep all messages friendly and respectful.");
 
                 if (STATE.warnPercentage >= 100) {
-                    printSystemStatusMessage("⛔ Auto-Moderation Alert: You have been temporarily disconnected due to warning levels.");
-                    setTimeout(() => { signOff(); }, 2500);
-                }
-                return;
-            }
-
-            // 2. Output safe message to viewport feed
-            printChatMessage(STATE.currentUser, userRawText, "red");
-
-            // 3. Process game logic variations across active sub-channels
-            if (STATE.currentRoom === 'math' && currentTriviaAnswer !== "") {
-                if (userRawText.trim() === currentTriviaAnswer) {
-                    clearTimeout(activeTriviaTimer);
-                    currentTriviaAnswer = "";
-                    STATE.score += 10;
-                    printSystemStatusMessage(`🎉 Correct! You won the calculation sprint! Score: ${STATE.score}`);
-                    AudioEngine.playWelcome();
-                    activeTriviaTimer = setTimeout(() => { switchChatRoom('math'); }, 4000);
-                }
-            } 
-            else if (STATE.currentRoom === 'adventure') {
-                setTimeout(() => {
-                    const adventureResponseResult = MUD_ENGINE.parseCommand(userRawText);
-                    printChatMessage("DungeonMaster", adventureResponseResult, "darkred");
-
+                    warnCallback("⛔ Auto-Moderation Alert: Disconnecting due to 100% Warning Level.");
                     setTimeout(() => {
-                        printSystemStatusMessage(MUD_ENGINE.rooms[STATE.mudState].desc);
-                    }, 500);
-                }, 600);
+                        DesktopManager.signOff("Disconnected by AOL Auto-Moderation (Warn Level reached 100%).");
+                    }, 1800);
+                }
+                return false;
+            },
+
+            submitRoomInput() {
+                const input = document.getElementById("chatBoxMessageInput");
+                if (!input) return;
+                const raw = input.value.trim();
+                if (!raw) return;
+                input.value = "";
+
+                if (!this.passesSafetyFilter(raw, (msg) => this.printSystem(msg, true))) {
+                    return;
+                }
+
+                this.printMessage(STATE.currentUser, raw, "#cc0000");
+
+                const room = HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom];
+                if (!room) return;
+
+                if (room.mode === "ambient") {
+                    BotAI.scheduleAmbientReply(room, raw);
+                } else if (room.mode === "math" && RoomEngine.mathAnswer !== "") {
+                    if (raw === RoomEngine.mathAnswer) {
+                        clearTimeout(RoomEngine.mathTimer);
+                        RoomEngine.mathAnswer = "";
+                        STATE.mathStreak += 1;
+                        const pts = 10 + (STATE.mathStreak > 1 ? (STATE.mathStreak - 1) * 5 : 0);
+                        STATE.score += pts;
+                        this.updateScoreHud();
+
+                        this.printSystem(`🎉 Correct! +${pts} pts (Streak: ${STATE.mathStreak}x) | Total Score: ${STATE.score}`);
+                        const ada = HOST_CONFIG.BOT_PROFILES.Ada_Lovelace;
+                        setTimeout(() => {
+                            if (HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode === "math") {
+                                this.printMessage(ada.displayName, `Impressive speed, ${STATE.currentUser}!`, ada.color);
+                            }
+                        }, 600);
+
+                        RoomEngine.mathTimer = setTimeout(() => {
+                            if (HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode === "math") {
+                                RoomEngine.runMathMode(room);
+                            }
+                        }, 3200);
+                    }
+                } else if (room.mode === "mud") {
+                    setTimeout(() => {
+                        if (HOST_CONFIG.CHAT_ROOMS[STATE.currentRoom]?.mode !== "mud") return;
+                        const dm = HOST_CONFIG.BOT_PROFILES.DungeonMaster;
+                        const result = MUD_ENGINE.parseCommand(raw);
+                        this.printMessage(dm.displayName, result, dm.color);
+                    }, 380);
+                }
             }
-        }
+        };
     </script>
 </body>
 </html>

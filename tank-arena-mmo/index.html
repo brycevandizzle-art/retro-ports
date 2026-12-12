@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tank Arena - Precision Combat Matrix Terminal</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: #0d0e10;
+            font-family: "Courier New", Courier, monospace;
+            color: #50fa7b;
+            overflow: hidden;
+        }
+        /* CRT Monitor Scanline Effect Overlay */
+        body::before {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 999;
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+        .terminal-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            padding: 30px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            border-bottom: 2px solid #50fa7b;
+            padding-bottom: 15px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 10px #50fa7b;
+        }
+        h1 {
+            margin: 0;
+            font-size: 2.2rem;
+            letter-spacing: 2px;
+        }
+        .subtitle {
+            color: #8be9fd;
+            margin-top: 5px;
+            font-size: 0.9rem;
+        }
+        .matrix-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 25px;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-bottom: 20px;
+        }
+        .version-card {
+            background: #141519;
+            border: 1px solid #282a36;
+            border-radius: 4px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            transition: all 0.25s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .version-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 3px; height: 100%;
+            background: #6272a4;
+        }
+        .version-card.active::before {
+            background: #50fa7b;
+            box-shadow: 0 0 10px #50fa7b;
+        }
+        .version-card.upcoming::before {
+            background: #ffb86c;
+        }
+        .version-card:hover {
+            border-color: #50fa7b;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(80, 250, 123, 0.1);
+        }
+        .version-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            margin-bottom: 10px;
+        }
+        .version-title {
+            font-size: 1.4rem;
+            font-weight: bold;
+            color: #f8f8f2;
+        }
+        .version-tag {
+            font-size: 0.75rem;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #282a36;
+        }
+        .tag-stable { color: #8be9fd; border: 1px solid #8be9fd; }
+        .tag-active { color: #50fa7b; border: 1px solid #50fa7b; }
+        .tag-dev { color: #ffb86c; border: 1px solid #ffb86c; }
+        .version-desc {
+            color: #bd93f9;
+            font-size: 0.9rem;
+            line-height: 1.4;
+            margin-bottom: 20px;
+            flex-grow: 1;
+        }
+        .changelog {
+            font-size: 0.8rem;
+            color: #f8f8f2;
+            background: #1d1f27;
+            padding: 8px;
+            border-radius: 3px;
+            margin-bottom: 20px;
+        }
+        .launch-btn {
+            background: transparent;
+            border: 1px solid #50fa7b;
+            color: #50fa7b;
+            font-family: inherit;
+            padding: 10px;
+            text-align: center;
+            text-decoration: none;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s ease;
+        }
+        .launch-btn:hover {
+            background: #50fa7b;
+            color: #0d0e10;
+            box-shadow: 0 0 15px rgba(80, 250, 123, 0.4);
+        }
+        .launch-btn.disabled {
+            border-color: #44475a;
+            color: #44475a;
+            cursor: not-allowed;
+        }
+        .launch-btn.disabled:hover {
+            background: transparent;
+            color: #44475a;
+            box-shadow: none;
+        }
+        /* Hardware Slide-up Module */
+        #previewDrawer {
+            position: fixed;
+            bottom: -100%;
+            left: 0;
+            width: 100%;
+            height: 85%;
+            background: #141416;
+            border-top: 3px solid #50fa7b;
+            z-index: 1000;
+            transition: bottom 0.4s cubic-bezier(0.1, 0.8, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+        }
+        #previewDrawer.open {
+            bottom: 0;
+        }
+        .drawer-header {
+            background: #1d1f27;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid #282a36;
+        }
+        .close-btn {
+            background: #ff5555;
+            color: #fff;
+            border: none;
+            padding: 5px 12px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+        }
+        #gameCanvas {
+            width: 100%;
+            flex-grow: 1;
+            background: #141416;
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="terminal-container">
+        <header>
+            <h1>TANK ARENA: BUILD ARCHIVE</h1>
+            <div class="subtitle">SYSTEM STATUS: OPERATIONAL // SELECT MATRIX DEPLOYMENT ROOT</div>
+        </header>
+
+        <div class="matrix-grid">
+            <!-- VERSION 1 -->
+            <div class="version-card">
+                <div class="version-header">
+                    <span class="version-title">v1.0.0</span>
+                    <span class="version-tag tag-stable">ARCHIVE</span>
+                </div>
+                <div class="version-desc">The structural genesis frame. Clean boilerplate workspace, absolute vector initialization, hardware canvas mapping, and viewport auto-scaling.</div>
+                <div class="changelog">
+                    • Base configuration initialized<br>
+                    • Anti-aliasing canvas scaling normalization
+                </div>
+                <a href="v1/index.html" class="launch-btn">LAUNCH ROOT v1</a>
+            </div>
+
+            <!-- VERSION 2 (ACTIVE RETRO RUNTIME) -->
+            <div class="version-card active">
+                <div class="version-header">
+                    <span class="version-title">v2.0.0</span>
+                    <span class="version-tag tag-active">LIVE BUILD</span>
+                </div>
+                <div class="version-desc">The Precision Vector Upgrade. Features interactive physics compilation, dynamic multi-axis structural movement mechanics, and custom turret orientation arrays.</div>
+                <div class="changelog">
+                    • Physics runtime simulation loop<br>
+                    • Mouse-tracking kinetic rotation vector<br>
+                    • WASD Directional keyboard input bindings
+                </div>
+                <button class="launch-btn" onclick="openV2Preview()">BOOT ENGINE V2</button>
+            </div>
+
+            <!-- VERSION 3 -->
+            <div class="version-card upcoming">
+                <div class="version-header">
+                    <span class="version-title">v3.0.0</span>
+                    <span class="version-tag tag-dev">PIPELINE</span>
+                </div>
+                <div class="version-desc">Weapon Array Integration. Tactical ordinance mapping, collision boundaries, and reactive scoring matrices.</div>
+                <div class="changelog">
+                    • Micro-missile projectile pools<br>
+                    • Entity-to-entity hit verification
+                </div>
+                <button class="launch-btn disabled" disabled>ENCRYPTED</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- INLINE VERSION 2 PREVIEW RUNTIME DRAWER -->
+    <div id="previewDrawer">
+        <div class="drawer-header">
+            <span style="color: #8be9fd; font-weight: bold;">SYSTEM RUNTIME: V2.0.0 KINETIC TESTING MATRIX</span>
+            <div>
+                <span style="font-size: 0.8rem; margin-right: 15px; color: #6272a4;">Controls: WASD [Move] | Mouse [Aim]</span>
+                <button class="close-btn" onclick="closeV2Preview()">HALT RUNTIME</button>
+            </div>
+        </div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
+    <script>
+        // Matrix Infrastructure References
+        const drawer = document.getElementById('previewDrawer');
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let animationId = null;
+
+        // Tank Vector Properties (V2 Blueprint Specifications)
+        const tank = {
+            x: 0,
+            y: 0,
+            size: 40,
+            speed: 4,
+            angle: 0,
+            turretAngle: 0
+        };
+
+        const keys = { w: false, a: false, s: false, d: false };
+        const mouse = { x: 0, y: 0 };
+
+        function openV2Preview() {
+            drawer.classList.add('open');
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            // Establish chassis center coordinates
+            tank.x = canvas.width / 2;
+            tank.y = canvas.height / 2;
+
+            // Bind Event Listeners
+            window.addEventListener('keydown', handleKeyDown);
+            window.addEventListener('keyup', handleKeyUp);
+            canvas.addEventListener('mousemove', handleMouseMove);
+
+            // Execute Production Loop
+            executeGameLoop();
+        }
+
+        function closeV2Preview() {
+            drawer.classList.remove('open');
+            cancelAnimationFrame(animationId);
+
+            // Unbind listeners to save browser overhead
+            window.removeEventListener('resize', resizeCanvas);
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+            canvas.removeEventListener('mousemove', handleMouseMove);
+            
+            // Clean control variables
+            Object.keys(keys).forEach(k => keys[k] = false);
+        }
+
+        function resizeCanvas() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+        }
+
+        function handleKeyDown(e) { if (e.key.toLowerCase() in keys) keys[e.key.toLowerCase()] = true; }
+        function handleKeyUp(e) { if (e.key.toLowerCase() in keys) keys[e.key.toLowerCase()] = false; }
+        function handleMouseMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        }
+
+        function updatePhysics() {
+            // Normalizing diagonal speed via trigonometric scale factor
+            let dx = 0; 
+            let dy = 0;
+            if (keys.w) dy -= 1;
+            if (keys.s) dy += 1;
+            if (keys.a) dx -= 1;
+            if (keys.d) dx += 1;
+
+            if (dx !== 0 && dy !== 0) {
+                dx *= 0.7071;
+                dy *= 0.7071;
+            }
+
+            tank.x += dx * tank.speed;
+            tank.y += dy * tank.speed;
+
+            // Compute body alignment vector
+            if (dx !== 0 || dy !== 0) {
+                tank.angle = Math.atan2(dy, dx);
+            }
+
+            // Lock targeting turret matrix array to crosshair position
+            tank.turretAngle = Math.atan2(mouse.y - tank.y, mouse.x - tank.x);
+        }
+
+        function renderMatrix() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Dynamic Background Cyber Grid
+            ctx.strokeStyle = '#1d1f27';
+            ctx.lineWidth = 1;
+            const gridSpacing = 40;
+            for (let x = 0; x < canvas.width; x += gridSpacing) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSpacing) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+
+            ctx.save();
+            ctx.translate(tank.x, tank.y);
+
+            // Render Tank Treads (Static to frame rotation)
+            ctx.fillStyle = '#44475a';
+            ctx.fillRect(-tank.size / 2 - 5, -tank.size / 2 - 2, 10, tank.size + 4);
+            ctx.fillRect(tank.size / 2 - 5, -tank.size / 2 - 2, 10, tank.size + 4);
+
+            // Render Core Moving Hull Frame
+            ctx.rotate(tank.angle);
+            ctx.fillStyle = '#282a36';
+            ctx.strokeStyle = '#50fa7b';
+            ctx.lineWidth = 3;
+            ctx.fillRect(-tank.size / 2, -tank.size / 2, tank.size, tank.size);
+            ctx.strokeRect(-tank.size / 2, -tank.size / 2, tank.size, tank.size);
+            ctx.rotate(-tank.angle); // Reverse hull shift for isolated turret tracking
+
+            // Render Turret Node
+            ctx.rotate(tank.turretAngle);
+            ctx.fillStyle = '#ffb86c';
+            ctx.strokeStyle = '#ffb86c';
+            ctx.beginPath();
+            ctx.arc(0, 0, tank.size / 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Project Fire Mechanism Barrel
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(tank.size * 0.8, 0);
+            ctx.stroke();
+
+            ctx.restore();
+        }
+
+        function executeGameLoop() {
+            updatePhysics();
+            renderMatrix();
+            animationId = requestAnimationFrame(executeGameLoop);
+        }
+    </script>
+</body>
+</html>

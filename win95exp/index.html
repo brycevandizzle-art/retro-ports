@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebOS - Retro Desktop Environment Framework</title>
+    <style>
+        /* ==========================================================================
+           GLOBAL THEMES (CSS Variables for Ultra-Fine Detail Customization)
+           ========================================================================== */
+        :root {
+            /* Theme 1: Classic Redmond (Default Windows 95/98) */
+            --bg-desktop: #008080;
+            --bg-panel: #c0c0c0;
+            --bg-panel-dark: #808080;
+            --text-main: #000000;
+            --text-invert: #ffffff;
+            --border-light: #ffffff;
+            --border-dark: #808080;
+            --border-shadow: #0a0a0a;
+            --title-gradient-start: #000080;
+            --title-gradient-end: #1084d0;
+            --font-family: "Tahoma", "Arial", sans-serif;
+            --crt-glow: transparent;
+        }
+
+        [data-theme="dark-mode"] {
+            /* Theme 2: Midnight Retro Dark-Mode */
+            --bg-desktop: #1a1a24;
+            --bg-panel: #2d2d3a;
+            --bg-panel-dark: #1b1b22;
+            --text-main: #f0f0f5;
+            --text-invert: #1a1a24;
+            --border-light: #44445c;
+            --border-dark: #121217;
+            --border-shadow: #050508;
+            --title-gradient-start: #4b3775;
+            --title-gradient-end: #7952b3;
+            --font-family: "Tahoma", "Arial", sans-serif;
+            --crt-glow: transparent;
+        }
+
+        [data-theme="cyberpunk"] {
+            /* Theme 3: Wireframe Cyberpunk Neon Overdrive */
+            --bg-desktop: #000000;
+            --bg-panel: #0d0e12;
+            --bg-panel-dark: #000000;
+            --text-main: #39ff14; /* Radioactive Green */
+            --text-invert: #000000;
+            --border-light: #00ffff; /* Cyan Wireframe */
+            --border-dark: #ff007f;  /* Neon Pink */
+            --border-shadow: #000000;
+            --title-gradient-start: #000000;
+            --title-gradient-end: #000000;
+            --font-family: "Courier New", Courier, monospace;
+            --crt-glow: rgba(57, 255, 20, 0.15);
+        }
+
+        /* ==========================================================================
+           BASE ENVIRONMENT STYLES
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: var(--bg-desktop);
+            font-family: var(--font-family);
+            font-size: 12px;
+            color: var(--text-main);
+            overflow: hidden;
+            transition: background-color 0.3s ease;
+        }
+
+        /* CRT Scanline Shader Overlay Layer */
+        #crtOverlay {
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.04));
+            background-size: 100% 4px, 4px 100%;
+            z-index: 99999;
+            pointer-events: none;
+            display: none; /* Controlled live via configuration toggle */
+        }
+        body.crt-active #crtOverlay {
+            display: block;
+        }
+
+        /* Desktop Grid Canvas */
+        .desktop-canvas {
+            position: relative;
+            width: 100%;
+            height: calc(100% - 40px);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            justify-content: flex-start;
+            gap: 20px 15px;
+        }
+
+        /* Desktop Interactive Icons */
+        .shortcut-icon {
+            width: 76px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            cursor: pointer;
+            color: var(--text-invert);
+            text-shadow: 1px 1px 1px #000000;
+        }
+        [data-theme="cyberpunk"] .shortcut-icon {
+            color: var(--text-main);
+            text-shadow: 0 0 5px var(--text-main);
+        }
+        .icon-graphic {
+            width: 32px;
+            height: 32px;
+            margin-bottom: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        .icon-label {
+            padding: 1px 3px;
+            line-height: 1.2;
+            word-break: break-word;
+            border: 1px solid transparent;
+        }
+        .shortcut-icon:focus .icon-label, .shortcut-icon.selected .icon-label {
+            background-color: var(--title-gradient-start);
+            border: 1px dotted var(--border-light);
+            color: var(--text-invert);
+        }
+        /* ==========================================================================
+           WINDOWS CHASSIS LAYOUT (Retro 3D Bevel Engine)
+           ========================================================================== */
+        .window-frame {
+            position: absolute;
+            background-color: var(--bg-panel);
+            border: 2px solid var(--border-light);
+            border-right-color: var(--border-dark);
+            border-bottom-color: var(--border-dark);
+            box-shadow: 1px 1px 0px var(--border-shadow), -1px -1px 0px var(--bg-panel) inset;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 0 10px var(--crt-glow);
+            min-width: 200px;
+            min-height: 120px;
+        }
+        .window-frame.focused {
+            z-index: 5000;
+        }
+        .window-header {
+            background: linear-gradient(90deg, var(--title-gradient-start), var(--title-gradient-end));
+            color: var(--text-invert);
+            padding: 3px 4px 4px 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            cursor: move;
+        }
+        .window-frame:not(.focused) .window-header {
+            background: var(--bg-panel-dark);
+            color: var(--bg-panel);
+        }
+        .window-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            padding-right: 10px;
+        }
+        .window-controls {
+            display: flex;
+            gap: 2px;
+        }
+        .win-sys-btn {
+            background-color: var(--bg-panel);
+            border: 1px solid var(--border-light);
+            border-right-color: var(--border-dark);
+            border-bottom-color: var(--border-dark);
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 10px;
+            width: 16px;
+            height: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-main);
+            padding: 0 0 2px 0;
+        }
+        .win-sys-btn:active {
+            border: 1px solid var(--border-dark);
+            border-right-color: var(--border-light);
+            border-bottom-color: var(--border-light);
+            padding: 1px 0 0 1px;
+        }
+        .window-body {
+            flex-grow: 1;
+            margin: 2px;
+            background: #ffffff;
+            border: 2px solid var(--border-dark);
+            border-right-color: var(--border-light);
+            border-bottom-color: var(--border-light);
+            position: relative;
+            overflow: hidden;
+        }
+        .window-iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #ffffff;
+        }
+
+        /* ==========================================================================
+           SYSTEM TASKBAR & START MENU CONTAINERS
+           ========================================================================== */
+        .taskbar-container {
+            position: fixed;
+            bottom: 0; left: 0; width: 100%; height: 40px;
+            background-color: var(--bg-panel);
+            border-top: 2px solid var(--border-light);
+            box-shadow: 0 -1px 0 var(--border-shadow);
+            display: flex;
+            align-items: center;
+            padding: 2px 6px;
+            z-index: 90000;
+            gap: 4px;
+        }
+        .start-trigger-btn {
+            background-color: var(--bg-panel);
+            font-weight: bold;
+            border: 2px solid var(--border-light);
+            border-right-color: var(--border-dark);
+            border-bottom-color: var(--border-dark);
+            padding: 3px 8px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+        }
+        .start-trigger-btn.active, .start-trigger-btn:active {
+            border: 2px solid var(--border-dark);
+            border-right-color: var(--border-light);
+            border-bottom-color: var(--border-light);
+            padding: 4px 7px 2px 9px;
+        }
+        .task-running-apps {
+            display: flex;
+            gap: 4px;
+            flex-grow: 1;
+            overflow-x: auto;
+            height: 100%;
+            align-items: center;
+        }
+        .task-tab {
+            width: 120px;
+            height: 28px;
+            background-color: var(--bg-panel);
+            border: 2px solid var(--border-light);
+            border-right-color: var(--border-dark);
+            border-bottom-color: var(--border-dark);
+            padding: 4px 6px;
+            cursor: pointer;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: bold;
+        }
+        .task-tab.active {
+            border: 2px solid var(--border-dark);
+            border-right-color: var(--border-light);
+            border-bottom-color: var(--border-light);
+            background-color: #e0e0e0;
+        }
+        .system-tray-area {
+            border: 2px solid var(--border-dark);
+            border-right-color: var(--border-light);
+            border-bottom-color: var(--border-light);
+            padding: 4px 8px;
+            background: var(--bg-panel);
+            font-weight: bold;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        /* Fullscreen Edge Escape Hover Overlay */
+        #fullscreenEscapeBar {
+            position: fixed;
+            top: -40px; left: 50%;
+            transform: translateX(-50%);
+            height: 35px; background: var(--bg-panel);
+            border: 2px solid var(--border-light);
+            border-top: none;
+            z-index: 999999;
+            display: flex; align-items: center; gap: 15px;
+            padding: 0 15px;
+            transition: top 0.2s ease;
+        }
+        #fullscreenEscapeBar:hover { top: 0; }
+        /* Cascading Start Menu Panel */
+        .start-menu-panel {
+            position: absolute;
+            bottom: 42px; left: 4px;
+            width: 240px;
+            background-color: var(--bg-panel);
+            border: 2px solid var(--border-light);
+            border-right-color: var(--border-dark);
+            border-bottom-color: var(--border-dark);
+            box-shadow: 2px 2px 10px rgba(0,0,0,0.3);
+            display: none;
+            flex-direction: row;
+            z-index: 95000;
+        }
+        .start-menu-panel.open {
+            display: flex;
+        }
+        .start-sidebar-banner {
+            width: 30px;
+            background: linear-gradient(180deg, var(--title-gradient-end), var(--title-gradient-start));
+            color: var(--text-invert);
+            font-weight: bold;
+            font-size: 14px;
+            letter-spacing: 1px;
+            writing-mode: vertical-lr;
+            transform: rotate(180deg);
+            text-align: center;
+            padding: 8px 0;
+        }
+        .start-menu-items {
+            flex-grow: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 2px;
+        }
+        .start-menu-row {
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            color: var(--text-main);
+            position: relative;
+        }
+        .start-menu-row:hover {
+            background-color: var(--title-gradient-start);
+            color: var(--text-invert);
+        }
+        .start-menu-separator {
+            height: 2px;
+            background-color: var(--border-dark);
+            border-bottom: 1px solid var(--border-light);
+            margin: 4px 2px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Retro Display Hardware Engine Core Elements -->
+    <div id="crtOverlay"></div>
+
+    <!-- Live Immersive Breakout Escape Dock -->
+    <div id="fullscreenEscapeBar">
+        <span id="fullscreenAppName" style="font-weight: bold; color: var(--text-main);">APPLICATION RUNTIME</span>
+        <button class="win-sys-btn" onclick="UI.minimizeFullscreen()" title="Minimize">_</button>
+        <button class="win-sys-btn" onclick="UI.closeFullscreen()" style="color:red; font-weight:bold;" title="Close & Exit App">X</button>
+    </div>
+
+    <!-- Active Global OS Presentation Containers -->
+    <div class="desktop-canvas" id="desktopCanvas" onclick="UI.clearSelection(event)"></div>
+
+    <!-- System Taskbar Base Mount -->
+    <div class="taskbar-container">
+        <button class="start-trigger-btn" id="startBtn" onclick="UI.toggleStartMenu(event)">
+            <span style="font-size: 14px;">💾</span> Start
+        </button>
+        
+        <div class="task-running-apps" id="taskRunningApps"></div>
+        
+        <div class="system-tray-area" id="systemClock">00:00 AM</div>
+    </div>
+
+    <!-- Core Start Menu Overlay Shell Layout -->
+    <div class="start-menu-panel" id="startMenu">
+        <div class="start-sidebar-banner">WebOS Framework</div>
+        <div class="start-menu-items" id="startMenuItems"></div>
+    </div>
+
+    <!-- Deep Immersive Sandbox App Mounting Portal -->
+    <div id="fullscreenAppPortal" style="position:fixed; top:0; left:0; width:100%; height:100%; z-index:999998; display:none; background:#000;">
+        <iframe id="fullscreenIframe" style="width:100%; height:100%; border:none;"></iframe>
+    </div>
+
+    <!-- System Initialization Execution Sequence Hooks -->
+    <script src="sys_config.js"></script>
+    <script src="os_core.js"></script>
+</body>
+</html>

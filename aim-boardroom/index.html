@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AOL Instant Messenger - Version Archive Portal</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #008080; /* Classic Windows Teal */
+            font-family: "Tahoma", "Arial", sans-serif;
+            font-size: 12px;
+            overflow: hidden;
+        }
+
+        /* Desktop Environment Layout */
+        .desktop {
+            position: relative;
+            width: 100%;
+            height: calc(100% - 40px);
+            padding: 20px;
+            display: flex;
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            gap: 25px;
+        }
+
+        /* Desktop Shortcut Icons */
+        .shortcut {
+            width: 80px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            cursor: pointer;
+            text-decoration: none;
+            color: #ffffff;
+        }
+        .shortcut:hover .icon-box {
+            filter: brightness(1.2);
+        }
+        .shortcut:focus .icon-title, .shortcut:active .icon-title {
+            background-color: #000080;
+            outline: 1px dotted #ffffff;
+        }
+        
+        /* 90s Pixel Art Style CSS Icons */
+        .icon-box {
+            position: relative;
+            width: 42px;
+            height: 42px;
+            margin-bottom: 6px;
+            background: #ffcc00; /* Retro AOL Yellow tint base */
+            border: 2px solid #000000;
+            box-shadow: 2px 2px 0px #ffffff inset, -2px -2px 0px #808080 inset;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #000000;
+            font-size: 16px;
+        }
+        /* Visual indicator showing it's a shortcut link */
+        .icon-box::after {
+            content: "➔";
+            position: absolute;
+            bottom: 1px;
+            left: 1px;
+            font-size: 9px;
+            background: #ffffff;
+            border: 1px solid #000;
+            padding: 0 1px;
+            line-height: 1;
+        }
+
+        .icon-title {
+            padding: 2px 4px;
+            line-height: 1.2;
+            text-shadow: 1px 1px 1px #000000;
+            word-break: break-word;
+        }
+
+        /* Windows 95/98 System Taskbar */
+        .taskbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 40px;
+            background-color: #c0c0c0;
+            border-top: 2px solid #ffffff;
+            box-shadow: 0 -1px 0 #808080;
+            display: flex;
+            align-items: center;
+            padding: 2px 10px;
+            z-index: 2000;
+        }
+        .start-button {
+            background-color: #c0c0c0;
+            font-weight: bold;
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            padding: 3px 10px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            box-shadow: -1px -1px 0 #000 inset;
+        }
+        .start-button:active {
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            box-shadow: 1px 1px 0 #000 inset;
+            padding: 4px 9px 2px 11px;
+        }
+        .system-tray {
+            margin-left: auto;
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            padding: 4px 8px;
+            background: #c0c0c0;
+            font-weight: bold;
+            color: #404040;
+        }
+
+        /* OS Runtime Window Container (Iframe Application Enclosure) */
+        #appWindow {
+            position: fixed;
+            top: 5%;
+            left: 5%;
+            width: 90%;
+            height: 80%;
+            background-color: #c0c0c0;
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: 1px 1px 2px #000000, -1px -1px 0 #000000 inset;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            transform: scale(0);
+            transition: transform 0.2s cubic-bezier(0.1, 0.8, 0.3, 1);
+            transform-origin: center center;
+        }
+        #appWindow.open {
+            transform: scale(1);
+        }
+
+        /* Vintage OS Title Window Banner */
+        .window-header {
+            background: linear-gradient(90deg, #000080, #1084d0);
+            color: #ffffff;
+            padding: 4px 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+        }
+        .window-controls {
+            display: flex;
+            gap: 2px;
+        }
+        .win-btn {
+            background-color: #c0c0c0;
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: -1px -1px 0 #000 inset;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 11px;
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #000000;
+            padding: 0;
+            line-height: 1;
+        }
+        .win-btn:active {
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            box-shadow: 1px 1px 0 #000 inset;
+        }
+
+        /* Core Sandbox Iframe Context Viewport */
+        .window-body {
+            width: 100%;
+            flex-grow: 1;
+            background: #ffffff;
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            overflow: hidden;
+        }
+        #gameFrame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #ffffff;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Desktop Workspace Grid -->
+    <div class="desktop">
+        
+        <!-- SHORTCUT: VERSION 1 -->
+        <div class="shortcut" onclick="launchApp('v1/index.html', 'AIM v1.0 - Sign On')">
+            <div class="icon-box">A1</div>
+            <div class="icon-title">AIM v1.0.lnk</div>
+        </div>
+
+        <!-- SHORTCUT: VERSION 2 -->
+        <div class="shortcut" onclick="launchApp('v2/index.html', 'AIM v2.0 - Chat Matrix')">
+            <div class="icon-box">A2</div>
+            <div class="icon-title">AIM v2.0.lnk</div>
+        </div>
+
+        <!-- SHORTCUT: VERSION 3 (Future placeholder - simply delete or edit when ready) -->
+        <div class="shortcut" onclick="launchApp('v3/index.html', 'AIM v3.0 - Pipeline Beta')">
+            <div class="icon-box" style="opacity: 0.6;">A3</div>
+            <div class="icon-title" style="opacity: 0.6;">AIM v3.0.lnk</div>
+        </div>
+
+    </div>
+
+    <!-- Retro Window App Framework Enclosure -->
+    <div id="appWindow">
+        <div class="window-header">
+            <span id="windowTitle">AIM.EXE Runtime Matrix</span>
+            <div class="window-controls">
+                <button class="win-btn">_</button>
+                <button class="win-btn">🗖</button>
+                <button class="win-btn" onclick="terminateApp()" style="margin-left: 2px;">X</button>
+            </div>
+        </div>
+        <div class="window-body">
+            <iframe id="gameFrame" src=""></iframe>
+        </div>
+    </div>
+
+    <!-- Bottom System Taskbar Layout Component -->
+    <div class="taskbar">
+        <div class="start-button">
+            <span style="font-size: 14px;">💾</span> Start
+        </div>
+        <div class="system-tray" id="liveClock">56K</div>
+    </div>
+
+    <script>
+        const appWindow = document.getElementById('appWindow');
+        const gameFrame = document.getElementById('gameFrame');
+        const windowTitle = document.getElementById('windowTitle');
+
+        /**
+         * Mounts and displays an isolated application build instance
+         * @param {string} targetUrl Directory mapping rule path
+         * @param {string} titleString Display banner header tag context
+         */
+        function launchApp(targetUrl, titleString) {
+            windowTitle.innerText = titleString + " (Connecting via 56k...)";
+            gameFrame.src = targetUrl;
+            appWindow.classList.add('open');
+
+            // Shift keyboard triggers instantly to client frame layer execution rules
+            gameFrame.onload = () => {
+                windowTitle.innerText = titleString + " [ONLINE]";
+                gameFrame.contentWindow.focus();
+            };
+        }
+
+        /**
+         * Safely flushes the iframe sandbox view to release system audio/processing footprints
+         */
+        function terminateApp() {
+            appWindow.classList.remove('open');
+            gameFrame.src = "";
+            windowTitle.innerText = "AIM.EXE Runtime Matrix";
+        }
+    </script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 /**
  * ==========================================================================
- * OS CORE KERNEL ENGINE - RUNTIME INSTANCE CONTROLLER (PART 1)
+ * OS CORE KERNEL ENGINE - RUNTIME INSTANCE CONTROLLER (PART 1 - FIXED)
  * ==========================================================================
  */
 
@@ -85,7 +85,6 @@ window.UI = {
             row.className = 'start-menu-row';
             row.innerHTML = `<span>${cat.iconSymbol}</span> <strong>${cat.name} ➔</strong>`;
             
-            // Generate flyout menus directly inside structure loops
             row.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.executeAppBranchToggle(cat, row);
@@ -97,12 +96,11 @@ window.UI = {
         separator.className = 'start-menu-separator';
         menuContainer.appendChild(separator);
 
-        // Append explicit shutdown profile rules
         const shutdownRow = document.createElement('div');
         shutdownRow.className = 'start-menu-row';
-        shutdownRow.innerHTML = `<span>❌</span> <strong>Shut Down...</strong>`;
+        shutdownRow.innerHTML = `<span>❌</span> <strong>Reset Desktop Layout...</strong>`;
         shutdownRow.addEventListener('click', () => {
-            if(confirm("Are you sure you want to terminate the WebOS session footprint?")) {
+            if(confirm("Restore default configuration profiles? This resets browser memory data.")) {
                 localStorage.removeItem('webos_sys_registry');
                 location.reload();
             }
@@ -111,14 +109,42 @@ window.UI = {
     },
 
     executeAppBranchToggle: function(category, element) {
-        // Cascade menu drawer configurations will be handled inside Part 2 app runners
-        // For simplicity, directly open apps on mobile/flat views or let user pick inside folders
-        const appLookup = [...window.SYS_CONFIG.shortcuts, ...Object.values(window.SYS_CONFIG.nativeApps)];
-        const matchedApp = appLookup.find(a => category.apps.includes(a.id));
-        if(matchedApp) {
-            this.launchApplication(matchedApp.id);
-            this.closeStartMenu();
+        // Build sub-elements on demand to bypass multi-layer folder hurdles completely
+        const existingSub = element.querySelector('.sub-folder-menu');
+        if (existingSub) {
+            existingSub.remove();
+            return;
         }
+        
+        document.querySelectorAll('.sub-folder-menu').forEach(menu => menu.remove());
+        
+        const subMenu = document.createElement('div');
+        subMenu.className = 'window-frame sub-folder-menu';
+        subMenu.style.position = 'absolute';
+        subMenu.style.left = '100%';
+        subMenu.style.top = '0';
+        subMenu.style.width = '200px';
+        subMenu.style.background = 'var(--bg-panel)';
+        subMenu.style.zIndex = '99999';
+        
+        const masterAppList = [...window.SYS_CONFIG.shortcuts, ...Object.values(window.SYS_CONFIG.nativeApps)];
+        
+        category.apps.forEach(appId => {
+            const app = masterAppList.find(a => a.id === appId);
+            if (!app) return;
+            
+            const subRow = document.createElement('div');
+            subRow.className = 'start-menu-row';
+            subRow.innerHTML = `<span>${app.iconSymbol}</span> <span>${app.title}</span>`;
+            subRow.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.launchApplication(app.id);
+                this.closeStartMenu();
+            });
+            subMenu.appendChild(subRow);
+        });
+        
+        element.appendChild(subMenu);
     },
 
     startSystemClock: function() {
@@ -131,6 +157,7 @@ window.UI = {
         setInterval(updateTime, 60000);
     }
 };
+
 /**
  * ==========================================================================
  * OS CORE KERNEL ENGINE - WINDOW MANAGER & EVENT DRIVERS (PART 2)

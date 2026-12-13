@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>System Control Panel</title>
+    <style>
+        body {
+            background-color: #c0c0c0;
+            font-family: "Tahoma", "Arial", sans-serif;
+            font-size: 12px;
+            color: #000000;
+            margin: 15px;
+            padding: 0;
+            user-select: none;
+        }
+        .fieldset {
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: -1px -1px 0px #000000 inset;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        .legend {
+            font-weight: bold;
+            padding: 0 6px;
+            background-color: #c0c0c0;
+        }
+        .setting-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 12px;
+            gap: 10px;
+        }
+        label {
+            font-weight: bold;
+            min-width: 120px;
+        }
+        select, button {
+            font-family: inherit;
+            font-size: 12px;
+            background-color: #ffffff;
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            padding: 3px 6px;
+            outline: none;
+        }
+        button {
+            background-color: #c0c0c0;
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: -1px -1px 0px #000000 inset;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 4px 14px;
+        }
+        button:active {
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            box-shadow: 1px 1px 0px #000000 inset;
+            padding: 5px 13px 3px 15px;
+        }
+        .info-txt {
+            color: #404040;
+            font-style: italic;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="fieldset">
+        <div class="legend">Display Settings</div>
+        
+        <div class="setting-row">
+            <label for="themeSelect">Desktop Theme:</label>
+            <select id="themeSelect" onchange="updateSettings()">
+                <option value="classic">Classic Redmond (Win 95)</option>
+                <option value="dark-mode">Midnight Retro Dark-Mode</option>
+                <option value="cyberpunk">Wireframe Cyberpunk Neon</option>
+            </select>
+        </div>
+
+        <div class="setting-row">
+            <label for="crtToggle">Hardware Filter:</label>
+            <input type="checkbox" id="crtToggle" onchange="updateSettings()">
+            <span style="font-size:11px;">Enable CRT Scanline Emulation Matrix</span>
+        </div>
+        <div class="info-txt">Changes apply immediately to your active environment frame layout.</div>
+    </div>
+
+    <div class="fieldset">
+        <div class="legend">System Registry Administration</div>
+        <div class="setting-row" style="margin-bottom:0;">
+            <button onclick="factoryReset()">Reset System Settings</button>
+            <span class="info-txt">Wipes browser storage data and restores base files.</span>
+        </div>
+    </div>
+
+    <script>
+        // Leverage parent window scoping architecture securely
+        const parentConfig = window.parent.SYS_CONFIG;
+        const parentUI = window.parent.UI;
+
+        function loadCurrentSettings() {
+            if (!parentConfig) return;
+            document.getElementById('themeSelect').value = parentConfig.system.currentTheme || 'classic';
+            document.getElementById('crtToggle').checked = parentConfig.system.crtEffectActive;
+        }
+
+        function updateSettings() {
+            if (!parentConfig || !parentUI) return;
+            
+            parentConfig.system.currentTheme = document.getElementById('themeSelect').value;
+            parentConfig.system.crtEffectActive = document.getElementById('crtToggle').checked;
+            
+            // Commit mutation arrays to runtime instance registry storage pools
+            localStorage.setItem('webos_sys_registry', JSON.stringify(parentConfig));
+            
+            // Explicitly pipe environmental updates immediately across the engine shell
+            parentUI.applySystemSettings();
+        }
+
+        function factoryReset() {
+            if (confirm("Are you sure you want to flush all system state overrides? This reloads the site core.")) {
+                localStorage.removeItem('webos_sys_registry');
+                window.parent.location.reload();
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', loadCurrentSettings);
+    </script>
+</body>
+</html>

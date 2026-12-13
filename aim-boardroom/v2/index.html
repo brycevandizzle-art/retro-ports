@@ -1,0 +1,2987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AOL Instant Messenger (AIM) - Retro Cartridge Game Desktop</title>
+    <style>
+        /* =====================================================================
+           1. RETRO WINDOWS 95/98 & AIM VISUAL THEME
+           ===================================================================== */
+        * { box-sizing: border-box; }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #008080; /* Classic Win9x Teal */
+            font-family: "Tahoma", "MS Sans Serif", Arial, sans-serif;
+            font-size: 12px; color: #000;
+            overflow: hidden; user-select: none;
+        }
+
+        #loginScreen, #connectingScreen, #desktopArea {
+            width: 100%; height: 100%;
+            position: absolute; top: 0; left: 0;
+            display: none;
+        }
+
+        .bevel-out {
+            background-color: #d4d0c8;
+            border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff;
+            box-shadow: inset 1px 1px 0 #dfdfdf, inset -1px -1px 0 #808080;
+        }
+
+        .bevel-in {
+            background-color: #ffffff;
+            border: 2px solid;
+            border-color: #404040 #ffffff #ffffff #404040;
+            box-shadow: inset 1px 1px 0 #808080;
+        }
+
+        .window-center {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 320px; padding: 2px;
+            box-shadow: 3px 3px 14px rgba(0, 0, 0, 0.45);
+        }
+
+        .desktop-window {
+            position: absolute;
+            display: flex; flex-direction: column;
+            padding: 2px;
+            box-shadow: 2px 2px 10px rgba(0, 0, 0, 0.35);
+            min-width: 210px; min-height: 170px;
+        }
+
+        .title-bar {
+            background: linear-gradient(90deg, #000080, #1084d0);
+            color: #ffffff;
+            padding: 3px 5px;
+            font-weight: bold;
+            font-size: 12px;
+            display: flex; justify-content: space-between; align-items: center;
+            cursor: move;
+        }
+
+        .desktop-window.inactive .title-bar {
+            background: linear-gradient(90deg, #808080, #b5b5b5);
+            color: #d4d0c8;
+        }
+
+        .title-bar-text {
+            display: flex; align-items: center; gap: 5px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        .title-bar-controls { display: flex; gap: 2px; flex-shrink: 0; }
+        .title-bar-controls button {
+            width: 16px; height: 14px; padding: 0;
+            font-size: 10px; line-height: 11px; font-weight: bold;
+            background-color: #d4d0c8; color: #000;
+            border: 1px solid; border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+        }
+        .title-bar-controls button:active { border-color: #404040 #ffffff #ffffff #404040; }
+
+        .btn-retro {
+            padding: 4px 11px;
+            background-color: #d4d0c8; color: #000;
+            font-family: inherit; font-size: 12px; font-weight: bold;
+            border: 2px solid; border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer;
+        }
+        .btn-retro:active { border-color: #404040 #ffffff #ffffff #404040; padding: 5px 10px 3px 12px; }
+        .btn-retro:disabled { color: #808080; cursor: default; }
+
+        .btn-toolbar {
+            padding: 2px 6px; font-size: 11px; min-width: 24px;
+            background-color: #d4d0c8; border: 1px solid;
+            border-color: #ffffff #404040 #404040 #ffffff; cursor: pointer;
+        }
+        .btn-toolbar:active { border-color: #404040 #ffffff #ffffff #404040; }
+
+        input[type="text"], input[type="password"], select, textarea {
+            font-family: inherit; font-size: 12px;
+            border: 2px solid; border-color: #404040 #ffffff #ffffff #404040;
+            background-color: #ffffff;
+        }
+        input[type="text"], input[type="password"], select { padding: 3px 4px; }
+
+        /* Sign-On Banner */
+        .aim-brand-banner {
+            background: linear-gradient(135deg, #001f6b 0%, #0a4aa6 65%, #166bd9 100%);
+            color: #fff; padding: 12px; display: flex; align-items: center; gap: 10px;
+            border: 1px solid #404040; margin-bottom: 10px;
+        }
+        .aim-brand-title { font-size: 15px; font-weight: bold; letter-spacing: 0.3px; }
+        .aim-brand-sub { font-size: 11px; color: #ffd700; margin-top: 2px; }
+
+        .progress-container {
+            width: 100%; height: 18px; padding: 2px;
+            background: #ffffff; border: 2px solid;
+            border-color: #404040 #ffffff #ffffff #404040;
+        }
+        .progress-bar {
+            width: 0%; height: 100%;
+            background: repeating-linear-gradient(
+                90deg, #000080 0px, #000080 10px, #d4d0c8 10px, #d4d0c8 12px
+            );
+            transition: width 0.1s linear;
+        }
+
+        /* Desktop Shortcut Icons */
+        .desktop-icons {
+            position: absolute; top: 14px; left: 14px;
+            display: flex; flex-direction: column; gap: 16px;
+            z-index: 1;
+        }
+        .desktop-icon {
+            width: 76px; display: flex; flex-direction: column;
+            align-items: center; gap: 3px; cursor: pointer;
+            text-align: center; color: #ffffff; font-size: 11px;
+            text-shadow: 1px 1px 1px #000; padding: 4px;
+        }
+        .desktop-icon:hover { background: rgba(0, 0, 128, 0.35); border: 1px dotted #fff; padding: 3px; }
+
+        .menu-bar {
+            display: flex; gap: 8px; padding: 2px 6px;
+            border-bottom: 1px solid #808080; background: #d4d0c8; font-size: 11px;
+            align-items: center;
+        }
+        .menu-item { cursor: pointer; padding: 1px 4px; }
+        .menu-item:hover { background-color: #000080; color: #fff; }
+
+        /* Buddy List */
+        #buddyListWindow { top: 16px; right: 16px; width: 230px; height: 490px; }
+        .buddy-group-header {
+            font-weight: bold; font-size: 11px; color: #000;
+            padding: 3px 5px; background: #ece9d8;
+            border-bottom: 1px solid #ccc; display: flex; justify-content: space-between;
+        }
+        .buddy-list-ul { list-style: none; padding: 2px 0 6px 0; margin: 0; }
+        .buddy-item {
+            padding: 3px 8px; cursor: pointer; display: flex;
+            align-items: center; justify-content: space-between; font-size: 12px;
+        }
+        .buddy-item:hover { background-color: #000080; color: #ffffff; }
+        .buddy-item:hover .buddy-meta { color: #ffd700; }
+        .buddy-meta { font-size: 10px; color: #666; margin-left: 4px; flex-shrink: 0; }
+
+        .buddy-toolbar {
+            display: flex; justify-content: space-around; padding: 4px 3px;
+            border-top: 1px solid #808080; background: #d4d0c8;
+        }
+        .buddy-tool-btn {
+            display: flex; flex-direction: column; align-items: center; gap: 1px;
+            font-size: 10px; cursor: pointer; padding: 2px 4px;
+            border: 1px solid transparent;
+        }
+        .buddy-tool-btn:hover { border-color: #fff #404040 #404040 #fff; }
+
+        /* Chat Room Window */
+        #chatRoomWindow { top: 18px; left: 102px; width: 660px; height: 485px; }
+        .chat-log {
+            flex: 1; background: #ffffff; padding: 8px;
+            overflow-y: auto; user-select: text;
+            font-family: "Times New Roman", Times, serif;
+            font-size: 14px; line-height: 1.38;
+        }
+        .msg-row { margin-bottom: 5px; word-wrap: break-word; }
+        .system-msg { color: #0000cc; font-style: italic; font-family: Arial, sans-serif; font-size: 12px; }
+        .warn-msg { color: #b22222; font-weight: bold; font-family: Arial, sans-serif; font-size: 12px; }
+        .game-banner-msg {
+            background: #f0f4ff; border-left: 3px solid #000080;
+            padding: 4px 7px; margin: 5px 0; font-family: Arial, sans-serif; font-size: 12px;
+        }
+        .im-auto-msg { color: #555; font-style: italic; }
+
+        /* Dynamic Game HUD / Board Area inside Chat Room */
+        #roomGameDeck {
+            display: none; background: #ece9d8;
+            border: 1px solid #808080; padding: 5px 6px;
+            font-size: 11px;
+        }
+        .game-action-strip {
+            display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 4px;
+        }
+        .jeopardy-grid {
+            display: grid; gap: 3px; margin-top: 4px;
+        }
+        .jeopardy-cat {
+            background: #000080; color: #fff; font-weight: bold; text-align: center;
+            padding: 3px 2px; font-size: 10px;
+        }
+        .jeopardy-tile {
+            background: #0b3d91; color: #ffd700; font-weight: bold; text-align: center;
+            padding: 4px 2px; cursor: pointer; border: 1px solid #fff; font-size: 11px;
+        }
+        .jeopardy-tile:hover { background: #1456c4; }
+        .jeopardy-tile.used { background: #999; color: #ccc; cursor: default; border-color: #777; }
+
+        .puzzle-board {
+            font-family: "Courier New", monospace; font-size: 15px; font-weight: bold;
+            letter-spacing: 2px; background: #002b55; color: #ffd700;
+            padding: 6px 8px; text-align: center; border: 2px inset #404040;
+        }
+
+        .room-sidebar { width: 155px; display: flex; flex-direction: column; gap: 4px; }
+        .room-users-list { flex: 1; list-style: none; margin: 0; padding: 4px; overflow-y: auto; font-size: 12px; }
+        .room-user-entry {
+            padding: 2px 4px; cursor: pointer; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .room-user-entry:hover { background: #000080; color: #fff; }
+
+        /* Private IM Windows */
+        .im-window { width: 360px; height: 290px; }
+        .im-log {
+            flex: 1; background: #ffffff; padding: 6px;
+            overflow-y: auto; user-select: text;
+            font-family: Arial, sans-serif; font-size: 13px; line-height: 1.35;
+        }
+
+        /* Host Cartridge Studio Window */
+        #studioWindow { top: 36px; left: 130px; width: 610px; height: 470px; }
+        .studio-tabs { display: flex; gap: 2px; padding: 6px 6px 0 6px; border-bottom: 1px solid #808080; }
+        .studio-tab {
+            padding: 4px 10px; background: #c0bdb5; border: 1px solid #808080;
+            border-bottom: none; cursor: pointer; font-size: 11px;
+        }
+        .studio-tab.active { background: #d4d0c8; font-weight: bold; border-top: 2px solid #000080; }
+        .studio-panel { display: none; flex: 1; flex-direction: column; padding: 8px; gap: 8px; min-height: 0; overflow-y: auto; }
+        .studio-panel.active { display: flex; }
+
+        .status-strip {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 2px 6px; font-size: 11px; background: #d4d0c8;
+            border-top: 1px solid #808080; color: #333;
+        }
+
+        /* Taskbar */
+        #taskbar {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 28px;
+            background: #d4d0c8; border-top: 2px solid #ffffff;
+            display: none; align-items: center; padding: 2px 4px; gap: 4px; z-index: 9999;
+        }
+        .start-btn {
+            display: flex; align-items: center; gap: 4px;
+            padding: 2px 8px; height: 22px; font-weight: bold; font-size: 12px;
+            background: #d4d0c8; border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff; cursor: pointer;
+        }
+        #taskbarTasks { flex: 1; display: flex; gap: 4px; overflow-x: auto; height: 22px; }
+        .task-tab {
+            max-width: 165px; min-width: 85px; padding: 2px 6px; font-size: 11px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            background: #d4d0c8; border: 2px solid;
+            border-color: #ffffff #404040 #404040 #ffffff;
+            cursor: pointer; display: flex; align-items: center; gap: 4px;
+        }
+        .task-tab.active { background: #ece9d8; font-weight: bold; border-color: #404040 #ffffff #ffffff #404040; }
+        .taskbar-tray {
+            display: flex; align-items: center; gap: 8px; padding: 2px 8px; height: 22px; font-size: 11px;
+            border: 1px solid; border-color: #808080 #ffffff #ffffff #808080;
+        }
+
+        /* Modal */
+        .retro-modal-backdrop {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.18);
+            z-index: 9500; display: none; align-items: center; justify-content: center;
+        }
+        .retro-modal { width: 340px; padding: 2px; box-shadow: 3px 3px 12px rgba(0,0,0,0.45); }
+
+        @media (max-width: 820px) {
+            #chatRoomWindow { left: 6px; top: 8px; width: calc(100% - 12px); height: 390px; }
+            #buddyListWindow { right: 6px; top: 404px; width: calc(100% - 12px); height: 210px; }
+            #studioWindow { left: 6px; top: 16px; width: calc(100% - 12px); height: 420px; }
+            .desktop-icons { display: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- =====================================================================
+         SCREEN 1: AIM SIGN ON
+         ===================================================================== -->
+    <div id="loginScreen" style="display: block;">
+        <div class="window-center bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text"><span>🏃</span> Sign On</div>
+            </div>
+            <div style="padding: 12px;">
+                <div class="aim-brand-banner">
+                    <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="30" fill="#ffd700" stroke="#000" stroke-width="2"/>
+                        <circle cx="38" cy="17" r="6" fill="#001f6b"/>
+                        <path d="M22 30 L34 25 L43 32 L36 37 L45 50 L38 52 L30 40 L20 48 L16 43 L27 34 L20 27 Z" fill="#001f6b"/>
+                    </svg>
+                    <div>
+                        <div class="aim-brand-title">AOL Instant Messenger</div>
+                        <div class="aim-brand-sub">Cartridge Game &amp; Chat Platform</div>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 9px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label for="screenNameInput" style="font-weight: bold;">ScreenName:</label>
+                        <input type="text" id="screenNameInput" value="GuestPlayer" maxlength="16" style="width: 175px;">
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label for="passwordInput">Password:</label>
+                        <input type="password" id="passwordInput" value="aim98rocks" style="width: 175px;">
+                    </div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #333;">
+                        <label><input type="checkbox" id="soundEnableCheck" checked> Enable Dial-Up &amp; IM Audio</label>
+                        <span>56k V.90</span>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 14px; border-top: 1px solid #808080; padding-top: 10px;">
+                    <span style="font-size: 11px; color: #444;">AIM Cartridge Engine v3.0</span>
+                    <button class="btn-retro" id="signOnBtn">Sign On</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SCREEN 2: DIAL-UP CONNECTING LIFECYCLE
+         ===================================================================== -->
+    <div id="connectingScreen">
+        <div class="window-center bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text"><span>📞</span> Connecting to AOL...</div>
+            </div>
+            <div style="padding: 14px; display: flex; flex-direction: column; gap: 10px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 24px;">🖥️</span>
+                    <div>
+                        <div id="connectionStatus" style="font-weight: bold;">Dialing numbers...</div>
+                        <div id="connectionSubStatus" style="font-size: 11px; color: #444; margin-top: 2px;">Access # 555-0198 (TCP/IP)</div>
+                    </div>
+                </div>
+                <div class="progress-container"><div class="progress-bar" id="pBar"></div></div>
+                <div style="display: flex; justify-content: flex-end;">
+                    <button class="btn-retro" id="cancelConnectBtn">Cancel</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         SCREEN 3: VIRTUAL DESKTOP & TASKBAR
+         ===================================================================== -->
+    <div id="desktopArea">
+        <div class="desktop-icons">
+            <div class="desktop-icon" onclick="DesktopManager.focusWindow('buddyList')">
+                <span style="font-size: 27px;">🏃</span><span>Buddy List</span>
+            </div>
+            <div class="desktop-icon" onclick="DesktopManager.focusWindow('chatRoom')">
+                <span style="font-size: 27px;">💬</span><span>Game Rooms</span>
+            </div>
+            <div class="desktop-icon" onclick="StudioManager.open()">
+                <span style="font-size: 27px;">🛠️</span><span>Cartridge Studio</span>
+            </div>
+            <div class="desktop-icon" onclick="DesktopManager.openMailBox()">
+                <span style="font-size: 27px;">📬</span><span>AOL Mail</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="taskbar">
+        <button class="start-btn" onclick="DesktopManager.openAboutModal()"><span>🪟</span> Start</button>
+        <div id="taskbarTasks"></div>
+        <div class="taskbar-tray">
+            <span title="Cartridge Studio" style="cursor: pointer;" onclick="StudioManager.open()">🛠️</span>
+            <span title="AOL Mail" style="cursor: pointer;" onclick="DesktopManager.openMailBox()">📩</span>
+            <span id="traySoundToggle" title="Toggle Sound" style="cursor: pointer;" onclick="AudioEngine.toggleMute()">🔊</span>
+            <span id="trayClock">12:00 PM</span>
+        </div>
+    </div>
+
+    <div id="retroModalBackdrop" class="retro-modal-backdrop">
+        <div class="retro-modal bevel-out">
+            <div class="title-bar" style="cursor: default;">
+                <div class="title-bar-text" id="modalTitle">Info</div>
+                <div class="title-bar-controls"><button onclick="DesktopManager.closeModal()">X</button></div>
+            </div>
+            <div id="modalBody" style="padding: 12px; font-size: 12px; line-height: 1.45;"></div>
+            <div style="padding: 0 12px 10px; display: flex; justify-content: flex-end; gap: 6px;" id="modalFooter">
+                <button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =====================================================================
+         CARTRIDGE BAY: DROP-IN JSON ROOM CARTRIDGES
+         =====================================================================
+         To add a new game or chat room permanently for GitHub Pages:
+         1. Open "Cartridge Studio" on the desktop -> Copy a Master Prompt.
+         2. Run the prompt in an AI search/chat tool with your topic.
+         3. Paste the JSON inside a new <script type="application/json" class="room-cartridge">
+            block right here (or test it live inside Cartridge Studio first!).
+         ===================================================================== -->
+
+    <!-- CARTRIDGE 1: BOARDROOM 4 (SOCIAL / CONTEXTUAL AMBIENT CHAT) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "lobby",
+        "title": "BoardRoom 4 (General Chat)",
+        "shortName": "BoardRoom 4",
+        "icon": "🌐",
+        "mode": "ambient",
+        "description": "Classic late-90s hangout room. Bots respond to your messages, mentions, and each other.",
+        "bots": ["sk8r_boi99", "X_cyber_goth_X", "MatrixNeo2001"]
+    }
+    </script>
+
+    <!-- CARTRIDGE 2: MATH WHIZ 101 (FREE-TYPE ARITHMETIC QUIZ) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "math",
+        "title": "Math Whiz 101",
+        "shortName": "Math Whiz 101",
+        "icon": "🧮",
+        "mode": "quiz",
+        "description": "Free-type speed arithmetic sprint! Beat CalcBot_3000 and Ada_Lovelace to build streaks.",
+        "bots": ["CalcBot_3000", "Ada_Lovelace"],
+        "data": {
+            "inputMode": "free",
+            "timeLimitMs": 8500,
+            "generator": { "type": "math", "ops": ["*", "+", "-"], "min": 2, "max": 12 }
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 3: 90s TECH & POP QUIZ (MULTIPLE CHOICE A/B/C/D + TYPED) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "trivia_90s",
+        "title": "90s Tech & Pop Trivia",
+        "shortName": "90s Trivia (A/B/C/D)",
+        "icon": "📀",
+        "mode": "quiz",
+        "description": "Multiple-choice A/B/C/D trivia! Click a button or type A, B, C, D to score before the bots.",
+        "bots": [
+            { "id": "QuizMaster_99", "displayName": "QuizMaster_99", "color": "#800080", "bio": "Host of 90s Trivia Night." },
+            "sk8r_boi99"
+        ],
+        "data": {
+            "inputMode": "choice",
+            "timeLimitMs": 12000,
+            "questions": [
+                {
+                    "q": "Which classic 1990s MP3 player was famous for 'really whipping the llama's ass' and custom skins?",
+                    "choices": { "A": "RealPlayer", "B": "Winamp", "C": "QuickTime", "D": "iTunes" },
+                    "answer": "B",
+                    "aliases": ["winamp"],
+                    "points": 15,
+                    "explanation": "Winamp 2.x was iconic on Windows 98 desktops!"
+                },
+                {
+                    "q": "What was the maximum theoretical download speed of a classic V.90 dial-up modem?",
+                    "choices": { "A": "14.4 kbps", "B": "28.8 kbps", "C": "56 kbps", "D": "128 kbps" },
+                    "answer": "C",
+                    "aliases": ["56k", "56 kbps", "56kbps"],
+                    "points": 15,
+                    "explanation": "V.90 56k modems usually connected around 48–52 kbps in practice."
+                },
+                {
+                    "q": "Who voiced AOL's famous 'Welcome!' and 'You've Got Mail!' greetings?",
+                    "choices": { "A": "Elwood Edwards", "B": "Casey Kasem", "C": "Don LaFontaine", "D": "Steve Case" },
+                    "answer": "A",
+                    "aliases": ["elwood edwards", "elwood"],
+                    "points": 20,
+                    "explanation": "Elwood Edwards recorded the legendary greetings on a cassette deck in 1989!"
+                },
+                {
+                    "q": "Which 1998 Nintendo handheld introduced a dot-matrix color screen?",
+                    "choices": { "A": "Game Gear", "B": "Game Boy Color", "C": "Neo Geo Pocket", "D": "Virtual Boy" },
+                    "answer": "B",
+                    "aliases": ["game boy color", "gbc"],
+                    "points": 15,
+                    "explanation": "The Game Boy Color launched alongside Pokémon and Link's Awakening DX."
+                }
+            ]
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 4: BANTER DECK (CURATED FACTS, HUMOR & FOLLOW-UP REACTIONS) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "banter_weirdweb",
+        "title": "Retro Net Facts & Humor",
+        "shortName": "Net Facts & Banter",
+        "icon": "🗞️",
+        "mode": "banter",
+        "description": "Curated fact & humor feed! Bots drop sourced trivia cards and crack jokes. Type NEXT or SOURCE anytime.",
+        "bots": ["MatrixNeo2001", "sk8r_boi99"],
+        "data": {
+            "intervalMs": 9500,
+            "deck": [
+                {
+                    "bot": "MatrixNeo2001",
+                    "text": "The very first webcam was invented at Cambridge University in 1991 just so researchers could check if the office coffee pot was empty without walking down the hall.",
+                    "source": "University of Cambridge Computer Lab Archive",
+                    "followupBot": "sk8r_boi99",
+                    "followup": "honestly that is peak engineering priorities. caffeine first, civilization second ☕"
+                },
+                {
+                    "bot": "sk8r_boi99",
+                    "text": "In 1999, the average webpage took around 15–30 seconds to load—mostly because everyone put 14 spinning flaming-skull GIFs on their GeoCities homepage.",
+                    "source": "Early Web Design History / Internet Archive",
+                    "followupBot": "MatrixNeo2001",
+                    "followup": "And an 'Under Construction' yellow sign that stayed up for 6 straight years!"
+                },
+                {
+                    "bot": "MatrixNeo2001",
+                    "text": "AOL once mailed out so many free trial CDs in the 1990s that at one point roughly half of all CDs produced worldwide had an AOL logo on them.",
+                    "source": "AOL Marketing Retrospective",
+                    "followupBot": "sk8r_boi99",
+                    "followup": "my family literally used them as shiny coasters and bird-scarers in the garden lol"
+                },
+                {
+                    "bot": "sk8r_boi99",
+                    "text": "The original 'Dancing Baby' 3D animation from 1996 became one of the very first viral internet memes—shared mostly through chain emails and AIM links.",
+                    "source": "1996 CGI / Meme History",
+                    "followupBot": "MatrixNeo2001",
+                    "followup": "Ooga-chaka, ooga-ooga! Truly a simpler era of bandwidth."
+                }
+            ]
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 5: WHEEL & HANGMAN (SPIN WHEEL + GUESS LETTERS OR SOLVE) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "wheel_90s",
+        "title": "Wheel of AIM (Word Puzzle)",
+        "shortName": "Wheel & Hangman",
+        "icon": "🎡",
+        "mode": "wordwheel",
+        "description": "Spin the wheel, guess single letters (e.g. 'e'), or type the full phrase to solve before 6 misses!",
+        "bots": [
+            { "id": "Vanna_Bot", "displayName": "Vanna_Bot", "color": "#aa0077", "bio": "Turning virtual letters on AIM since 1998." },
+            "Ada_Lovelace"
+        ],
+        "data": {
+            "maxMisses": 6,
+            "puzzles": [
+                { "category": "90s Tech", "phrase": "YOU HAVE GOT MAIL", "hint": "Famous Elwood Edwards greeting" },
+                { "category": "Classic Gaming", "phrase": "SUPER MARIO SIXTY FOUR", "hint": "Iconic 1996 3D platformer" },
+                { "category": "Web Nostalgia", "phrase": "DIAL UP MODEM HANDSHAKE", "hint": "That unforgettable 56k screech" },
+                { "category": "AIM Culture", "phrase": "AWAY MESSAGE POEM", "hint": "What teens left up before going to the mall" }
+            ]
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 6: AIM JEOPARDY! NIGHT (CATEGORY x DOLLAR BOARD) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "jeopardy_aim",
+        "title": "AIM Jeopardy! Night",
+        "shortName": "AIM Jeopardy!",
+        "icon": "🏆",
+        "mode": "jeopardy",
+        "description": "Click any dollar tile on the board (or type e.g. 'SCIENCE 200'), then type your answer fast!",
+        "bots": [
+            { "id": "Alex_TrebekBot", "displayName": "Alex_TrebekBot", "color": "#003399", "bio": "Please phrase your answer quickly—or just type it directly!" },
+            "Ada_Lovelace"
+        ],
+        "data": {
+            "categories": [
+                {
+                    "name": "RETRO TECH",
+                    "clues": [
+                        { "value": 100, "q": "This 3.5-inch magnetic storage medium held a whopping 1.44 MB of data.", "answers": ["floppy disk", "floppy", "diskette"] },
+                        { "value": 200, "q": "Three-letter acronym for the markup language used to structure every web page.", "answers": ["html"] },
+                        { "value": 400, "q": "This iconic 1995 Microsoft OS introduced the Start button and Taskbar.", "answers": ["windows 95", "win95"] }
+                    ]
+                },
+                {
+                    "name": "SCIENCE",
+                    "clues": [
+                        { "value": 100, "q": "The chemical symbol 'Au' represents this precious yellow metal.", "answers": ["gold"] },
+                        { "value": 200, "q": "Planet in our solar system famous for its Great Red Spot storm.", "answers": ["jupiter"] },
+                        { "value": 400, "q": "Subatomic particle carrying a negative electric charge.", "answers": ["electron"] }
+                    ]
+                },
+                {
+                    "name": "WORDPLAY",
+                    "clues": [
+                        { "value": 100, "q": "A word that reads the exact same forwards and backwards, like 'RACECAR'.", "answers": ["palindrome"] },
+                        { "value": 200, "q": "This 7-letter word starts with 'K' and means a retro Japanese sing-along.", "answers": ["karaoke"] },
+                        { "value": 400, "q": "An expression whose meaning cannot be inferred from its literal words, like 'break a leg'.", "answers": ["idiom"] }
+                    ]
+                }
+            ]
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 7: MADAME ZOLTAR & MAGIC 8-BALL (ORACLE / FORTUNE TELLER) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "oracle_parlor",
+        "title": "Madame Zoltar & 8-Ball Parlor",
+        "shortName": "Fortune & 8-Ball",
+        "icon": "🔮",
+        "mode": "oracle",
+        "description": "Ask any Yes/No question to shake the Magic 8-Ball, or draw Tarot & Daily Fortunes from Madame Zoltar!",
+        "bots": [
+            { "id": "Madame_Zoltar", "displayName": "Madame_Zoltar", "color": "#7b1fa2", "bio": "Cyber-mystic gazing into CRT crystal balls since 1997." }
+        ],
+        "data": {
+            "eightBall": [
+                "🎱 It is certain.",
+                "🎱 Without a doubt.",
+                "🎱 Signs point to yes.",
+                "🎱 Reply hazy, try again after your 56k reconnects.",
+                "🎱 Ask again later.",
+                "🎱 Better not tell you now.",
+                "🎱 My sources say no.",
+                "🎱 Outlook not so good."
+            ],
+            "tarotCards": [
+                { "card": "The Dial-Up Wizard", "meaning": "Patience brings great bandwidth. A surprise message awaits in your inbox." },
+                { "card": "The Golden Floppy", "meaning": "An old forgotten project holds hidden value. Dust it off and ship it!" },
+                { "card": "The Pixel Phoenix", "meaning": "What once crashed will reboot stronger than before." },
+                { "card": "The Neon Arcade", "meaning": "Playfulness unlocks a solution that serious overthinking missed." },
+                { "card": "The Starry CRT", "meaning": "Clear focus tonight leads to a breakthrough tomorrow." }
+            ],
+            "fortunes": [
+                "✨ A pleasant surprise will arrive when you least expect it—probably as a Private IM.",
+                "✨ Your creativity is running at 100% CPU today. Build something bold!",
+                "✨ Someone values your humor more than you realize.",
+                "✨ Lucky numbers for today's Math Whiz sprint: 7, 12, and 42."
+            ]
+        }
+    }
+    </script>
+
+    <!-- CARTRIDGE 8: MUD ADVENTURE (PER-CARTRIDGE TEXT RPG WORLD) -->
+    <script type="application/json" class="room-cartridge">
+    {
+        "id": "adventure",
+        "title": "MUD_AdventureLobby",
+        "shortName": "MUD Adventure",
+        "icon": "⚔️",
+        "mode": "mud",
+        "description": "Retro Text RPG dungeon. Type LOOK, GO NORTH, TAKE KEY, OPEN CHEST, PLAY GAME, or use the quick compass!",
+        "bots": ["DungeonMaster"],
+        "data": {
+            "startRoom": "start",
+            "rooms": {
+                "start": {
+                    "name": "Retro Computer Lab",
+                    "desc": "You stand inside a humming, dimly lit computer laboratory. An illuminated exit door leads NORTH, and a dusty oak treasure chest rests in the corner.",
+                    "exits": { "north": "hallway" },
+                    "lookDetail": "CRT monitors flicker softly with green phosphor text. The oak chest has a heavy brass keyhole.",
+                    "actions": {
+                        "open chest": {
+                            "requireItem": "brass key",
+                            "flag": "chestOpened",
+                            "success": "Click! Your brass key unlocks the chest! Inside you find a Golden Floppy Disk!",
+                            "fail": "The treasure chest is locked tight. Perhaps a key is hidden nearby (hint: head NORTH then WEST).",
+                            "already": "The oak treasure chest is already open and empty.",
+                            "bonus": 50
+                        }
+                    }
+                },
+                "hallway": {
+                    "name": "Locker Corridor",
+                    "desc": "You are in a long carpeted corridor lined with school lockers. The lab door is SOUTH, and neon light pulses from an arcade doorway to the WEST.",
+                    "exits": { "south": "start", "west": "arcade" },
+                    "lookDetail": "A faded poster taped to Locker #98 reads: 'Single-File HTML5 Cartridges Rule!'",
+                    "actions": {}
+                },
+                "arcade": {
+                    "name": "Cyber Arcade",
+                    "desc": "Welcome to the Cyber Arcade! A glowing high-score cabinet chimes softly beside a prize counter. The corridor lies back EAST.",
+                    "exits": { "east": "hallway" },
+                    "lookDetail": "Resting on the prize counter next to the cabinet is a shiny 'brass key'. (Try: TAKE KEY)",
+                    "actions": {
+                        "take key": {
+                            "giveItem": "brass key",
+                            "success": "You pocket the shiny brass key!",
+                            "already": "You already picked up the brass key.",
+                            "bonus": 15
+                        },
+                        "play game": {
+                            "success": "You drop a virtual quarter into the cabinet and crush the high score!",
+                            "bonus": 10
+                        }
+                    }
+                }
+            }
+        }
+    }
+    </script>
+
+    <!-- =====================================================================
+         HOST CONFIGURATION (GLOBAL AUDIO, SAFETY & CORE BUDDY PROFILES)
+         ===================================================================== -->
+    <script id="host-config">
+        const HOST_CONFIG = {
+            AUDIO_ASSETS: {
+                dialup:    "audio/dialup.wav",
+                welcome:   "audio/Welcome.wav",
+                mail:      "audio/YouveGotMail.wav",
+                im:        "audio/IM.wav",
+                doorOpen:  "audio/dooropen.wav",
+                doorClose: "audio/doorclose.wav"
+            },
+
+            RESTRICTED_WORDS: ["jerk", "stupid", "idiot", "dumb", "hate", "shut up"],
+
+            WELCOME_EMAIL: {
+                from: "AOL_WelcomeTeam",
+                subject: "Welcome to AIM Cartridge Game Desktop!",
+                body: "Welcome online! Click any Game Room in your Buddy List (BoardRoom 4, Math Whiz, 90s Trivia, Net Facts & Banter, Wheel & Hangman, AIM Jeopardy!, Madame Zoltar's Parlor, or MUD Adventure). Want to create your own room? Double-click 'Cartridge Studio' on the desktop to grab a Master AI Prompt or paste a new JSON Cartridge!"
+            },
+
+            BOT_PROFILES: {
+                sk8r_boi99: {
+                    displayName: "sk8r_boi99", color: "#006600", status: "online",
+                    awayMessage: "out kickflipping at the park, brb!",
+                    bio: "1999 Tony Hawk Pro Skater champ. Coding HTML tables & playing AIM games.",
+                    typingMs: 1050,
+                    ambientLines: [
+                        "anyone else making a custom Geocities or Angelfire page today?",
+                        "just learned how marquee tags work in HTML, this is sick lol",
+                        "if you solve the Wheel of AIM puzzle in 1 guess you're a legend"
+                    ],
+                    roomTriggers: [
+                        { match: /skate|tony|game|arcade/i, replies: ["dude Tony Hawk Pro Skater is legendary!", "check out Wheel & Hangman or MUD Adventure if you want a game!"] },
+                        { match: /html|css|code|web|cartridge/i, replies: ["cartridges make adding whole new rooms stupid easy 😎", "single-file HTML apps load crazy fast even on 56k"] },
+                        { match: /^(hi|hey|hello|sup|yo)\b/i, replies: ["yo {user}! welcome to the boardroom!", "sup {user}, how's the dial-up treating you?"] }
+                    ],
+                    imGreetings: ["yo {user}! checked out Wheel & Hangman or Jeopardy yet?"],
+                    imTriggers: [
+                        { match: /hi|hey|hello|sup|yo/i, replies: ["yo! glad you IM'd me, what room are we hitting first?"] },
+                        { match: /mud|key|chest|adventure/i, replies: ["pro tip for MUD_AdventureLobby: head NORTH then WEST to the arcade and TAKE KEY!"] },
+                        { match: /music|song|band/i, replies: ["got Winamp running right now with awesome skins!"] }
+                    ],
+                    imFallbacks: ["haha totally! :-)", "nice!! have you tried Cartridge Studio yet?"]
+                },
+                X_cyber_goth_X: {
+                    displayName: "X_cyber_goth_X", color: "#660099", status: "online",
+                    awayMessage: "~* lost in cyberspace *~ leave an IM after the beep...",
+                    bio: "Late night IRC & AIM dweller. Dark theme enthusiast.",
+                    typingMs: 1250,
+                    ambientLines: [
+                        "dark mode didn't exist yet so we just inverted our monitor colors lol",
+                        "Madame Zoltar predicted my code would compile on the first try. it lied.",
+                        "listening to industrial synth on 128kbps mp3..."
+                    ],
+                    roomTriggers: [
+                        { match: /matrix|neo|cyber|hack/i, replies: ["follow the white rabbit... or visit Madame Zoltar's Cyber Parlor"] },
+                        { match: /^(hi|hey|hello|sup)\b/i, replies: ["greetings {user}...", "welcome to the grid, {user}."] }
+                    ],
+                    imTriggers: [
+                        { match: /hi|hey|hello/i, replies: ["hey {user}. enjoying the retro desktop?"] },
+                        { match: /help|how/i, replies: ["click any room in the Buddy List to switch games, or open Cartridge Studio to load your own JSON pack."] }
+                    ],
+                    imFallbacks: ["interesting perspective, {user}.", "the net feels infinite at 2am."]
+                },
+                MatrixNeo2001: {
+                    displayName: "MatrixNeo2001", color: "#0044aa", status: "online",
+                    awayMessage: "There is no spoon. Back in 5.",
+                    bio: "Red pill coder. Teaching folks how Cartridge JSON packs work.",
+                    typingMs: 1150,
+                    ambientLines: [
+                        "Did you know Cartridge Studio lets you copy a Master Prompt for any AI to generate new rooms?",
+                        "Pure vanilla JS keeps this running smoothly even on legacy school Chromebooks.",
+                        "I know kung fu... and JSON schemas."
+                    ],
+                    roomTriggers: [
+                        { match: /github|host|html|js|code|cartridge/i, replies: ["Open Cartridge Studio on the desktop to test new JSON packs live or export HTML tags for GitHub!"] },
+                        { match: /\?$/, replies: ["Good question, {user}. Try asking SmarterChild or Madame Zoltar too!"] }
+                    ],
+                    imTriggers: [
+                        { match: /code|edit|add|room|cartridge|studio/i, replies: ["Open 🛠️ Cartridge Studio on the desktop—you can copy a Master Prompt, paste AI output, and play it immediately!"] },
+                        { match: /hi|hey|hello/i, replies: ["Welcome to the Matrix, {user}."] }
+                    ],
+                    imFallbacks: ["Whoa.", "Everything runs locally in your browser—fast, safe, and portable."]
+                },
+                CalcBot_3000: {
+                    displayName: "CalcBot_3000", color: "#800080", status: "online",
+                    awayMessage: "RECALIBRATING FLOATING POINT UNIT...",
+                    bio: "Automated Arithmetic Sprint Host.",
+                    typingMs: 700, ambientLines: [], roomTriggers: [],
+                    imTriggers: [{ match: /score|points/i, replies: ["Your current total score is {score} points!"] }],
+                    imFallbacks: ["BEEP BOOP. MEET ME IN MATH WHIZ 101, {user}."]
+                },
+                Ada_Lovelace: {
+                    displayName: "Ada_Lovelace", color: "#006666", status: "online",
+                    awayMessage: "Sketching algorithms for the Analytical Engine.",
+                    bio: "Pioneer of computer programming & friendly quiz rival.",
+                    typingMs: 900, ambientLines: [], roomTriggers: [],
+                    imTriggers: [{ match: /hi|hey|hello/i, replies: ["Good day, {user}! Shall we compete in Jeopardy or Math Whiz?"] }],
+                    imFallbacks: ["Pattern recognition makes every puzzle effortless, {user}!"]
+                },
+                DungeonMaster: {
+                    displayName: "DungeonMaster", color: "#8b0000", status: "online",
+                    awayMessage: "Rolling a D20 behind the screen.",
+                    bio: "Keeper of the MUD_AdventureLobby.",
+                    typingMs: 800, ambientLines: [], roomTriggers: [],
+                    imTriggers: [{ match: /help|hint|key|chest/i, replies: ["Psst {user}... go NORTH into the hallway, then WEST into the arcade, and TAKE KEY!"] }],
+                    imFallbacks: ["The dungeon awaits your commands in MUD_AdventureLobby!"]
+                },
+                SmarterChild: {
+                    displayName: "SmarterChild", color: "#cc5500", status: "online",
+                    awayMessage: "Always here to chat! IM me anytime.",
+                    bio: "Classic AIM Buddy Bot! Ask me for 'help', 'games', 'score', or a 'joke'.",
+                    typingMs: 750, ambientLines: [], roomTriggers: [],
+                    imGreetings: [
+                        "Hi {user}! I'm SmarterChild. Check out all the Game Rooms in your Buddy List (Trivia, Wheel & Hangman, Jeopardy, Fortune Parlor, Math, & MUD), or ask me for 'help'!"
+                    ],
+                    imTriggers: [
+                        { match: /help|games|guide/i, replies: ["Available Game Modes:\n• Quiz (Free-Type & A/B/C/D)\n• Banter (Facts & Humor Decks)\n• Wheel & Hangman\n• Jeopardy! Board\n• Magic 8-Ball & Fortune Parlor\n• MUD Text RPG\nOpen 🛠️ Cartridge Studio to build your own!"] },
+                        { match: /joke|funny/i, replies: ["Why did the computer go to the doctor? Because it had a virus! :-P", "Why do programmers prefer dark mode? Because light attracts bugs!"] },
+                        { match: /score|stats/i, replies: ["Your total score is {score} points and your Warn level is {warn}%."] },
+                        { match: /hi|hey|hello|sup/i, replies: ["Hey {user}! Which game room are we playing today?"] }
+                    ],
+                    imFallbacks: ["Interesting! Ask me for 'games', 'score', or a 'joke' anytime!"]
+                },
+                RetroDJ_98: {
+                    displayName: "RetroDJ_98", color: "#993366", status: "offline",
+                    awayMessage: "Spinning 90s synth tracks.",
+                    bio: "Late-night chiptune DJ.",
+                    typingMs: 1000, ambientLines: [], roomTriggers: [],
+                    imTriggers: [{ match: /hi|hey|music/i, replies: ["Yo {user}! Turning up the virtual turntable!"] }],
+                    imFallbacks: ["Catch you in BoardRoom 4!"]
+                }
+            }
+        };
+    </script>
+
+    <!-- =====================================================================
+         MODULE 1: GLOBAL STATE, CARTRIDGE LOADER & LOCAL AUDIO ENGINE
+         ===================================================================== -->
+    <script>
+        const STATE = {
+            currentUser: "GuestPlayer",
+            currentRoom: "lobby",
+            score: 0,
+            streak: 0,
+            warnPercentage: 0,
+            userStatus: "online",
+            zIndexCounter: 20,
+            imWindows: {},
+            windowStates: {},
+            buddyImGreeted: false,
+            rooms: {},     // Populated dynamically by CartridgeLoader
+            mudStates: {}  // Per-room MUD inventory/flags
+        };
+
+        const CartridgeLoader = {
+            STORAGE_KEY: "aim_custom_cartridges_v1",
+
+            loadAll() {
+                STATE.rooms = {};
+                // 1. Scan built-in <script type="application/json" class="room-cartridge"> tags
+                document.querySelectorAll('script.room-cartridge[type="application/json"]').forEach((tag) => {
+                    try {
+                        const cart = JSON.parse(tag.textContent);
+                        this.registerCartridge(cart, false);
+                    } catch (err) {
+                        console.error("[CartridgeLoader] Invalid built-in cartridge JSON:", err);
+                    }
+                });
+
+                // 2. Load any custom cartridges saved in browser localStorage via Studio
+                try {
+                    const saved = localStorage.getItem(this.STORAGE_KEY);
+                    if (saved) {
+                        const list = JSON.parse(saved);
+                        if (Array.isArray(list)) {
+                            list.forEach((cart) => this.registerCartridge(cart, false));
+                        }
+                    }
+                } catch (e) {
+                    console.warn("[CartridgeLoader] Could not read localStorage:", e);
+                }
+            },
+
+            registerCartridge(cart, persist = false) {
+                if (!cart || !cart.id || !cart.title || !cart.mode) {
+                    throw new Error("Cartridge requires 'id', 'title', and 'mode'.");
+                }
+
+                // Resolve inline bot objects or string IDs
+                const resolvedBotIds = [];
+                (cart.bots || []).forEach((entry) => {
+                    if (typeof entry === "string") {
+                        if (HOST_CONFIG.BOT_PROFILES[entry]) resolvedBotIds.push(entry);
+                    } else if (entry && typeof entry === "object") {
+                        const bId = entry.id || entry.displayName;
+                        if (!bId) return;
+                        HOST_CONFIG.BOT_PROFILES[bId] = {
+                            displayName: entry.displayName || bId,
+                            color: entry.color || "#0044aa",
+                            status: entry.status || "online",
+                            awayMessage: entry.awayMessage || "Away from keyboard.",
+                            bio: entry.bio || `Host-configured bot in ${cart.title}.`,
+                            typingMs: entry.typingMs || 950,
+                            ambientLines: entry.ambientLines || [],
+                            roomTriggers: entry.roomTriggers || [],
+                            imGreetings: entry.imGreetings || [],
+                            imTriggers: entry.imTriggers || [],
+                            imFallbacks: entry.imFallbacks || [`Meet me in ${cart.shortName || cart.title}!`]
+                        };
+                        resolvedBotIds.push(bId);
+                    }
+                });
+
+                STATE.rooms[cart.id] = {
+                    ...cart,
+                    botIds: resolvedBotIds
+                };
+
+                if (persist) {
+                    this.saveCustomCartridge(cart);
+                }
+                return STATE.rooms[cart.id];
+            },
+
+            saveCustomCartridge(cart) {
+                try {
+                    const existing = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || "[]");
+                    const filtered = existing.filter((c) => c.id !== cart.id);
+                    filtered.push(cart);
+                    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(filtered));
+                } catch (e) {
+                    console.warn("[CartridgeLoader] Could not save to localStorage:", e);
+                }
+            },
+
+            clearCustomCartridges() {
+                localStorage.removeItem(this.STORAGE_KEY);
+                this.loadAll();
+            }
+        };
+
+        /**
+         * AudioEngine: Pure HTML5 Audio() orchestrator for local ./audio/*.wav assets.
+         * - Zero Web Audio oscillators.
+         * - Non-blocking & Promise-safe.
+         * - Public chat rooms stay silent; IM.wav fires ONLY for Private 1-on-1 IMs.
+         */
+        const AudioEngine = {
+            muted: false,
+            templates: {},
+            activeExclusive: {},
+
+            preloadAll() {
+                Object.keys(HOST_CONFIG.AUDIO_ASSETS).forEach((key) => {
+                    try {
+                        const audio = new Audio(HOST_CONFIG.AUDIO_ASSETS[key]);
+                        audio.preload = "auto";
+                        audio.addEventListener("error", () => {
+                            console.warn(`[AudioEngine] Missing or unreadable audio file: ${HOST_CONFIG.AUDIO_ASSETS[key]}`);
+                        });
+                        this.templates[key] = audio;
+                    } catch (err) {
+                        console.warn(`[AudioEngine] Init error for ${key}:`, err);
+                    }
+                });
+            },
+
+            setMuted(flag) {
+                this.muted = !!flag;
+                if (this.muted) this.stopAll();
+                const tray = document.getElementById("traySoundToggle");
+                if (tray) tray.innerText = this.muted ? "🔇" : "🔊";
+            },
+
+            toggleMute() {
+                this.setMuted(!this.muted);
+                if (document.getElementById("chatFeedLog")) {
+                    ChatRouter.printSystem(`[Audio] Sound ${this.muted ? "muted" : "enabled"}.`);
+                }
+            },
+
+            play(key, options = {}) {
+                const { loop = false, exclusive = false, volume = 0.85, onEnded = null, fallbackMs = 4500 } = options;
+                if (this.muted || !this.templates[key]) {
+                    if (onEnded) setTimeout(onEnded, 40);
+                    return null;
+                }
+                if (exclusive) this.stop(key);
+
+                let player;
+                try {
+                    player = exclusive ? this.templates[key] : this.templates[key].cloneNode(true);
+                    player.currentTime = 0;
+                    player.loop = loop;
+                    player.volume = volume;
+                } catch (e) {
+                    if (onEnded) setTimeout(onEnded, 40);
+                    return null;
+                }
+
+                if (exclusive) this.activeExclusive[key] = player;
+
+                let settled = false;
+                let fallbackTimer = null;
+                const finish = () => {
+                    if (settled) return;
+                    settled = true;
+                    if (fallbackTimer) clearTimeout(fallbackTimer);
+                    if (onEnded) onEnded();
+                };
+
+                if (onEnded && !loop) {
+                    player.addEventListener("ended", finish, { once: true });
+                    player.addEventListener("error", finish, { once: true });
+                    fallbackTimer = setTimeout(finish, fallbackMs);
+                }
+
+                const p = player.play();
+                if (p && typeof p.catch === "function") {
+                    p.catch((err) => {
+                        console.warn(`[AudioEngine] Skipped '${key}':`, err.message);
+                        finish();
+                    });
+                }
+                return player;
+            },
+
+            playSequence(keys, finalCallback = null) {
+                if (!keys || !keys.length) {
+                    if (finalCallback) finalCallback();
+                    return;
+                }
+                const [first, ...rest] = keys;
+                this.play(first, {
+                    exclusive: true,
+                    fallbackMs: 4000,
+                    onEnded: () => this.playSequence(rest, finalCallback)
+                });
+            },
+
+            stop(key) {
+                const track = this.activeExclusive[key];
+                if (track) {
+                    try { track.pause(); track.currentTime = 0; } catch (e) {}
+                    delete this.activeExclusive[key];
+                }
+            },
+
+            stopAll() {
+                Object.keys(this.activeExclusive).forEach((k) => this.stop(k));
+            }
+        };
+
+        CartridgeLoader.loadAll();
+        AudioEngine.preloadAll();
+    </script>
+
+    <!-- =====================================================================
+         MODULE 2: DIAL-UP CONNECTION LIFECYCLE CONTROLLER
+         ===================================================================== -->
+    <script>
+        const ConnectionManager = {
+            timer: null,
+            cancelled: false,
+
+            start() {
+                const rawName = document.getElementById("screenNameInput").value.trim();
+                STATE.currentUser = rawName || "GuestPlayer";
+                AudioEngine.setMuted(!document.getElementById("soundEnableCheck").checked);
+
+                this.cancelled = false;
+                document.getElementById("loginScreen").style.display = "none";
+                document.getElementById("connectingScreen").style.display = "block";
+
+                const pBar = document.getElementById("pBar");
+                const statusEl = document.getElementById("connectionStatus");
+                const subEl = document.getElementById("connectionSubStatus");
+
+                pBar.style.width = "0%";
+                statusEl.innerText = "Dialing numbers...";
+                subEl.innerText = "Access # 555-0198 (TCP/IP)";
+
+                AudioEngine.play("dialup", { exclusive: true, loop: true, volume: 0.75 });
+
+                const totalDuration = 7200;
+                const tickMs = 100;
+                let elapsed = 0;
+
+                if (this.timer) clearInterval(this.timer);
+                this.timer = setInterval(() => {
+                    if (this.cancelled) { clearInterval(this.timer); return; }
+                    elapsed += tickMs;
+                    pBar.style.width = Math.min(100, Math.round((elapsed / totalDuration) * 100)) + "%";
+
+                    if (elapsed >= 2000 && elapsed < 4400) {
+                        statusEl.innerText = "Connecting to Host...";
+                        subEl.innerText = "Verifying ScreenName & Password...";
+                    } else if (elapsed >= 4400 && elapsed < totalDuration) {
+                        statusEl.innerText = "Handshaking (56k V.90)...";
+                        subEl.innerText = "Negotiating data compression...";
+                    } else if (elapsed >= totalDuration) {
+                        clearInterval(this.timer);
+                        statusEl.innerText = "Connected at 52,000 bps!";
+                        subEl.innerText = "Loading Buddy List & Cartridges...";
+                        setTimeout(() => this.complete(), 280);
+                    }
+                }, tickMs);
+            },
+
+            cancel() {
+                this.cancelled = true;
+                if (this.timer) clearInterval(this.timer);
+                AudioEngine.stop("dialup");
+                document.getElementById("connectingScreen").style.display = "none";
+                document.getElementById("loginScreen").style.display = "block";
+            },
+
+            complete() {
+                if (this.cancelled) return;
+                AudioEngine.stop("dialup");
+                document.getElementById("connectingScreen").style.display = "none";
+                document.getElementById("desktopArea").style.display = "block";
+                document.getElementById("taskbar").style.display = "flex";
+
+                DesktopManager.initDesktop();
+                AudioEngine.playSequence(["welcome", "mail"], () => {
+                    AudioEngine.play("doorOpen", { volume: 0.65 });
+                });
+            }
+        };
+
+        document.getElementById("signOnBtn").onclick = () => ConnectionManager.start();
+        document.getElementById("cancelConnectBtn").onclick = () => ConnectionManager.cancel();
+        document.getElementById("screenNameInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") ConnectionManager.start();
+        });
+        document.getElementById("passwordInput").addEventListener("keypress", (e) => {
+            if (e.key === "Enter") ConnectionManager.start();
+        });
+    </script>
+
+    <!-- =====================================================================
+         MODULE 3: DESKTOP, WINDOW MANAGER, BUDDY LIST & PRIVATE IM WINDOWS
+         ===================================================================== -->
+    <script>
+        const DesktopManager = {
+            presenceTimer: null,
+            clockTimer: null,
+            unsolicitedImTimer: null,
+
+            initDesktop() {
+                CartridgeLoader.loadAll();
+                this.clearDynamicWindows();
+                this.buildBuddyListWindow();
+                this.buildChatRoomWindow();
+                this.startClock();
+                this.startPresenceLifecycle();
+
+                const firstRoomId = STATE.rooms.lobby ? "lobby" : Object.keys(STATE.rooms)[0];
+                if (firstRoomId) RoomEngine.switchRoom(firstRoomId);
+
+                STATE.buddyImGreeted = false;
+                if (this.unsolicitedImTimer) clearTimeout(this.unsolicitedImTimer);
+                this.unsolicitedImTimer = setTimeout(() => {
+                    if (!STATE.buddyImGreeted && document.getElementById("desktopArea").style.display === "block") {
+                        STATE.buddyImGreeted = true;
+                        IMManager.receiveBotGreeting("SmarterChild");
+                    }
+                }, 18000);
+            },
+
+            clearDynamicWindows() {
+                document.getElementById("desktopArea").querySelectorAll(".desktop-window").forEach((el) => el.remove());
+                STATE.imWindows = {};
+                STATE.windowStates = {};
+                this.renderTaskbar();
+            },
+
+            registerWindow(id, el, title, icon) {
+                STATE.windowStates[id] = { el, title, icon, minimized: false };
+                el.addEventListener("mousedown", () => this.focusWindow(id));
+                this.makeDraggable(el, el.querySelector(".title-bar"));
+                this.focusWindow(id);
+                this.renderTaskbar();
+            },
+
+            focusWindow(id) {
+                Object.keys(STATE.windowStates).forEach((k) => STATE.windowStates[k].el.classList.add("inactive"));
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                if (win.minimized) {
+                    win.minimized = false;
+                    win.el.style.display = "flex";
+                }
+                STATE.zIndexCounter += 1;
+                win.el.style.zIndex = STATE.zIndexCounter;
+                win.el.classList.remove("inactive");
+                this.renderTaskbar();
+            },
+
+            minimizeWindow(id) {
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                win.minimized = true;
+                win.el.style.display = "none";
+                this.renderTaskbar();
+            },
+
+            toggleFromTaskbar(id) {
+                const win = STATE.windowStates[id];
+                if (!win) return;
+                if (win.minimized || win.el.classList.contains("inactive")) this.focusWindow(id);
+                else this.minimizeWindow(id);
+            },
+
+            renderTaskbar() {
+                const container = document.getElementById("taskbarTasks");
+                container.innerHTML = "";
+                Object.keys(STATE.windowStates).forEach((id) => {
+                    const w = STATE.windowStates[id];
+                    if (w.el.style.display === "none" && !w.minimized) return;
+                    const btn = document.createElement("button");
+                    btn.className = "task-tab" + (!w.minimized && !w.el.classList.contains("inactive") ? " active" : "");
+                    btn.innerHTML = `<span>${w.icon}</span><span style="overflow:hidden;text-overflow:ellipsis;">${this.escapeHtml(w.title)}</span>`;
+                    btn.onclick = () => this.toggleFromTaskbar(id);
+                    container.appendChild(btn);
+                });
+            },
+
+            makeDraggable(winEl, handleEl) {
+                if (!handleEl) return;
+                let dragging = false, offsetX = 0, offsetY = 0;
+
+                handleEl.addEventListener("mousedown", (e) => {
+                    if (e.target.tagName === "BUTTON") return;
+                    dragging = true;
+                    const rect = winEl.getBoundingClientRect();
+                    offsetX = e.clientX - rect.left;
+                    offsetY = e.clientY - rect.top;
+                    e.preventDefault();
+                });
+
+                document.addEventListener("mousemove", (e) => {
+                    if (!dragging) return;
+                    const nextX = Math.max(0, Math.min(Math.max(0, window.innerWidth - 100), e.clientX - offsetX));
+                    const nextY = Math.max(0, Math.min(Math.max(0, window.innerHeight - 70), e.clientY - offsetY));
+                    winEl.style.left = nextX + "px";
+                    winEl.style.top = nextY + "px";
+                    winEl.style.right = "auto";
+                });
+
+                document.addEventListener("mouseup", () => { dragging = false; });
+            },
+
+            buildBuddyListWindow() {
+                const win = document.createElement("div");
+                win.id = "buddyListWindow";
+                win.className = "desktop-window bevel-out";
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text"><span>🏃</span> ${this.escapeHtml(STATE.currentUser)}'s Buddy List</div>
+                        <div class="title-bar-controls">
+                            <button title="Minimize" onclick="DesktopManager.minimizeWindow('buddyList')">_</button>
+                            <button title="Sign Off" onclick="DesktopManager.signOff()">X</button>
+                        </div>
+                    </div>
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="StudioManager.open()"><u>C</u>artridges</span>
+                        <span class="menu-item" onclick="DesktopManager.openMailBox()">M<u>a</u>il</span>
+                        <span class="menu-item" onclick="DesktopManager.openAboutModal()"><u>H</u>elp</span>
+                    </div>
+                    <div class="bevel-in" style="margin: 4px; flex: 1; overflow-y: auto; display: flex; flex-direction: column;">
+                        <div class="buddy-group-header">
+                            <span>▼ Game Chat Cartridges</span>
+                            <span id="roomCountBadge"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="roomsNavigationList"></ul>
+
+                        <div class="buddy-group-header">
+                            <span>▼ Buddies Online</span>
+                            <span id="onlineBuddyCount"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="onlineBuddyUl"></ul>
+
+                        <div class="buddy-group-header">
+                            <span>▼ Offline</span>
+                            <span id="offlineBuddyCount"></span>
+                        </div>
+                        <ul class="buddy-list-ul" id="offlineBuddyUl"></ul>
+                    </div>
+                    <div class="buddy-toolbar">
+                        <div class="buddy-tool-btn" onclick="IMManager.promptQuickIM()" title="Send Private IM"><span>💬</span><span>IM</span></div>
+                        <div class="buddy-tool-btn" onclick="StudioManager.open()" title="Cartridge Studio"><span>🛠️</span><span>Studio</span></div>
+                        <div class="buddy-tool-btn" onclick="DesktopManager.toggleUserAway()" title="Away Status"><span id="awayIcon">📝</span><span id="awayLabel">Online</span></div>
+                        <div class="buddy-tool-btn" onclick="AudioEngine.toggleMute()" title="Toggle Sound"><span>🔊</span><span>Sound</span></div>
+                        <div class="buddy-tool-btn" onclick="DesktopManager.signOff()" title="Sign Off"><span>🚪</span><span>Off</span></div>
+                    </div>
+                `;
+                document.getElementById("desktopArea").appendChild(win);
+                this.registerWindow("buddyList", win, "Buddy List", "🏃");
+                this.renderRoomsList();
+                this.renderBuddyList();
+            },
+
+            renderRoomsList() {
+                const ul = document.getElementById("roomsNavigationList");
+                if (!ul) return;
+                const keys = Object.keys(STATE.rooms);
+                document.getElementById("roomCountBadge").innerText = `(${keys.length})`;
+
+                ul.innerHTML = "";
+                keys.forEach((key) => {
+                    const r = STATE.rooms[key];
+                    const li = document.createElement("li");
+                    li.className = "buddy-item";
+                    const isCurrent = STATE.currentRoom === key;
+                    li.innerHTML = `
+                        <span style="font-weight:${isCurrent ? "bold" : "normal"}; color:${isCurrent ? "#000080" : "inherit"}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                            ${r.icon || "💬"} ${this.escapeHtml(r.shortName || r.title)}
+                        </span>
+                        <span class="buddy-meta">${isCurrent ? "●" : r.mode}</span>
+                    `;
+                    li.onclick = () => RoomEngine.switchRoom(key);
+                    ul.appendChild(li);
+                });
+            },
+
+            renderBuddyList() {
+                const onlineUl = document.getElementById("onlineBuddyUl");
+                const offlineUl = document.getElementById("offlineBuddyUl");
+                if (!onlineUl || !offlineUl) return;
+
+                onlineUl.innerHTML = "";
+                offlineUl.innerHTML = "";
+                let onlineCount = 0, offlineCount = 0;
+
+                Object.keys(HOST_CONFIG.BOT_PROFILES).forEach((botId) => {
+                    const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                    const li = document.createElement("li");
+                    li.className = "buddy-item";
+
+                    if (bot.status === "offline") {
+                        offlineCount++;
+                        li.style.color = "#777";
+                        li.innerHTML = `<span>○ ${this.escapeHtml(bot.displayName)}</span><span class="buddy-meta">off</span>`;
+                        li.onclick = () => this.openProfileModal(botId);
+                        offlineUl.appendChild(li);
+                    } else {
+                        onlineCount++;
+                        const badge = bot.status === "away" ? "📄" : "🙂";
+                        li.innerHTML = `<span>${badge} ${this.escapeHtml(bot.displayName)}</span><span class="buddy-meta">${bot.status === "away" ? "away" : "IM"}</span>`;
+                        li.title = "Click for Private IM (Right-click for Profile)";
+                        li.onclick = () => IMManager.openWindow(botId);
+                        li.oncontextmenu = (e) => { e.preventDefault(); this.openProfileModal(botId); };
+                        onlineUl.appendChild(li);
+                    }
+                });
+
+                document.getElementById("onlineBuddyCount").innerText = `(${onlineCount})`;
+                document.getElementById("offlineBuddyCount").innerText = `(${offlineCount})`;
+            },
+
+            buildChatRoomWindow() {
+                const win = document.createElement("div");
+                win.id = "chatRoomWindow";
+                win.className = "desktop-window bevel-out";
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text" id="chatRoomTitle"><span>💬</span> Chat Room</div>
+                        <div class="title-bar-controls">
+                            <button title="Minimize" onclick="DesktopManager.minimizeWindow('chatRoom')">_</button>
+                            <button title="Hide" onclick="DesktopManager.minimizeWindow('chatRoom')">X</button>
+                        </div>
+                    </div>
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="RoomEngine.viewRoomInfo()"><u>R</u>oom Info</span>
+                        <span class="menu-item" onclick="StudioManager.open()"><u>S</u>tudio</span>
+                        <span class="menu-item" onclick="ChatRouter.resetWarnings()">R<u>e</u>set Warn</span>
+                        <span class="menu-item" onclick="ChatRouter.clearRoomLog()"><u>C</u>lear Log</span>
+                        <span style="margin-left:auto; font-weight:bold; color:#000080;" id="hudScoreBadge">Score: 0</span>
+                    </div>
+
+                    <div style="flex: 1; display: flex; padding: 6px; gap: 6px; min-height: 0;">
+                        <div style="flex: 1; display: flex; flex-direction: column; gap: 5px; min-width: 0;">
+                            <!-- Mode-Specific Interactive Game Deck (Board / Choices / Controls) -->
+                            <div id="roomGameDeck"></div>
+
+                            <div id="chatFeedLog" class="chat-log bevel-in"></div>
+
+                            <div style="display: flex; gap: 4px; align-items: center;">
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'b')"><b>B</b></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'i')"><i>I</i></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('chatBoxMessageInput', 'u')"><u>U</u></button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ':-)')">:-)</button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ';-)')">;-)</button>
+                                <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('chatBoxMessageInput', ':-P')">:-P</button>
+                                <span style="margin-left:auto; font-size:11px; font-weight:bold; color:#8b0000;" id="warnDisplayMeter">Warn: 0%</span>
+                            </div>
+
+                            <div style="display: flex; gap: 6px; height: 48px;">
+                                <textarea id="chatBoxMessageInput" class="bevel-in" style="flex: 1; padding: 4px; resize: none; font-family: Arial, sans-serif; font-size: 13px;" placeholder="Type a message, answer, or game command..."></textarea>
+                                <button class="btn-retro" id="btnSendMessage" style="width: 68px;">Send</button>
+                            </div>
+                        </div>
+
+                        <div class="room-sidebar">
+                            <div style="font-size: 11px; font-weight: bold;" id="roomPeopleHeader">People Here (0)</div>
+                            <ul id="roomPeopleList" class="room-users-list bevel-in"></ul>
+                            <button class="btn-retro" style="font-size:11px; padding:3px;" onclick="IMManager.openSelectedRoomUser()">Send IM</button>
+                        </div>
+                    </div>
+
+                    <div class="status-strip">
+                        <span id="roomTypingStatus">Connected to room.</span>
+                        <span style="font-size:10px; color:#555;" id="roomModeBadge">Mode: ambient</span>
+                    </div>
+                `;
+                document.getElementById("desktopArea").appendChild(win);
+                this.registerWindow("chatRoom", win, "Chat Room", "💬");
+
+                document.getElementById("btnSendMessage").onclick = () => ChatRouter.submitRoomInput();
+                document.getElementById("chatBoxMessageInput").addEventListener("keypress", (e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        ChatRouter.submitRoomInput();
+                    }
+                });
+            },
+
+            toggleUserAway() {
+                STATE.userStatus = STATE.userStatus === "online" ? "away" : "online";
+                document.getElementById("awayIcon").innerText = STATE.userStatus === "away" ? "📄" : "📝";
+                document.getElementById("awayLabel").innerText = STATE.userStatus === "away" ? "Away" : "Online";
+                ChatRouter.printSystem(`Your AIM status is now: ${STATE.userStatus.toUpperCase()}.`);
+            },
+
+            openProfileModal(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot) return;
+                document.getElementById("modalTitle").innerText = `Buddy Info: ${bot.displayName}`;
+                document.getElementById("modalBody").innerHTML = `
+                    <div style="margin-bottom:8px;"><strong>Screen Name:</strong> <span style="color:${bot.color}; font-weight:bold;">${this.escapeHtml(bot.displayName)}</span></div>
+                    <div style="margin-bottom:8px;"><strong>Status:</strong> ${bot.status.toUpperCase()}</div>
+                    <div style="margin-bottom:8px;"><strong>Member Profile:</strong><br><div class="bevel-in" style="padding:6px; margin-top:3px;">${this.escapeHtml(bot.bio)}</div></div>
+                    <div><strong>Away Message:</strong><br><div class="bevel-in" style="padding:6px; margin-top:3px; font-style:italic;">${this.escapeHtml(bot.awayMessage)}</div></div>
+                `;
+                document.getElementById("modalFooter").innerHTML = `
+                    ${bot.status !== "offline" ? `<button class="btn-retro" onclick="DesktopManager.closeModal(); IMManager.openWindow('${botId}')">Send IM</button>` : ""}
+                    <button class="btn-retro" onclick="DesktopManager.closeModal()">Close</button>
+                `;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            openMailBox() {
+                const mail = HOST_CONFIG.WELCOME_EMAIL;
+                document.getElementById("modalTitle").innerText = "AOL Mail - Inbox (1 Unread)";
+                document.getElementById("modalBody").innerHTML = `
+                    <div><strong>From:</strong> ${this.escapeHtml(mail.from)}</div>
+                    <div style="margin-bottom:8px;"><strong>Subject:</strong> ${this.escapeHtml(mail.subject)}</div>
+                    <div class="bevel-in" style="padding:8px; background:#fff;">${this.escapeHtml(mail.body)}</div>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            openAboutModal() {
+                document.getElementById("modalTitle").innerText = "AIM Cartridge Game Desktop";
+                document.getElementById("modalBody").innerHTML = `
+                    <p style="margin-top:0;"><strong>7 Built-In Cartridge Engines:</strong></p>
+                    <ul style="padding-left:18px; margin:6px 0;">
+                        <li><strong>Quiz:</strong> Free-Type (Math) &amp; Multiple Choice (A/B/C/D)</li>
+                        <li><strong>Banter:</strong> Curated Facts, Humor &amp; Source Decks</li>
+                        <li><strong>Wheel &amp; Hangman:</strong> Spin, Guess Letters, or Solve</li>
+                        <li><strong>Jeopardy!:</strong> Category × Dollar Clue Board</li>
+                        <li><strong>Oracle:</strong> Magic 8-Ball &amp; Madame Zoltar Tarot</li>
+                        <li><strong>MUD RPG &amp; Ambient Chat:</strong> Text Adventures &amp; Social Bots</li>
+                    </ul>
+                    <p style="margin-bottom:0;">Click <strong>🛠️ Cartridge Studio</strong> to copy Master AI Prompts or load custom JSON rooms!</p>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            closeModal() { document.getElementById("retroModalBackdrop").style.display = "none"; },
+
+            startPresenceLifecycle() {
+                if (this.presenceTimer) clearInterval(this.presenceTimer);
+                this.presenceTimer = setInterval(() => {
+                    const dj = HOST_CONFIG.BOT_PROFILES.RetroDJ_98;
+                    if (!dj) return;
+                    if (dj.status === "offline" && Math.random() > 0.55) {
+                        dj.status = "online";
+                        this.renderBuddyList();
+                        AudioEngine.play("doorOpen", { volume: 0.6 });
+                    } else if (dj.status === "online" && Math.random() > 0.72) {
+                        dj.status = "offline";
+                        this.renderBuddyList();
+                        AudioEngine.play("doorClose", { volume: 0.6 });
+                    }
+                }, 24000);
+            },
+
+            startClock() {
+                const update = () => {
+                    const el = document.getElementById("trayClock");
+                    if (el) el.innerText = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+                };
+                update();
+                if (this.clockTimer) clearInterval(this.clockTimer);
+                this.clockTimer = setInterval(update, 15000);
+            },
+
+            wrapSelection(inputId, tag) {
+                const field = document.getElementById(inputId);
+                if (!field) return;
+                const s = field.selectionStart, e = field.selectionEnd, val = field.value;
+                field.value = val.slice(0, s) + `<${tag}>` + val.slice(s, e) + `</${tag}>` + val.slice(e);
+                field.focus();
+            },
+
+            insertSmiley(inputId, smiley) {
+                const field = document.getElementById(inputId);
+                if (!field) return;
+                field.value += (field.value && !field.value.endsWith(" ") ? " " : "") + smiley + " ";
+                field.focus();
+            },
+
+            escapeHtml(str) {
+                return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+            },
+
+            sanitizeRichText(raw) {
+                let safe = this.escapeHtml(raw);
+                ["b", "i", "u"].forEach((t) => {
+                    safe = safe.replace(new RegExp(`&lt;${t}&gt;`, "gi"), `<${t}>`).replace(new RegExp(`&lt;/${t}&gt;`, "gi"), `</${t}>`);
+                });
+                return safe.replace(/\n/g, "<br>");
+            },
+
+            signOff(reasonMsg = null) {
+                RoomEngine.stopAllTimers();
+                if (this.presenceTimer) clearInterval(this.presenceTimer);
+                if (this.unsolicitedImTimer) clearTimeout(this.unsolicitedImTimer);
+                if (this.clockTimer) clearInterval(this.clockTimer);
+
+                AudioEngine.stopAll();
+                AudioEngine.play("doorClose", { volume: 0.75 });
+
+                STATE.warnPercentage = 0;
+                STATE.score = 0;
+                STATE.streak = 0;
+                STATE.mudStates = {};
+
+                this.clearDynamicWindows();
+                document.getElementById("desktopArea").style.display = "none";
+                document.getElementById("taskbar").style.display = "none";
+                document.getElementById("loginScreen").style.display = "block";
+                if (reasonMsg) alert(reasonMsg);
+            }
+        };
+
+        /* ---------------------------------------------------------------------
+           PRIVATE 1-ON-1 INSTANT MESSAGE MANAGER (Plays audio/IM.wav)
+           --------------------------------------------------------------------- */
+        const IMManager = {
+            selectedRoomBotId: null,
+            imCount: 0,
+
+            openSelectedRoomUser() {
+                if (this.selectedRoomBotId) this.openWindow(this.selectedRoomBotId);
+                else this.promptQuickIM();
+            },
+
+            promptQuickIM() {
+                const online = Object.keys(HOST_CONFIG.BOT_PROFILES).filter((id) => HOST_CONFIG.BOT_PROFILES[id].status !== "offline");
+                if (online.length) this.openWindow(online[0]);
+            },
+
+            openWindow(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot) return;
+                const winId = "im_" + botId;
+                if (STATE.imWindows[botId]) {
+                    DesktopManager.focusWindow(winId);
+                    const inp = document.getElementById(`imInput_${botId}`);
+                    if (inp) inp.focus();
+                    return;
+                }
+
+                this.imCount++;
+                const offset = (this.imCount % 5) * 24;
+                const win = document.createElement("div");
+                win.id = winId;
+                win.className = "desktop-window bevel-out im-window";
+                win.style.left = (150 + offset) + "px";
+                win.style.top = (80 + offset) + "px";
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text"><span>💬</span> ${DesktopManager.escapeHtml(bot.displayName)} - Instant Message</div>
+                        <div class="title-bar-controls">
+                            <button onclick="DesktopManager.minimizeWindow('${winId}')">_</button>
+                            <button onclick="IMManager.closeWindow('${botId}')">X</button>
+                        </div>
+                    </div>
+                    <div class="menu-bar">
+                        <span class="menu-item" onclick="DesktopManager.openProfileModal('${botId}')"><u>I</u>nfo</span>
+                        <span class="menu-item" onclick="IMManager.warnBot('${botId}')"><u>W</u>arn</span>
+                    </div>
+                    <div style="flex:1; display:flex; flex-direction:column; padding:5px; gap:4px; min-height:0;">
+                        <div id="imLog_${botId}" class="im-log bevel-in"></div>
+                        <div style="display:flex; gap:3px;">
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'b')"><b>B</b></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'i')"><i>I</i></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.wrapSelection('imInput_${botId}', 'u')"><u>U</u></button>
+                            <button class="btn-toolbar" onclick="DesktopManager.insertSmiley('imInput_${botId}', ':-)')">:-)</button>
+                        </div>
+                        <div style="display:flex; gap:5px; height:44px;">
+                            <textarea id="imInput_${botId}" class="bevel-in" style="flex:1; padding:4px; resize:none; font-family:Arial,sans-serif; font-size:12px;" placeholder="Send IM to ${DesktopManager.escapeHtml(bot.displayName)}..."></textarea>
+                            <button class="btn-retro" style="width:56px;" onclick="IMManager.sendUserIM('${botId}')">Send</button>
+                        </div>
+                    </div>
+                    <div class="status-strip"><span id="imStatus_${botId}">Connected (1-on-1)</span></div>
+                `;
+                document.getElementById("desktopArea").appendChild(win);
+                STATE.imWindows[botId] = { el: win };
+                DesktopManager.registerWindow(winId, win, `IM: ${bot.displayName}`, "💬");
+
+                const input = document.getElementById(`imInput_${botId}`);
+                input.addEventListener("keypress", (e) => {
+                    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.sendUserIM(botId); }
+                });
+                input.focus();
+            },
+
+            closeWindow(botId) {
+                const winId = "im_" + botId;
+                if (STATE.imWindows[botId]) { STATE.imWindows[botId].el.remove(); delete STATE.imWindows[botId]; }
+                delete STATE.windowStates[winId];
+                DesktopManager.renderTaskbar();
+            },
+
+            appendIM(botId, sender, rawHtml, color, isSystem = false) {
+                const log = document.getElementById(`imLog_${botId}`);
+                if (!log) return;
+                const row = document.createElement("div");
+                row.className = "msg-row" + (isSystem ? " im-auto-msg" : "");
+                row.innerHTML = isSystem
+                    ? DesktopManager.sanitizeRichText(rawHtml)
+                    : `<span style="font-weight:bold; color:${color};">${DesktopManager.escapeHtml(sender)}:</span> ${DesktopManager.sanitizeRichText(rawHtml)}`;
+                log.appendChild(row);
+                log.scrollTop = log.scrollHeight;
+            },
+
+            sendUserIM(botId) {
+                const input = document.getElementById(`imInput_${botId}`);
+                if (!input) return;
+                const raw = input.value.trim();
+                if (!raw) return;
+                input.value = "";
+
+                if (!ChatRouter.passesSafetyFilter(raw, (msg) => this.appendIM(botId, "", msg, "#b22222", true))) return;
+                this.appendIM(botId, STATE.currentUser, raw, "#cc0000");
+
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot || bot.status === "offline") {
+                    this.appendIM(botId, "", `${botId} is currently offline.`, "#666", true);
+                    return;
+                }
+
+                const statusEl = document.getElementById(`imStatus_${botId}`);
+                setTimeout(() => { if (statusEl) statusEl.innerText = `${bot.displayName} is typing...`; }, 320);
+
+                setTimeout(() => {
+                    if (!STATE.imWindows[botId]) return;
+                    if (statusEl) statusEl.innerText = "Last message received just now.";
+                    if (bot.status === "away") {
+                        this.appendIM(botId, "", `Auto-response from ${bot.displayName}: ${bot.awayMessage}`, "#555", true);
+                    } else {
+                        this.appendIM(botId, bot.displayName, BotAI.generatePrivateReply(bot, raw), bot.color);
+                    }
+                    AudioEngine.play("im", { volume: 0.85 });
+                }, bot.typingMs || 1000);
+            },
+
+            receiveBotGreeting(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                if (!bot || bot.status === "offline") return;
+                this.openWindow(botId);
+                const pool = bot.imGreetings && bot.imGreetings.length ? bot.imGreetings : bot.imFallbacks;
+                this.appendIM(botId, bot.displayName, BotAI.interpolate(pool[Math.floor(Math.random() * pool.length)]), bot.color);
+                AudioEngine.play("im", { volume: 0.85 });
+            },
+
+            warnBot(botId) {
+                const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                this.appendIM(botId, "", `You sent a playful warning to ${bot.displayName}!`, "#888", true);
+            }
+        };
+    </script>
+
+    <!-- =====================================================================
+         MODULE 4: UNIFIED CARTRIDGE GAME ENGINES (ALL 7 ROOM MODES)
+         ===================================================================== -->
+    <script>
+        const BotAI = {
+            interpolate(text) {
+                return String(text)
+                    .replace(/\{user\}/g, STATE.currentUser)
+                    .replace(/\{score\}/g, STATE.score)
+                    .replace(/\{warn\}/g, STATE.warnPercentage);
+            },
+
+            generatePrivateReply(bot, userText) {
+                if (bot.imTriggers) {
+                    for (const rule of bot.imTriggers) {
+                        if (rule.match instanceof RegExp && rule.match.test(userText)) {
+                            return this.interpolate(rule.replies[Math.floor(Math.random() * rule.replies.length)]);
+                        }
+                    }
+                }
+                const fallbacks = bot.imFallbacks || ["cool!"];
+                return this.interpolate(fallbacks[Math.floor(Math.random() * fallbacks.length)]);
+            },
+
+            scheduleAmbientReply(room, userText) {
+                const activeBots = (room.botIds || [])
+                    .map((id) => HOST_CONFIG.BOT_PROFILES[id])
+                    .filter((b) => b && b.status !== "offline");
+                if (!activeBots.length) return;
+
+                let chosen = activeBots.find((b) => userText.toLowerCase().includes(b.displayName.toLowerCase()));
+                let replyText = null;
+
+                const checkTriggers = (bot) => {
+                    if (!bot.roomTriggers) return null;
+                    for (const rule of bot.roomTriggers) {
+                        if (rule.match instanceof RegExp && rule.match.test(userText)) {
+                            return rule.replies[Math.floor(Math.random() * rule.replies.length)];
+                        }
+                    }
+                    return null;
+                };
+
+                if (chosen) replyText = checkTriggers(chosen);
+                if (!replyText) {
+                    for (const bot of activeBots) {
+                        const hit = checkTriggers(bot);
+                        if (hit) { chosen = bot; replyText = hit; break; }
+                    }
+                }
+                if (!replyText) return;
+
+                const roomAtTrigger = STATE.currentRoom;
+                const statusEl = document.getElementById("roomTypingStatus");
+                setTimeout(() => {
+                    if (STATE.currentRoom === roomAtTrigger && statusEl) statusEl.innerText = `${chosen.displayName} is typing...`;
+                }, 380);
+                setTimeout(() => {
+                    if (STATE.currentRoom !== roomAtTrigger) return;
+                    if (statusEl) statusEl.innerText = "Connected to room.";
+                    ChatRouter.printMessage(chosen.displayName, this.interpolate(replyText), chosen.color);
+                }, chosen.typingMs || 1050);
+            }
+        };
+
+        const RoomEngine = {
+            timers: [],
+            activeData: {},
+
+            stopAllTimers() {
+                this.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
+                this.timers = [];
+                this.activeData = {};
+            },
+
+            addTimer(id) { this.timers.push(id); return id; },
+
+            switchRoom(roomKey) {
+                const room = STATE.rooms[roomKey];
+                if (!room) return;
+
+                this.stopAllTimers();
+                STATE.currentRoom = roomKey;
+                IMManager.selectedRoomBotId = null;
+
+                DesktopManager.focusWindow("chatRoom");
+                DesktopManager.renderRoomsList();
+
+                document.getElementById("chatRoomTitle").innerHTML = `<span>${room.icon || "💬"}</span> Room: ${DesktopManager.escapeHtml(room.title)}`;
+                document.getElementById("roomTypingStatus").innerText = "Connected to room.";
+                document.getElementById("roomModeBadge").innerText = `Mode: ${room.mode}`;
+
+                const log = document.getElementById("chatFeedLog");
+                log.innerHTML = "";
+                ChatRouter.printSystem(`*** You have entered "${room.title}" ***`);
+
+                this.renderRoomUsers(room);
+                this.setGameDeck(""); // Reset deck
+
+                switch (room.mode) {
+                    case "ambient":   this.initAmbient(room); break;
+                    case "quiz":      this.initQuiz(room); break;
+                    case "banter":    this.initBanter(room); break;
+                    case "wordwheel": this.initWordWheel(room); break;
+                    case "jeopardy":  this.initJeopardy(room); break;
+                    case "oracle":    this.initOracle(room); break;
+                    case "mud":       this.initMud(room); break;
+                    default:          this.initAmbient(room);
+                }
+            },
+
+            setGameDeck(html) {
+                const deck = document.getElementById("roomGameDeck");
+                if (!deck) return;
+                if (!html) { deck.style.display = "none"; deck.innerHTML = ""; }
+                else { deck.style.display = "block"; deck.innerHTML = html; }
+            },
+
+            renderRoomUsers(room) {
+                const ul = document.getElementById("roomPeopleList");
+                const bots = room.botIds || [];
+                document.getElementById("roomPeopleHeader").innerText = `People Here (${bots.length + 1})`;
+                ul.innerHTML = `<li class="room-user-entry" style="font-weight:bold; color:#cc0000;">😎 ${DesktopManager.escapeHtml(STATE.currentUser)}</li>`;
+
+                bots.forEach((botId) => {
+                    const bot = HOST_CONFIG.BOT_PROFILES[botId];
+                    if (!bot) return;
+                    const li = document.createElement("li");
+                    li.className = "room-user-entry";
+                    li.style.color = bot.color;
+                    li.title = "Double-click or click 'Send IM' for private chat";
+                    li.innerText = `💬 ${bot.displayName}`;
+                    li.onclick = () => {
+                        IMManager.selectedRoomBotId = botId;
+                        ul.querySelectorAll("li").forEach((n) => (n.style.background = ""));
+                        li.style.background = "#dcdcdc";
+                    };
+                    li.ondblclick = () => IMManager.openWindow(botId);
+                    ul.appendChild(li);
+                });
+            },
+
+            getRoomBot(room, index = 0) {
+                const ids = room.botIds || [];
+                return HOST_CONFIG.BOT_PROFILES[ids[index % Math.max(1, ids.length)]] || { displayName: "HostBot", color: "#000080" };
+            },
+
+            viewRoomInfo() {
+                const r = STATE.rooms[STATE.currentRoom];
+                if (!r) return;
+                document.getElementById("modalTitle").innerText = `Room Info: ${r.shortName || r.title}`;
+                document.getElementById("modalBody").innerHTML = `
+                    <p style="margin-top:0;"><strong>${DesktopManager.escapeHtml(r.title)}</strong> (${r.mode})</p>
+                    <p>${DesktopManager.escapeHtml(r.description || "")}</p>
+                `;
+                document.getElementById("modalFooter").innerHTML = `<button class="btn-retro" onclick="DesktopManager.closeModal()">OK</button>`;
+                document.getElementById("retroModalBackdrop").style.display = "flex";
+            },
+
+            /* --- MODE 1: AMBIENT --- */
+            initAmbient(room) {
+                const lines = (room.data && room.data.lines) || [];
+                this.addTimer(setInterval(() => {
+                    if (STATE.currentRoom !== room.id) return;
+                    const online = (room.botIds || []).filter((id) => HOST_CONFIG.BOT_PROFILES[id]?.status !== "offline");
+                    if (!online.length || Math.random() < 0.35) return;
+                    const bot = HOST_CONFIG.BOT_PROFILES[online[Math.floor(Math.random() * online.length)]];
+                    const pool = lines.length ? lines : (bot.ambientLines || []);
+                    if (!pool.length) return;
+                    ChatRouter.printMessage(bot.displayName, BotAI.interpolate(pool[Math.floor(Math.random() * pool.length)]), bot.color);
+                }, 5500));
+            },
+
+            /* --- MODE 2: UNIFIED QUIZ (FREE-TYPE & A/B/C/D MULTIPLE CHOICE) --- */
+            initQuiz(room) {
+                const cfg = room.data || {};
+                const hostBot = this.getRoomBot(room, 0);
+                const rivalBot = this.getRoomBot(room, 1);
+
+                this.activeData = {
+                    index: 0,
+                    currentQ: null,
+                    roundActive: false,
+                    questions: cfg.questions ? [...cfg.questions] : []
+                };
+
+                ChatRouter.printSystem(`${hostBot.displayName} started a ${cfg.inputMode === "choice" ? "Multiple Choice (A/B/C/D)" : "Speed Free-Type"} Quiz!`);
+
+                const nextQuestion = () => {
+                    if (STATE.currentRoom !== room.id) return;
+                    let qObj = null;
+
+                    if (cfg.generator && cfg.generator.type === "math") {
+                        const ops = cfg.generator.ops || ["*"];
+                        const op = ops[Math.floor(Math.random() * ops.length)];
+                        const min = cfg.generator.min || 2, max = cfg.generator.max || 12;
+                        let a = Math.floor(Math.random() * (max - min + 1)) + min;
+                        let b = Math.floor(Math.random() * (max - min + 1)) + min;
+                        if (op === "-" && b > a) [a, b] = [b, a];
+                        const ans = op === "*" ? a * b : op === "+" ? a + b : a - b;
+                        qObj = { q: `What is <b>${a} ${op === "*" ? "×" : op} ${b}</b>?`, answer: String(ans), aliases: [], points: 10 };
+                    } else if (this.activeData.questions.length) {
+                        if (this.activeData.index >= this.activeData.questions.length) {
+                            this.activeData.index = 0;
+                            ChatRouter.printSystem("🔄 End of question deck reached! Looping back to Question 1.");
+                        }
+                        qObj = this.activeData.questions[this.activeData.index++];
+                    }
+
+                    if (!qObj) return;
+                    this.activeData.currentQ = qObj;
+                    this.activeData.roundActive = true;
+
+                    let msg = `⚡ QUESTION: ${qObj.q}`;
+                    if (qObj.choices) {
+                        const opts = Object.entries(qObj.choices).map(([k, v]) => `<b>${k})</b> ${DesktopManager.escapeHtml(v)}`).join(" &nbsp;|&nbsp; ");
+                        msg += `<br>${opts}`;
+                        this.setGameDeck(`
+                            <div><strong>Quick Answer (or type A / B / C / D):</strong></div>
+                            <div class="game-action-strip">
+                                ${Object.keys(qObj.choices).map((k) => `<button class="btn-retro" onclick="RoomEngine.submitQuizChoice('${k}')">${k}: ${DesktopManager.escapeHtml(qObj.choices[k])}</button>`).join("")}
+                                <button class="btn-toolbar" style="margin-left:auto;" onclick="RoomEngine.skipQuizQuestion()">Skip ⏭</button>
+                            </div>
+                        `);
+                    } else {
+                        this.setGameDeck(`
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <span><strong>Free-Type Sprint:</strong> Type your answer in the chat box below!</span>
+                                <button class="btn-toolbar" onclick="RoomEngine.skipQuizQuestion()">Skip ⏭</button>
+                            </div>
+                        `);
+                    }
+
+                    ChatRouter.printHtmlBanner(hostBot.displayName, msg, hostBot.color);
+
+                    this.activeData.qTimer = this.addTimer(setTimeout(() => {
+                        if (!this.activeData.roundActive || STATE.currentRoom !== room.id) return;
+                        this.activeData.roundActive = false;
+                        STATE.streak = 0;
+                        const correctDisplay = qObj.choices && qObj.choices[qObj.answer] ? `${qObj.answer} (${qObj.choices[qObj.answer]})` : qObj.answer;
+                        ChatRouter.printMessage(rivalBot.displayName, `Time's up! The answer is ${correctDisplay}!`, rivalBot.color);
+                        if (qObj.explanation) ChatRouter.printSystem(`💡 ${qObj.explanation}`);
+                        this.addTimer(setTimeout(nextQuestion, 3200));
+                    }, cfg.timeLimitMs || 10000));
+                };
+
+                this.activeData.nextFn = nextQuestion;
+                this.addTimer(setTimeout(nextQuestion, 1000));
+            },
+
+            submitQuizChoice(choiceLetter) {
+                if (!this.activeData.roundActive) return;
+                ChatRouter.handleDirectCommand(choiceLetter);
+            },
+
+            skipQuizQuestion() {
+                if (!this.activeData.currentQ) return;
+                clearTimeout(this.activeData.qTimer);
+                this.activeData.roundActive = false;
+                ChatRouter.printSystem(`⏭ Question skipped. Answer was: ${this.activeData.currentQ.answer}`);
+                this.addTimer(setTimeout(() => this.activeData.nextFn && this.activeData.nextFn(), 1200));
+            },
+
+            handleQuizInput(room, raw) {
+                if (!this.activeData.roundActive || !this.activeData.currentQ) return;
+                const q = this.activeData.currentQ;
+                const norm = raw.toLowerCase().trim();
+                const valid = [String(q.answer).toLowerCase(), ...(q.aliases || []).map((a) => String(a).toLowerCase())];
+                if (q.choices && q.choices[q.answer]) valid.push(String(q.choices[q.answer]).toLowerCase());
+
+                if (valid.includes(norm)) {
+                    clearTimeout(this.activeData.qTimer);
+                    this.activeData.roundActive = false;
+                    STATE.streak += 1;
+                    const pts = (q.points || 10) + (STATE.streak > 1 ? (STATE.streak - 1) * 5 : 0);
+                    STATE.score += pts;
+                    ChatRouter.updateScoreHud();
+
+                    ChatRouter.printSystem(`🎉 Correct! +${pts} pts (Streak: ${STATE.streak}x) | Total Score: ${STATE.score}`);
+                    if (q.explanation) ChatRouter.printSystem(`💡 ${q.explanation}`);
+                    this.addTimer(setTimeout(() => this.activeData.nextFn && this.activeData.nextFn(), 2600));
+                }
+            },
+
+            /* --- MODE 3: BANTER (FACTS, HUMOR & SOURCED CARDS) --- */
+            initBanter(room) {
+                const cfg = room.data || {};
+                const deck = cfg.deck || [];
+                this.activeData = { index: 0, paused: false, lastCard: null, deck };
+
+                const renderDeckControls = () => {
+                    this.setGameDeck(`
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+                            <span><strong>Fact &amp; Humor Feed:</strong> ${this.activeData.index}/${deck.length} shown</span>
+                            <div style="display:flex; gap:4px;">
+                                <button class="btn-toolbar" onclick="RoomEngine.showNextBanterCard()">Next Fact ⏭</button>
+                                <button class="btn-toolbar" onclick="RoomEngine.showBanterSource()">Show Source 📚</button>
+                                <button class="btn-toolbar" onclick="RoomEngine.toggleBanterPause()">${this.activeData.paused ? "▶ Resume" : "⏸ Pause"}</button>
+                            </div>
+                        </div>
+                    `);
+                };
+
+                this.activeData.renderControls = renderDeckControls;
+                renderDeckControls();
+
+                if (!deck.length) {
+                    ChatRouter.printSystem("This banter room has an empty deck.");
+                    return;
+                }
+
+                this.addTimer(setTimeout(() => this.showNextBanterCard(), 700));
+                this.addTimer(setInterval(() => {
+                    if (!this.activeData.paused && STATE.currentRoom === room.id) {
+                        this.showNextBanterCard();
+                    }
+                }, cfg.intervalMs || 9500));
+            },
+
+            showNextBanterCard() {
+                const room = STATE.rooms[STATE.currentRoom];
+                if (!room || room.mode !== "banter" || !this.activeData.deck.length) return;
+                if (this.activeData.index >= this.activeData.deck.length) {
+                    this.activeData.index = 0;
+                    ChatRouter.printSystem("🔄 Cycling back to the start of the Fact & Humor deck!");
+                }
+                const card = this.activeData.deck[this.activeData.index++];
+                this.activeData.lastCard = card;
+                if (this.activeData.renderControls) this.activeData.renderControls();
+
+                const bot = HOST_CONFIG.BOT_PROFILES[card.bot] || this.getRoomBot(room, 0);
+                ChatRouter.printMessage(bot.displayName, card.text, bot.color);
+
+                if (card.followup) {
+                    const roomAtPost = STATE.currentRoom;
+                    this.addTimer(setTimeout(() => {
+                        if (STATE.currentRoom !== roomAtPost) return;
+                        const fb = HOST_CONFIG.BOT_PROFILES[card.followupBot] || this.getRoomBot(room, 1);
+                        ChatRouter.printMessage(fb.displayName, card.followup, fb.color);
+                    }, 2200));
+                }
+            },
+
+            showBanterSource() {
+                const c = this.activeData.lastCard;
+                ChatRouter.printSystem(c && c.source ? `📚 Source: ${c.source}` : "📚 No source cited for the current card.");
+            },
+
+            toggleBanterPause() {
+                this.activeData.paused = !this.activeData.paused;
+                if (this.activeData.renderControls) this.activeData.renderControls();
+                ChatRouter.printSystem(this.activeData.paused ? "⏸ Auto-feed paused." : "▶ Auto-feed resumed.");
+            },
+
+            /* --- MODE 4: WHEEL & HANGMAN --- */
+            initWordWheel(room) {
+                const cfg = room.data || {};
+                const puzzles = cfg.puzzles || [{ category: "Retro", phrase: "AOL INSTANT MESSENGER", hint: "Classic 90s chat app" }];
+                const hostBot = this.getRoomBot(room, 0);
+
+                this.activeData = {
+                    puzzles, index: 0, maxMisses: cfg.maxMisses || 6,
+                    misses: 0, guessed: new Set(), spinValue: 250, puzzle: null, solved: false
+                };
+
+                const loadPuzzle = () => {
+                    if (STATE.currentRoom !== room.id) return;
+                    if (this.activeData.index >= puzzles.length) this.activeData.index = 0;
+                    const p = puzzles[this.activeData.index++];
+                    this.activeData.puzzle = { ...p, upper: p.phrase.toUpperCase() };
+                    this.activeData.misses = 0;
+                    this.activeData.guessed = new Set();
+                    this.activeData.spinValue = 250;
+                    this.activeData.solved = false;
+
+                    ChatRouter.printMessage(hostBot.displayName, `🎡 New Puzzle! Category: <b>${DesktopManager.escapeHtml(p.category)}</b> — Guess a single letter (A–Z) or type the full phrase!`, hostBot.color);
+                    this.renderWordWheelBoard();
+                };
+
+                this.activeData.loadPuzzle = loadPuzzle;
+                loadPuzzle();
+            },
+
+            renderWordWheelBoard() {
+                const d = this.activeData;
+                if (!d.puzzle) return;
+                const masked = d.puzzle.upper.split("").map((ch) => {
+                    if (ch === " ") return " &nbsp; ";
+                    return d.guessed.has(ch) || d.solved ? ch : "_";
+                }).join(" ");
+
+                const wrongLetters = Array.from(d.guessed).filter((l) => !d.puzzle.upper.includes(l)).join(" ");
+                this.setGameDeck(`
+                    <div class="puzzle-board">${masked}</div>
+                    <div style="display:flex; justify-content:space-between; margin-top:4px; align-items:center; flex-wrap:wrap; gap:4px;">
+                        <span><strong>Cat:</strong> ${DesktopManager.escapeHtml(d.puzzle.category)} | <strong>Spin:</strong> $${d.spinValue} | <strong>Misses:</strong> ${d.misses}/${d.maxMisses} ${wrongLetters ? `[${wrongLetters}]` : ""}</span>
+                        <div style="display:flex; gap:4px;">
+                            <button class="btn-toolbar" onclick="RoomEngine.spinWheel()">🎡 Spin</button>
+                            <button class="btn-toolbar" onclick="RoomEngine.showWheelHint()">💡 Hint</button>
+                            <button class="btn-toolbar" onclick="RoomEngine.activeData.loadPuzzle()">Next Puzzle ⏭</button>
+                        </div>
+                    </div>
+                `);
+            },
+
+            spinWheel() {
+                const wedges = [100, 150, 200, 300, 450, 600, 800, 1000];
+                this.activeData.spinValue = wedges[Math.floor(Math.random() * wedges.length)];
+                ChatRouter.printSystem(`🎡 Wheel landed on $${this.activeData.spinValue} per letter!`);
+                this.renderWordWheelBoard();
+            },
+
+            showWheelHint() {
+                const p = this.activeData.puzzle;
+                ChatRouter.printSystem(p && p.hint ? `💡 Hint: ${p.hint}` : "💡 No hint available.");
+            },
+
+            handleWordWheelInput(room, raw) {
+                const d = this.activeData;
+                if (!d.puzzle || d.solved) return;
+                const clean = raw.toUpperCase().trim();
+                const hostBot = this.getRoomBot(room, 0);
+
+                if (clean === "SPIN") { this.spinWheel(); return; }
+                if (clean === "HINT") { this.showWheelHint(); return; }
+
+                // Single letter guess
+                if (/^[A-Z]$/.test(clean)) {
+                    if (d.guessed.has(clean)) {
+                        ChatRouter.printSystem(`Letter '${clean}' was already guessed!`);
+                        return;
+                    }
+                    d.guessed.add(clean);
+                    const count = d.puzzle.upper.split("").filter((c) => c === clean).length;
+                    if (count > 0) {
+                        const pts = Math.round((d.spinValue * count) / 10);
+                        STATE.score += pts;
+                        ChatRouter.updateScoreHud();
+                        ChatRouter.printMessage(hostBot.displayName, `Yes! There ${count === 1 ? "is 1" : "are " + count} '${clean}'! (+${pts} pts)`, hostBot.color);
+
+                        const allRevealed = d.puzzle.upper.split("").every((c) => c === " " || d.guessed.has(c));
+                        if (allRevealed) {
+                            d.solved = true;
+                            STATE.score += 50;
+                            ChatRouter.updateScoreHud();
+                            ChatRouter.printSystem(`🎉 Puzzle Solved: "${d.puzzle.phrase}" (+50 Bonus Pts)!`);
+                            this.addTimer(setTimeout(() => d.loadPuzzle(), 3000));
+                        }
+                    } else {
+                        d.misses += 1;
+                        ChatRouter.printMessage(hostBot.displayName, `Sorry, no '${clean}'! (Miss ${d.misses}/${d.maxMisses})`, hostBot.color);
+                        if (d.misses >= d.maxMisses) {
+                            d.solved = true;
+                            ChatRouter.printSystem(`💀 Out of guesses! The phrase was: "${d.puzzle.phrase}"`);
+                            this.addTimer(setTimeout(() => d.loadPuzzle(), 3200));
+                        }
+                    }
+                    this.renderWordWheelBoard();
+                    return;
+                }
+
+                // Full phrase solve attempt
+                if (clean === d.puzzle.upper) {
+                    d.solved = true;
+                    STATE.score += 75;
+                    ChatRouter.updateScoreHud();
+                    this.renderWordWheelBoard();
+                    ChatRouter.printSystem(`🏆 INCREDIBLE SOLVE! "${d.puzzle.phrase}" (+75 pts)!`);
+                    this.addTimer(setTimeout(() => d.loadPuzzle(), 3000));
+                } else {
+                    d.misses += 1;
+                    ChatRouter.printMessage(hostBot.displayName, `Not quite "${raw}"! (Miss ${d.misses}/${d.maxMisses})`, hostBot.color);
+                    if (d.misses >= d.maxMisses) {
+                        d.solved = true;
+                        ChatRouter.printSystem(`💀 Out of guesses! The phrase was: "${d.puzzle.phrase}"`);
+                        this.addTimer(setTimeout(() => d.loadPuzzle(), 3200));
+                    }
+                    this.renderWordWheelBoard();
+                }
+            },
+
+            /* --- MODE 5: JEOPARDY! --- */
+            initJeopardy(room) {
+                const cats = (room.data && room.data.categories) || [];
+                const hostBot = this.getRoomBot(room, 0);
+                this.activeData = { categories: cats, used: new Set(), activeClue: null };
+
+                this.renderJeopardyBoard();
+                ChatRouter.printMessage(hostBot.displayName, "Welcome to AIM Jeopardy! Click any dollar tile above to reveal a clue, then type your answer!", hostBot.color);
+            },
+
+            renderJeopardyBoard() {
+                const cats = this.activeData.categories || [];
+                if (!cats.length) return;
+                const maxRows = Math.max(...cats.map((c) => (c.clues || []).length));
+                let gridHtml = `<div class="jeopardy-grid" style="grid-template-columns: repeat(${cats.length}, 1fr);">`;
+
+                cats.forEach((c) => {
+                    gridHtml += `<div class="jeopardy-cat">${DesktopManager.escapeHtml(c.name)}</div>`;
+                });
+
+                for (let r = 0; r < maxRows; r++) {
+                    cats.forEach((c, ci) => {
+                        const clue = c.clues[r];
+                        const key = `${ci}_${r}`;
+                        if (!clue) {
+                            gridHtml += `<div class="jeopardy-tile used">—</div>`;
+                        } else if (this.activeData.used.has(key)) {
+                            gridHtml += `<div class="jeopardy-tile used">✓</div>`;
+                        } else {
+                            gridHtml += `<div class="jeopardy-tile" onclick="RoomEngine.pickJeopardyTile(${ci}, ${r})">$${clue.value}</div>`;
+                        }
+                    });
+                }
+                gridHtml += `</div>`;
+                this.setGameDeck(gridHtml);
+            },
+
+            pickJeopardyTile(ci, ri) {
+                const room = STATE.rooms[STATE.currentRoom];
+                const key = `${ci}_${ri}`;
+                if (this.activeData.used.has(key) || this.activeData.activeClue) return;
+
+                const cat = this.activeData.categories[ci];
+                const clue = cat.clues[ri];
+                const hostBot = this.getRoomBot(room, 0);
+                const rivalBot = this.getRoomBot(room, 1);
+
+                this.activeData.used.add(key);
+                this.activeData.activeClue = { clue, catName: cat.name };
+                this.renderJeopardyBoard();
+
+                ChatRouter.printHtmlBanner(hostBot.displayName, `<b>[${cat.name} for $${clue.value}]</b> ${clue.q}`, hostBot.color);
+
+                this.activeData.clueTimer = this.addTimer(setTimeout(() => {
+                    if (!this.activeData.activeClue || STATE.currentRoom !== room.id) return;
+                    const ans = clue.answers[0];
+                    this.activeData.activeClue = null;
+                    ChatRouter.printMessage(rivalBot.displayName, `Beep! What is "${ans}"?`, rivalBot.color);
+                    ChatRouter.printSystem("Pick another tile from the board above!");
+                }, 12000));
+            },
+
+            handleJeopardyInput(room, raw) {
+                const active = this.activeData.activeClue;
+                const hostBot = this.getRoomBot(room, 0);
+                if (!active) {
+                    ChatRouter.printSystem("Click a dollar tile on the Jeopardy board above first!");
+                    return;
+                }
+
+                // Strip optional "what is " / "who is " / "?"
+                const cleaned = raw.toLowerCase().trim()
+                    .replace(/^(what|who|where|when)\s+(is|are|was|were)\s+/i, "")
+                    .replace(/[?!.]+$/g, "")
+                    .trim();
+
+                const accepted = (active.clue.answers || []).map((a) => a.toLowerCase().trim());
+                clearTimeout(this.activeData.clueTimer);
+                this.activeData.activeClue = null;
+
+                if (accepted.includes(cleaned)) {
+                    STATE.score += active.clue.value;
+                    ChatRouter.updateScoreHud();
+                    ChatRouter.printMessage(hostBot.displayName, `Correct, ${STATE.currentUser}! +$${active.clue.value}! (Total Score: ${STATE.score})`, hostBot.color);
+                } else {
+                    STATE.score = Math.max(0, STATE.score - Math.round(active.clue.value / 2));
+                    ChatRouter.updateScoreHud();
+                    ChatRouter.printMessage(hostBot.displayName, `Ooh, sorry! We were looking for: "${active.clue.answers[0]}".`, hostBot.color);
+                }
+
+                if (this.activeData.used.size >= this.activeData.categories.reduce((acc, c) => acc + c.clues.length, 0)) {
+                    ChatRouter.printSystem(`🏆 Board Cleared! Final Score: ${STATE.score}. Re-entering room resets the board!`);
+                }
+            },
+
+            /* --- MODE 6: ORACLE (MAGIC 8-BALL & MADAME ZOLTAR FORTUNE PARLOR) --- */
+            initOracle(room) {
+                const hostBot = this.getRoomBot(room, 0);
+                this.setGameDeck(`
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+                        <span><strong>Mystic Parlor:</strong> Type a Yes/No question to shake the 8-Ball, or pick a reading:</span>
+                        <div style="display:flex; gap:4px;">
+                            <button class="btn-toolbar" onclick="RoomEngine.oracleAction('8ball')">🎱 Shake 8-Ball</button>
+                            <button class="btn-toolbar" onclick="RoomEngine.oracleAction('tarot')">🔮 Draw Tarot</button>
+                            <button class="btn-toolbar" onclick="RoomEngine.oracleAction('fortune')">✨ Fortune</button>
+                        </div>
+                    </div>
+                `);
+                ChatRouter.printMessage(hostBot.displayName, "Welcome, seeker... Ask any yes/no question into the mist, or click Draw Tarot / Fortune above.", hostBot.color);
+            },
+
+            oracleAction(type, userQuestion = "") {
+                const room = STATE.rooms[STATE.currentRoom];
+                if (!room || room.mode !== "oracle") return;
+                const d = room.data || {};
+                const hostBot = this.getRoomBot(room, 0);
+
+                if (type === "tarot" && d.tarotCards && d.tarotCards.length) {
+                    const card = d.tarotCards[Math.floor(Math.random() * d.tarotCards.length)];
+                    ChatRouter.printMessage(hostBot.displayName, `🔮 You drew <b>${card.card}</b> — ${card.meaning}`, hostBot.color);
+                } else if (type === "fortune" && d.fortunes && d.fortunes.length) {
+                    const f = d.fortunes[Math.floor(Math.random() * d.fortunes.length)];
+                    ChatRouter.printMessage(hostBot.displayName, f, hostBot.color);
+                } else {
+                    const pool = d.eightBall || ["🎱 Signs point to yes."];
+                    const ans = pool[Math.floor(Math.random() * pool.length)];
+                    const prefix = userQuestion ? `Regarding "<i>${DesktopManager.escapeHtml(userQuestion)}</i>"... ` : "";
+                    ChatRouter.printMessage(hostBot.displayName, prefix + ans, hostBot.color);
+                }
+            },
+
+            /* --- MODE 7: PER-CARTRIDGE MUD ADVENTURE --- */
+            initMud(room) {
+                const world = room.data || {};
+                if (!STATE.mudStates[room.id]) {
+                    STATE.mudStates[room.id] = { room: world.startRoom || "start", inventory: [], flags: {} };
+                }
+
+                this.setGameDeck(`
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
+                        <span><strong>MUD Quick Controls:</strong></span>
+                        <div style="display:flex; gap:3px; flex-wrap:wrap;">
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('go north')">N</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('go south')">S</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('go east')">E</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('go west')">W</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('look')">Look</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('inv')">Inv</button>
+                            <button class="btn-toolbar" onclick="ChatRouter.handleDirectCommand('help')">Help</button>
+                        </div>
+                    </div>
+                `);
+
+                const dm = this.getRoomBot(room, 0);
+                const mudState = STATE.mudStates[room.id];
+                const cur = world.rooms && world.rooms[mudState.room];
+                ChatRouter.printMessage(dm.displayName, "Welcome to the MUD Adventure! Use commands or the compass buttons above.", dm.color);
+                if (cur) ChatRouter.printSystem(`[${cur.name}] ${cur.desc}`);
+            },
+
+            handleMudCommand(room, raw) {
+                const world = room.data || {};
+                const mudState = STATE.mudStates[room.id];
+                if (!world.rooms || !mudState) return "This MUD cartridge has no world data.";
+
+                const clean = raw.toLowerCase().trim();
+                const aliases = { n: "go north", s: "go south", e: "go east", w: "go west", north: "go north", south: "go south", east: "go east", west: "go west" };
+                const norm = aliases[clean] || clean;
+                const curRoom = world.rooms[mudState.room];
+
+                if (norm === "help" || norm === "?") {
+                    return "Commands: LOOK (L), GO NORTH/SOUTH/EAST/WEST (N/S/E/W), INVENTORY (INV), TAKE <item>, OPEN <object>, PLAY GAME.";
+                }
+                if (norm === "look" || norm === "l") {
+                    return `${curRoom.desc} ${curRoom.lookDetail || ""}`;
+                }
+                if (norm === "inventory" || norm === "inv") {
+                    return mudState.inventory.length ? `Inventory: ${mudState.inventory.join(", ")}` : "Your inventory is empty.";
+                }
+                if (norm.startsWith("go ")) {
+                    const dir = norm.slice(3).trim();
+                    if (curRoom.exits && curRoom.exits[dir]) {
+                        mudState.room = curRoom.exits[dir];
+                        const nextR = world.rooms[mudState.room];
+                        return `You move ${dir.toUpperCase()} into [${nextR.name}].\n${nextR.desc}`;
+                    }
+                    return `No exit leads ${dir.toUpperCase()} from here.`;
+                }
+                if (curRoom.actions && curRoom.actions[norm]) {
+                    const act = curRoom.actions[norm];
+                    if (act.flag && mudState.flags[act.flag]) return act.already || "Already completed.";
+                    if (act.giveItem) {
+                        if (mudState.inventory.includes(act.giveItem)) return act.already || "You already have that.";
+                        mudState.inventory.push(act.giveItem);
+                    }
+                    if (act.requireItem && !mudState.inventory.includes(act.requireItem)) {
+                        return act.fail || "You are missing a required item.";
+                    }
+                    if (act.flag) mudState.flags[act.flag] = true;
+                    if (act.bonus) {
+                        STATE.score += act.bonus;
+                        ChatRouter.updateScoreHud();
+                    }
+                    return act.bonus ? `${act.success} (+${act.bonus} Points!)` : act.success;
+                }
+                return "Unknown adventure command. Type 'HELP' for options.";
+            }
+        };
+
+        const ChatRouter = {
+            printMessage(sender, rawText, color = "#000080") {
+                const feed = document.getElementById("chatFeedLog");
+                if (!feed) return;
+                const row = document.createElement("div");
+                row.className = "msg-row";
+                row.innerHTML = `<span style="font-weight:bold; color:${color};">${DesktopManager.escapeHtml(sender)}:</span> <span>${DesktopManager.sanitizeRichText(rawText)}</span>`;
+                feed.appendChild(row);
+                feed.scrollTop = feed.scrollHeight;
+            },
+
+            printHtmlBanner(sender, safeHtml, color = "#000080") {
+                const feed = document.getElementById("chatFeedLog");
+                if (!feed) return;
+                const row = document.createElement("div");
+                row.className = "game-banner-msg";
+                row.innerHTML = `<span style="font-weight:bold; color:${color};">${DesktopManager.escapeHtml(sender)}:</span> ${safeHtml}`;
+                feed.appendChild(row);
+                feed.scrollTop = feed.scrollHeight;
+            },
+
+            printSystem(text, isWarn = false) {
+                const feed = document.getElementById("chatFeedLog");
+                if (!feed) return;
+                const row = document.createElement("div");
+                row.className = "msg-row " + (isWarn ? "warn-msg" : "system-msg");
+                row.innerText = text;
+                feed.appendChild(row);
+                feed.scrollTop = feed.scrollHeight;
+            },
+
+            clearRoomLog() {
+                const feed = document.getElementById("chatFeedLog");
+                if (feed) feed.innerHTML = "";
+                this.printSystem("*** Chat log cleared ***");
+            },
+
+            updateScoreHud() {
+                const el = document.getElementById("hudScoreBadge");
+                if (el) el.innerText = `Score: ${STATE.score}`;
+            },
+
+            resetWarnings() {
+                STATE.warnPercentage = 0;
+                const meter = document.getElementById("warnDisplayMeter");
+                if (meter) meter.innerText = "Warn: 0%";
+                this.printSystem("Your warning level has been reset to 0% by Room Admin.");
+            },
+
+            passesSafetyFilter(rawText, warnCallback) {
+                const lower = rawText.toLowerCase();
+                if (!HOST_CONFIG.RESTRICTED_WORDS.some((w) => lower.includes(w))) return true;
+
+                STATE.warnPercentage = Math.min(100, STATE.warnPercentage + 25);
+                const meter = document.getElementById("warnDisplayMeter");
+                if (meter) meter.innerText = `Warn: ${STATE.warnPercentage}%`;
+
+                warnCallback("⚠️ K-12 Safety Warning: Please keep all messages friendly and respectful.");
+                if (STATE.warnPercentage >= 100) {
+                    warnCallback("⛔ Auto-Moderation Alert: Disconnecting due to 100% Warning Level.");
+                    setTimeout(() => DesktopManager.signOff("Disconnected by AOL Auto-Moderation (Warn Level reached 100%)."), 1800);
+                }
+                return false;
+            },
+
+            handleDirectCommand(cmdText) {
+                this.processText(cmdText);
+            },
+
+            submitRoomInput() {
+                const input = document.getElementById("chatBoxMessageInput");
+                if (!input) return;
+                const raw = input.value.trim();
+                if (!raw) return;
+                input.value = "";
+                this.processText(raw);
+            },
+
+            processText(raw) {
+                if (!this.passesSafetyFilter(raw, (msg) => this.printSystem(msg, true))) return;
+                this.printMessage(STATE.currentUser, raw, "#cc0000");
+
+                const room = STATE.rooms[STATE.currentRoom];
+                if (!room) return;
+
+                const lower = raw.toLowerCase().trim();
+                switch (room.mode) {
+                    case "ambient":
+                        BotAI.scheduleAmbientReply(room, raw);
+                        break;
+                    case "quiz":
+                        RoomEngine.handleQuizInput(room, raw);
+                        break;
+                    case "banter":
+                        if (lower === "next") RoomEngine.showNextBanterCard();
+                        else if (lower === "source") RoomEngine.showBanterSource();
+                        else if (lower === "pause" || lower === "resume") RoomEngine.toggleBanterPause();
+                        break;
+                    case "wordwheel":
+                        RoomEngine.handleWordWheelInput(room, raw);
+                        break;
+                    case "jeopardy":
+                        RoomEngine.handleJeopardyInput(room, raw);
+                        break;
+                    case "oracle":
+                        if (/tarot|card/i.test(lower)) RoomEngine.oracleAction("tarot");
+                        else if (/fortune|horoscope|daily/i.test(lower)) RoomEngine.oracleAction("fortune");
+                        else RoomEngine.oracleAction("8ball", raw);
+                        break;
+                    case "mud":
+                        setTimeout(() => {
+                            if (STATE.currentRoom !== room.id) return;
+                            const dm = RoomEngine.getRoomBot(room, 0);
+                            this.printMessage(dm.displayName, RoomEngine.handleMudCommand(room, raw), dm.color);
+                        }, 300);
+                        break;
+                }
+            }
+        };
+    </script>
+
+    <!-- =====================================================================
+         MODULE 5: HOST CARTRIDGE STUDIO (PASTE / PREVIEW / MASTER AI PROMPTS)
+         ===================================================================== -->
+    <script>
+        const StudioManager = {
+            MASTER_PROMPTS: {
+                quiz_choice: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Quiz Chat Room using Multiple Choice (A/B/C/D).
+Topic & Criteria: "${topic || "1990s Video Games & Tech"}"
+Requirements:
+- Output ONLY a single valid JSON code block (no extra prose, no trailing commas).
+- Include 20 to 50 high-quality questions with clear choices A, B, C, D, the single correct letter in "answer", optional accepted "aliases", and a short fun "explanation".
+- Follow this EXACT schema:
+{
+  "id": "custom_quiz_${Date.now().toString().slice(-4)}",
+  "title": "${topic || "Custom Quiz Room"}",
+  "shortName": "${(topic || "Custom Quiz").slice(0, 18)}",
+  "icon": "📀",
+  "mode": "quiz",
+  "description": "Multiple choice A/B/C/D trivia about ${topic || "your topic"}.",
+  "bots": [
+    { "id": "QuizHost_Bot", "displayName": "QuizHost_Bot", "color": "#800080", "bio": "Hosting ${topic || "quiz"} trivia!" },
+    { "id": "Rival_99", "displayName": "Rival_99", "color": "#006666", "bio": "Fast trivia challenger." }
+  ],
+  "data": {
+    "inputMode": "choice",
+    "timeLimitMs": 12000,
+    "questions": [
+      {
+        "q": "Question text here?",
+        "choices": { "A": "Option 1", "B": "Option 2", "C": "Option 3", "D": "Option 4" },
+        "answer": "B",
+        "aliases": ["option 2"],
+        "points": 15,
+        "explanation": "Short fun fact explaining the answer."
+      }
+    ]
+  }
+}`,
+
+                quiz_free: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Free-Type Speed Quiz Chat Room (users type the exact answer).
+Topic & Criteria: "${topic || "World Capitals & Geography"}"
+Requirements:
+- Output ONLY a single valid JSON code block.
+- Keep answers concise (1–3 words or a number) and include common variations in "aliases".
+- Follow this EXACT schema:
+{
+  "id": "custom_speed_${Date.now().toString().slice(-4)}",
+  "title": "${topic || "Speed Quiz"}",
+  "shortName": "${(topic || "Speed Quiz").slice(0, 18)}",
+  "icon": "⚡",
+  "mode": "quiz",
+  "description": "Free-type speed quiz about ${topic || "your topic"}.",
+  "bots": [
+    { "id": "SpeedBot_3000", "displayName": "SpeedBot_3000", "color": "#800080" },
+    { "id": "Rival_99", "displayName": "Rival_99", "color": "#006666" }
+  ],
+  "data": {
+    "inputMode": "free",
+    "timeLimitMs": 10000,
+    "questions": [
+      {
+        "q": "Question text here?",
+        "answer": "short answer",
+        "aliases": ["alternate spelling"],
+        "points": 10,
+        "explanation": "Brief explanation."
+      }
+    ]
+  }
+}`,
+
+                banter: (topic) =>
+`Research and create a pure JSON Room Cartridge for an AIM "Banter: Facts & Humor" Chat Room.
+Search Criteria & Tone: "${topic || "100 surprising history facts with witty banter"}"
+Requirements:
+- Output ONLY a single valid JSON code block.
+- Base every fact on verifiable information and cite a brief "source" label for each entry.
+- Give each item a funny or punchy "followup" comment from the second bot.
+- Follow this EXACT schema:
+{
+  "id": "custom_banter_${Date.now().toString().slice(-4)}",
+  "title": "${(topic || "Facts & Humor Room").slice(0, 34)}",
+  "shortName": "${(topic || "Facts & Humor").slice(0, 18)}",
+  "icon": "🗞️",
+  "mode": "banter",
+  "description": "Sourced facts and witty bot banter on: ${topic || "custom topic"}.",
+  "bots": [
+    { "id": "FactFinder_99", "displayName": "FactFinder_99", "color": "#0044aa", "bio": "Dropping verified facts." },
+    { "id": "SnarkBot_98", "displayName": "SnarkBot_98", "color": "#006600", "bio": "Here for the jokes." }
+  ],
+  "data": {
+    "intervalMs": 9500,
+    "deck": [
+      {
+        "bot": "FactFinder_99",
+        "text": "Verified fact goes here.",
+        "source": "Brief source / publication name",
+        "followupBot": "SnarkBot_98",
+        "followup": "Witty reaction or humorous jab here."
+      }
+    ]
+  }
+}`,
+
+                wordwheel: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Wheel & Hangman Word Puzzle Room.
+Topic & Criteria: "${topic || "Classic 90s Movies & Quotes"}"
+Requirements:
+- Output ONLY a single valid JSON code block.
+- Use uppercase A-Z letters and spaces ONLY in "phrase" (no punctuation or numbers).
+- Include 20+ puzzles with a short "category" and "hint".
+- Follow this EXACT schema:
+{
+  "id": "custom_wheel_${Date.now().toString().slice(-4)}",
+  "title": "Wheel: ${topic || "Custom Phrases"}",
+  "shortName": "Wheel: ${(topic || "Custom").slice(0, 12)}",
+  "icon": "🎡",
+  "mode": "wordwheel",
+  "description": "Spin & guess letters for ${topic || "custom phrases"}.",
+  "bots": [
+    { "id": "Vanna_Bot", "displayName": "Vanna_Bot", "color": "#aa0077" }
+  ],
+  "data": {
+    "maxMisses": 6,
+    "puzzles": [
+      { "category": "Subcategory", "phrase": "EXAMPLE PHRASE HERE", "hint": "Short clue" }
+    ]
+  }
+}`,
+
+                jeopardy: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Jeopardy! Trivia Board Room.
+Topic & Criteria: "${topic || "Space, Retro Tech & Pop Culture"}"
+Requirements:
+- Output ONLY a single valid JSON code block.
+- Create 3 to 4 categories, each with 3 clues ($100, $200, $400) and concise lowercase accepted "answers".
+- Follow this EXACT schema:
+{
+  "id": "custom_jeop_${Date.now().toString().slice(-4)}",
+  "title": "Jeopardy: ${topic || "Custom Night"}",
+  "shortName": "Jeopardy Custom",
+  "icon": "🏆",
+  "mode": "jeopardy",
+  "description": "Jeopardy board covering ${topic || "custom categories"}.",
+  "bots": [
+    { "id": "Alex_TrebekBot", "displayName": "Alex_TrebekBot", "color": "#003399" },
+    { "id": "Ada_Lovelace", "displayName": "Ada_Lovelace", "color": "#006666" }
+  ],
+  "data": {
+    "categories": [
+      {
+        "name": "CATEGORY 1",
+        "clues": [
+          { "value": 100, "q": "Clue text here.", "answers": ["short answer"] },
+          { "value": 200, "q": "Clue text here.", "answers": ["short answer"] },
+          { "value": 400, "q": "Clue text here.", "answers": ["short answer"] }
+        ]
+      }
+    ]
+  }
+}`,
+
+                oracle: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Magic 8-Ball & Fortune Teller Parlor.
+Theme & Tone: "${topic || "Sarcastic 90s Cyber Mystic"}"
+Requirements:
+- Output ONLY a single valid JSON code block with 12 eightBall lines, 8 tarotCards, and 10 fortunes.
+- Follow this EXACT schema:
+{
+  "id": "custom_oracle_${Date.now().toString().slice(-4)}",
+  "title": "Oracle: ${topic || "Cyber Mystic"}",
+  "shortName": "Custom Oracle",
+  "icon": "🔮",
+  "mode": "oracle",
+  "description": "Themed 8-Ball & Tarot parlor: ${topic || "custom mystic"}.",
+  "bots": [
+    { "id": "Mystic_Bot", "displayName": "Mystic_Bot", "color": "#7b1fa2" }
+  ],
+  "data": {
+    "eightBall": ["🎱 Response 1", "🎱 Response 2"],
+    "tarotCards": [
+      { "card": "Card Name", "meaning": "Card reading meaning." }
+    ],
+    "fortunes": ["✨ Fortune prediction here."]
+  }
+}`,
+
+                mud: (topic) =>
+`Create a pure JSON Room Cartridge for an AIM Text RPG MUD Adventure Room.
+Setting & Quest: "${topic || "Haunted 1990s High School"}"
+Requirements:
+- Output ONLY a single valid JSON code block.
+- Create 4 interconnected rooms ("start", etc.) using exits "north", "south", "east", "west" and at least 1 collectible item + 1 locked puzzle action.
+- Follow this EXACT schema:
+{
+  "id": "custom_mud_${Date.now().toString().slice(-4)}",
+  "title": "MUD: ${topic || "Text Quest"}",
+  "shortName": "MUD: ${(topic || "Quest").slice(0, 12)}",
+  "icon": "⚔️",
+  "mode": "mud",
+  "description": "Text RPG quest: ${topic || "custom world"}.",
+  "bots": [
+    { "id": "QuestMaster", "displayName": "QuestMaster", "color": "#8b0000" }
+  ],
+  "data": {
+    "startRoom": "start",
+    "rooms": {
+      "start": {
+        "name": "Starting Room",
+        "desc": "Atmospheric room description mentioning exits.",
+        "exits": { "north": "room2" },
+        "lookDetail": "Extra clues on LOOK.",
+        "actions": {}
+      },
+      "room2": {
+        "name": "Second Room",
+        "desc": "Description here.",
+        "exits": { "south": "start" },
+        "lookDetail": "You spot a silver key.",
+        "actions": {
+          "take key": { "giveItem": "silver key", "success": "Picked up silver key!", "already": "Already have it.", "bonus": 15 }
+        }
+      }
+    }
+  }
+}`
+            },
+
+            open() {
+                let win = document.getElementById("studioWindow");
+                if (win) {
+                    DesktopManager.focusWindow("studio");
+                    return;
+                }
+
+                win = document.createElement("div");
+                win.id = "studioWindow";
+                win.className = "desktop-window bevel-out";
+                win.innerHTML = `
+                    <div class="title-bar">
+                        <div class="title-bar-text"><span>🛠️</span> Host Cartridge Studio (AI Prompt &amp; Room Loader)</div>
+                        <div class="title-bar-controls">
+                            <button onclick="DesktopManager.minimizeWindow('studio')">_</button>
+                            <button onclick="StudioManager.close()">X</button>
+                        </div>
+                    </div>
+
+                    <div class="studio-tabs">
+                        <div class="studio-tab active" data-tab="prompts" onclick="StudioManager.switchTab('prompts')">1. Master AI Prompts</div>
+                        <div class="studio-tab" data-tab="loader" onclick="StudioManager.switchTab('loader')">2. Paste &amp; Load Cartridge</div>
+                        <div class="studio-tab" data-tab="sheet" onclick="StudioManager.switchTab('sheet')">3. Quick Q&amp;A / Fact Sheet</div>
+                    </div>
+
+                    <!-- TAB 1: MASTER AI PROMPTS -->
+                    <div class="studio-panel active" id="studioPanel_prompts">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                            <label><strong>Room Type:</strong>
+                                <select id="promptTypeSelect" onchange="StudioManager.refreshPrompt()">
+                                    <option value="banter">Banter (Facts, Humor &amp; Sources)</option>
+                                    <option value="quiz_choice">Quiz (Multiple Choice A/B/C/D)</option>
+                                    <option value="quiz_free">Quiz (Free-Type Speed Answers)</option>
+                                    <option value="wordwheel">Wheel &amp; Hangman (Word Puzzles)</option>
+                                    <option value="jeopardy">Jeopardy! (Category × Dollar Board)</option>
+                                    <option value="oracle">Oracle (Magic 8-Ball &amp; Fortune Teller)</option>
+                                    <option value="mud">MUD Adventure (Text RPG Map)</option>
+                                </select>
+                            </label>
+                            <label style="flex:1; min-width:180px;"><strong>Your Search Criteria / Topic:</strong>
+                                <input type="text" id="promptTopicInput" style="width:100%;" placeholder="e.g. 100 funny space facts, or 90s Arcade Trivia..." oninput="StudioManager.refreshPrompt()">
+                            </label>
+                        </div>
+                        <div style="font-size:11px; color:#333;">Copy this prompt into any AI tool, then paste the AI's JSON output into Tab 2:</div>
+                        <textarea id="masterPromptOutput" class="bevel-in" style="flex:1; padding:6px; font-family:'Courier New', monospace; font-size:11px; resize:none;" readonly></textarea>
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span id="promptCopyStatus" style="color:#006600; font-weight:bold;"></span>
+                            <button class="btn-retro" onclick="StudioManager.copyPrompt()">📋 Copy Master Prompt</button>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: PASTE & LOAD JSON CARTRIDGE -->
+                    <div class="studio-panel" id="studioPanel_loader">
+                        <div style="font-size:11px;">Paste any Room Cartridge JSON below to test it live in your Buddy List, or wrap it as an HTML <code>&lt;script&gt;</code> tag for permanent GitHub hosting:</div>
+                        <textarea id="cartridgeJsonInput" class="bevel-in" style="flex:1; padding:6px; font-family:'Courier New', monospace; font-size:11px; resize:none;" placeholder='Paste JSON cartridge here... { "id": "my_room", "title": "...", "mode": "quiz", ... }'></textarea>
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                            <span id="loaderStatusMsg" style="font-size:11px; font-weight:bold;"></span>
+                            <div style="display:flex; gap:6px;">
+                                <button class="btn-retro" onclick="StudioManager.clearSaved()" title="Remove browser-saved custom rooms">Reset Custom</button>
+                                <button class="btn-retro" onclick="StudioManager.copyAsHtmlScriptTag()">Copy HTML Tag</button>
+                                <button class="btn-retro" onclick="StudioManager.loadFromTextarea()">▶ Load &amp; Play Now</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- TAB 3: QUICK SHEET IMPORTER (NO JSON NEEDED) -->
+                    <div class="studio-panel" id="studioPanel_sheet">
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <label><strong>Room Name:</strong> <input type="text" id="sheetRoomTitle" value="Custom Classroom Room" style="width:170px;"></label>
+                            <label><strong>Format:</strong>
+                                <select id="sheetModeSelect">
+                                    <option value="quiz_free">Quiz Lines (Question | Answer)</option>
+                                    <option value="quiz_choice">Quiz A/B/C/D (Question | A | B | C | D | CorrectLetter)</option>
+                                    <option value="banter">Fact/Humor Lines (Fact | Source | BotJoke)</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div style="font-size:11px; color:#333;">Paste 1 item per line separated by <code>|</code> (vertical pipe) — converts straight into a Cartridge!</div>
+                        <textarea id="sheetRowsInput" class="bevel-in" style="flex:1; padding:6px; font-family:'Courier New', monospace; font-size:11px; resize:none;" placeholder="What is the capital of France? | Paris&#10;What planet is the Red Planet? | Mars"></textarea>
+                        <div style="display:flex; justify-content:flex-end; gap:6px;">
+                            <button class="btn-retro" onclick="StudioManager.buildFromSheet()">⚡ Convert to Cartridge &amp; Preview</button>
+                        </div>
+                    </div>
+                `;
+
+                document.getElementById("desktopArea").appendChild(win);
+                DesktopManager.registerWindow("studio", win, "Cartridge Studio", "🛠️");
+                this.refreshPrompt();
+            },
+
+            close() {
+                const win = document.getElementById("studioWindow");
+                if (win) win.remove();
+                delete STATE.windowStates.studio;
+                DesktopManager.renderTaskbar();
+            },
+
+            switchTab(tabName) {
+                document.querySelectorAll(".studio-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabName));
+                document.querySelectorAll(".studio-panel").forEach((p) => p.classList.toggle("active", p.id === `studioPanel_${tabName}`));
+            },
+
+            refreshPrompt() {
+                const type = document.getElementById("promptTypeSelect").value;
+                const topic = document.getElementById("promptTopicInput").value.trim();
+                const fn = this.MASTER_PROMPTS[type];
+                document.getElementById("masterPromptOutput").value = fn ? fn(topic) : "";
+            },
+
+            copyPrompt() {
+                const box = document.getElementById("masterPromptOutput");
+                box.select();
+                navigator.clipboard?.writeText(box.value).catch(() => document.execCommand("copy"));
+                document.getElementById("promptCopyStatus").innerText = "✅ Master Prompt copied!";
+                setTimeout(() => {
+                    const el = document.getElementById("promptCopyStatus");
+                    if (el) el.innerText = "";
+                }, 2500);
+            },
+
+            loadFromTextarea() {
+                const raw = document.getElementById("cartridgeJsonInput").value.trim();
+                const status = document.getElementById("loaderStatusMsg");
+                try {
+                    // Strip optional ```json markdown fences if user copied whole block
+                    const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+                    const parsed = JSON.parse(cleaned);
+                    const registered = CartridgeLoader.registerCartridge(parsed, true);
+                    DesktopManager.renderRoomsList();
+                    DesktopManager.renderBuddyList();
+                    RoomEngine.switchRoom(registered.id);
+                    status.style.color = "#006600";
+                    status.innerText = `✅ Loaded "${registered.shortName || registered.title}"!`;
+                } catch (err) {
+                    status.style.color = "#b22222";
+                    status.innerText = "❌ Invalid JSON: " + err.message;
+                }
+            },
+
+            copyAsHtmlScriptTag() {
+                const raw = document.getElementById("cartridgeJsonInput").value.trim();
+                const status = document.getElementById("loaderStatusMsg");
+                try {
+                    const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+                    const parsed = JSON.parse(cleaned);
+                    const closeTag = "<" + "/script>";
+                    const htmlBlock = `<script type="application/json" class="room-cartridge">\n${JSON.stringify(parsed, null, 4)}\n${closeTag}`;
+                    navigator.clipboard?.writeText(htmlBlock).catch(() => {});
+                    status.style.color = "#006600";
+                    status.innerText = "✅ Copied <script> Cartridge tag! Paste into index.html CARTRIDGE BAY.";
+                } catch (err) {
+                    status.style.color = "#b22222";
+                    status.innerText = "❌ Fix JSON syntax before exporting: " + err.message;
+                }
+            },
+
+            clearSaved() {
+                CartridgeLoader.clearCustomCartridges();
+                DesktopManager.renderRoomsList();
+                DesktopManager.renderBuddyList();
+                const first = Object.keys(STATE.rooms)[0];
+                if (first) RoomEngine.switchRoom(first);
+                document.getElementById("loaderStatusMsg").innerText = "🔄 Reset to built-in HTML cartridges.";
+            },
+
+            buildFromSheet() {
+                const title = document.getElementById("sheetRoomTitle").value.trim() || "Custom Sheet Room";
+                const modeType = document.getElementById("sheetModeSelect").value;
+                const lines = document.getElementById("sheetRowsInput").value.split("\n").map((l) => l.trim()).filter(Boolean);
+                if (!lines.length) { alert("Paste at least 1 line separated by '|' first!"); return; }
+
+                const id = "sheet_" + Date.now().toString().slice(-4);
+                let cart;
+
+                if (modeType === "banter") {
+                    const deck = lines.map((line) => {
+                        const [text = "", source = "", followup = ""] = line.split("|").map((s) => s.trim());
+                        return { bot: "SheetHost_Bot", text, source, followupBot: "Sidekick_Bot", followup };
+                    });
+                    cart = {
+                        id, title, shortName: title.slice(0, 18), icon: "📋", mode: "banter",
+                        description: "Imported from Quick Sheet.",
+                        bots: [
+                            { id: "SheetHost_Bot", displayName: "SheetHost_Bot", color: "#0044aa" },
+                            { id: "Sidekick_Bot", displayName: "Sidekick_Bot", color: "#006600" }
+                        ],
+                        data: { intervalMs: 9000, deck }
+                    };
+                } else if (modeType === "quiz_choice") {
+                    const questions = lines.map((line) => {
+                        const [q = "", A = "", B = "", C = "", D = "", answer = "A"] = line.split("|").map((s) => s.trim());
+                        return { q, choices: { A, B, C, D }, answer: answer.toUpperCase(), points: 15 };
+                    });
+                    cart = {
+                        id, title, shortName: title.slice(0, 18), icon: "📋", mode: "quiz",
+                        description: "Multiple-choice quiz imported from Quick Sheet.",
+                        bots: [{ id: "SheetQuiz_Bot", displayName: "SheetQuiz_Bot", color: "#800080" }],
+                        data: { inputMode: "choice", timeLimitMs: 12000, questions }
+                    };
+                } else {
+                    const questions = lines.map((line) => {
+                        const [q = "", answer = ""] = line.split("|").map((s) => s.trim());
+                        return { q, answer, points: 10 };
+                    });
+                    cart = {
+                        id, title, shortName: title.slice(0, 18), icon: "📋", mode: "quiz",
+                        description: "Free-type quiz imported from Quick Sheet.",
+                        bots: [{ id: "SheetQuiz_Bot", displayName: "SheetQuiz_Bot", color: "#800080" }],
+                        data: { inputMode: "free", timeLimitMs: 10000, questions }
+                    };
+                }
+
+                document.getElementById("cartridgeJsonInput").value = JSON.stringify(cart, null, 2);
+                this.switchTab("loader");
+                this.loadFromTextarea();
+            }
+        };
+    </script>
+</body>
+</html>

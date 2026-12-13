@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Link Application Installer Wizard</title>
+    <style>
+        body {
+            background-color: #c0c0c0;
+            font-family: "Tahoma", "Arial", sans-serif;
+            font-size: 12px;
+            color: #000000;
+            margin: 15px;
+            padding: 0;
+        }
+        .step-panel {
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: -1px -1px 0px #000000 inset;
+            padding: 15px;
+            background-color: #c0c0c0;
+        }
+        .form-row {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+            gap: 10px;
+        }
+        label {
+            font-weight: bold;
+            min-width: 120px;
+        }
+        input, select, button {
+            font-family: inherit;
+            font-size: 12px;
+            background-color: #ffffff;
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            padding: 3px 5px;
+            outline: none;
+        }
+        input[type="text"], select {
+            flex-grow: 1;
+        }
+        button {
+            background-color: #c0c0c0;
+            border: 2px solid #ffffff;
+            border-right-color: #808080;
+            border-bottom-color: #808080;
+            box-shadow: -1px -1px 0px #000000 inset;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 4px 12px;
+        }
+        button:active {
+            border: 2px solid #808080;
+            border-right-color: #ffffff;
+            border-bottom-color: #ffffff;
+            box-shadow: 1px 1px 0px #000000 inset;
+            padding: 5px 11px 3px 13px;
+        }
+        .btn-group {
+            margin-top: 15px;
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+        }
+        .info {
+            font-size: 11px;
+            color: #404040;
+            margin-bottom: 15px;
+            line-height: 1.4;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="step-panel">
+        <div style="font-size: 14px; font-weight: bold; margin-bottom: 5px;">💾 Link Installation Interface Wizard</div>
+        <div class="info"> Register your subfolder builds or external URL links into the system environment memory array registry, then export your production asset.</div>
+        
+        <div class="form-row">
+            <label for="appId">System App ID:</label>
+            <input type="text" id="appId" placeholder="e.g. doom_retro">
+        </div>
+        <div class="form-row">
+            <label for="appTitle">Shortcut Label:</label>
+            <input type="text" id="appTitle" placeholder="e.g. Doom Arcade v1.4.lnk">
+        </div>
+        <div class="form-row">
+            <label for="appIcon">Icon Symbol Emoji:</label>
+            <input type="text" id="appIcon" placeholder="e.g. 🕹️" value="🕹️" style="max-width: 50px; text-align: center;">
+        </div>
+        <div class="form-row">
+            <label for="appPath">Directory / URL Path:</label>
+            <input type="text" id="appPath" placeholder="e.g. games/doom/index.html">
+        </div>
+        <div class="form-row">
+            <label for="launchMode">Execution Window:</label>
+            <select id="launchMode">
+                <option value="windowed">Windowed App Workspace Container</option>
+                <option value="fullscreen_os">Fullscreen Immersive Ambient Shield</option>
+                <option value="breakout">Direct Breakout External Browser Tab</option>
+            </select>
+        </div>
+
+        <div class="btn-group">
+            <button onclick="installShortcut()" style="color: green;">Install Component</button>
+            <button onclick="exportConfig()" style="color: blue;">Export sys_config.js</button>
+        </div>
+    </div>
+
+    <script>
+        const parentConfig = window.parent.SYS_CONFIG;
+        const parentUI = window.parent.UI;
+
+        function installShortcut() {
+            const id = document.getElementById('appId').value.trim();
+            const title = document.getElementById('appTitle').value.trim();
+            const iconSymbol = document.getElementById('appIcon').value.trim();
+            const path = document.getElementById('appPath').value.trim();
+            const launchMode = document.getElementById('launchMode').value;
+
+            if(!id || !title || !path) {
+                alert("Please complete all system initialization fields.");
+                return;
+            }
+
+            const newApp = { id, title, iconSymbol, path, launchMode, windowWidth: 800, windowHeight: 600 };
+            
+            // Check for collision or push array update directly into registry context
+            const index = parentConfig.shortcuts.findIndex(s => s.id === id);
+            if (index > -1) parentConfig.shortcuts[index] = newApp;
+            else parentConfig.shortcuts.push(newApp);
+
+            // Dynamically register inside Programs list if missing entirely
+            if (!parentConfig.startMenu.categories[0].apps.includes(id)) {
+                parentConfig.startMenu.categories[0].apps.push(id);
+            }
+
+            localStorage.setItem('webos_sys_registry', JSON.stringify(parentConfig));
+            parentUI.renderDesktopShortcuts();
+            parentUI.renderStartMenu();
+            alert(`Application system mapping for "${title}" updated successfully!`);
+        }
+
+        function exportConfig() {
+            // Stringify configuration data out for simple zero-code copy drops
+            const rawOutput = `/**\n * ==========================================================================\n * SYSTEM REGISTRY ENVIRONMENT DATA CONFIGURATION MATRIX\n * ==========================================================================\n */\n\nwindow.SYS_CONFIG = ${JSON.stringify(parentConfig, null, 4)};`;
+            
+            const blob = new Blob([rawOutput], { type: 'text/javascript' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'sys_config.js';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+    </script>
+</body>
+</html>

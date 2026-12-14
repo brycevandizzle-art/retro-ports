@@ -1,0 +1,2430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MOWER MAYHEM // Isometric Tactical Lawn Ops</title>
+<style>
+  :root {
+    --bg: #0f1410;
+    --panel: rgba(16, 24, 18, 0.92);
+    --border: #3a5c3d;
+    --accent: #84e048;
+    --accent-dim: #4c8c2b;
+    --warn: #f0b429;
+    --danger: #e05252;
+    --text: #e6f2e6;
+    --muted: #8aa38c;
+  }
+
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  canvas#gameCanvas {
+    display: block; width: 100vw; height: 100vh; cursor: crosshair;
+  }
+
+  /* HUD Layout */
+  .hud-panel {
+    position: fixed; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; backdrop-filter: blur(6px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.55);
+    pointer-events: auto;
+  }
+
+  #hud-left { top: 12px; left: 12px; width: 270px; }
+  #hud-right { top: 12px; right: 12px; width: 280px; }
+  #hud-radio { bottom: 12px; left: 12px; width: 310px; }
+  #hud-minimap { bottom: 12px; right: 12px; padding: 8px; }
+  #hud-prompt {
+    bottom: 18px; left: 50%; transform: translateX(-50%);
+    padding: 8px 18px; border-radius: 20px; font-size: 13px; font-weight: 600;
+    background: rgba(12, 20, 14, 0.9); border: 1px solid var(--accent);
+    color: var(--accent); pointer-events: none; opacity: 0; transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  #hud-prompt.visible { opacity: 1; }
+
+  .panel-title {
+    font-size: 11px; font-weight: 800; letter-spacing: 1.4px;
+    text-transform: uppercase; color: var(--accent);
+    border-bottom: 1px solid rgba(132, 224, 72, 0.22);
+    padding-bottom: 5px; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .stat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 12.5px; margin: 4px 0;
+  }
+  .stat-label { color: var(--muted); }
+  .stat-val { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+  .bar-wrap {
+    width: 100%; height: 7px; background: #1d2b1f; border-radius: 4px;
+    overflow: hidden; margin: 3px 0 7px;
+  }
+  .bar-fill { height: 100%; transition: width 0.15s; background: var(--accent); }
+  .bar-fill.warn { background: var(--warn); }
+  .bar-fill.danger { background: var(--danger); }
+
+  .pill-row { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+  .pill-btn {
+    flex: 1; padding: 5px 7px; font-size: 11px; font-weight: 700;
+    background: #1b281d; color: var(--muted); border: 1px solid #2e4731;
+    border-radius: 5px; cursor: pointer; text-align: center; transition: 0.15s;
+  }
+  .pill-btn:hover { border-color: var(--accent); color: var(--text); }
+  .pill-btn.active { background: #2c4f26; color: var(--accent); border-color: var(--accent); }
+  .pill-btn.danger-active { background: #4d2222; color: #ff8080; border-color: var(--danger); }
+
+  .height-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+  .h-chip {
+    font-size: 10px; font-weight: 700; text-align: center; padding: 4px 2px;
+    border-radius: 4px; border: 1px solid #2e4731; background: #18231a;
+    color: var(--muted); cursor: pointer;
+  }
+  .h-chip.active { background: var(--accent-dim); color: #fff; border-color: var(--accent); }
+
+  /* Radio Player */
+  .radio-eq { display: flex; gap: 2px; align-items: flex-end; height: 12px; }
+  .radio-eq span {
+    width: 3px; background: var(--accent); height: 3px; border-radius: 1px;
+    transition: height 0.08s;
+  }
+  .radio-url-row { display: flex; gap: 5px; margin-top: 6px; }
+  .radio-url-row input {
+    flex: 1; background: #0c120d; border: 1px solid #2e4731; color: var(--text);
+    padding: 4px 7px; font-size: 11px; border-radius: 4px; outline: none; user-select: text;
+  }
+  .radio-url-row input:focus { border-color: var(--accent); }
+  .radio-presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 6px; }
+  .radio-vol { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .radio-vol input { flex: 1; accent-color: var(--accent); }
+  #radio-status { font-size: 10.5px; color: var(--warn); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(7, 11, 8, 0.82);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 50; backdrop-filter: blur(5px);
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal-card {
+    width: min(760px, 94vw); max-height: 90vh; overflow-y: auto;
+    background: #121b14; border: 2px solid var(--border); border-radius: 12px;
+    padding: 24px 28px; box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
+  .modal-card h1 {
+    margin: 0 0 6px; font-size: 32px; letter-spacing: 2px;
+    color: var(--accent); text-transform: uppercase;
+  }
+  .subtitle { color: var(--muted); font-size: 13.5px; margin-bottom: 18px; }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 720px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+  .info-box {
+    background: #18241a; border: 1px solid #2b442e; border-radius: 8px; padding: 12px 14px;
+  }
+  .info-box h3 { margin: 0 0 8px; font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 1px; }
+  .key-list { font-size: 12px; line-height: 1.65; color: #cde0ce; }
+  .kbd {
+    display: inline-block; padding: 1px 6px; font-size: 11px; font-weight: 700;
+    background: #253828; border: 1px solid #486b4c; border-radius: 4px; color: #fff;
+    font-family: monospace;
+  }
+
+  .btn-primary {
+    background: var(--accent); color: #0b140b; border: none; border-radius: 7px;
+    padding: 11px 22px; font-size: 14px; font-weight: 800; letter-spacing: 0.8px;
+    cursor: pointer; text-transform: uppercase; transition: 0.15s;
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-secondary {
+    background: #1f2e21; color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 10px 18px; font-size: 13px; font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-secondary:hover { border-color: var(--accent); }
+
+  .shop-item {
+    background: #18241a; border: 1px solid #2f4a32; border-radius: 8px; padding: 12px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+  }
+  .shop-item.owned { border-color: var(--accent); background: #1d2f1f; }
+  .shop-item h4 { margin: 0; font-size: 14px; color: #fff; }
+  .shop-item p { margin: 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
+  .price-tag { font-weight: 800; color: var(--warn); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- TOP LEFT: MISSION & PROGRESS -->
+<div id="hud-left" class="hud-panel">
+  <div class="panel-title">
+    <span id="job-title">JOB 1: MAPLE LANE</span>
+    <span id="cash-display" style="color:var(--warn)">$120</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Target Cut</span>
+    <span class="stat-val" id="target-cut-label">Standard (Lv.2)</span>
+  </div>
+  <div class="stat-row">
+    <span class="stat-label">Lawn Mowed</span>
+    <span class="stat-val" id="mow-pct-text">0% / 85%</span>
+  </div>
+  <div class="bar-wrap"><div class="bar-fill" id="mow-pct-bar" style="width:0%"></div></div>
+
+  <div class="stat-row">
+    <span class="stat-label">Debris Hauled</span>
+    <span class="stat-val" id="debris-text">0 / 8</span>
+  </div>
+  <div class="bar-wrap"><div class="bar-fill warn" id="debris-bar" style="width:0%"></div></div>
+
+  <div class="stat-row">
+    <span class="stat-label">Time / Shift</span>
+    <span class="stat-val" id="time-display">10:30 AM</span>
+  </div>
+  <div class="pill-row">
+    <button class="pill-btn" onclick="game.openShop()">Shed Shop [B]</button>
+    <button class="pill-btn" onclick="game.toggleDayNight()">Day/Night [N]</button>
+    <button class="pill-btn" onclick="game.togglePause()">Menu [P]</button>
+  </div>
+</div>
+
+<!-- TOP RIGHT: MOWER & OPERATOR TELEMETRY -->
+<div id="hud-right" class="hud-panel">
+  <div class="panel-title">
+    <span id="vehicle-name">PUSH MOWER</span>
+    <span id="mode-badge" style="font-size:10px; padding:2px 6px; border-radius:4px; background:#264227;">DRIVING</span>
+  </div>
+
+  <div class="stat-row">
+    <span class="stat-label">Fuel</span>
+    <span class="stat-val" id="fuel-text">100%</span>
+  </div>
+  <div class="bar-wrap"><div class="bar-fill" id="fuel-bar" style="width:100%"></div></div>
+
+  <div class="stat-row">
+    <span class="stat-label">Blade Edge</span>
+    <span class="stat-val" id="blade-text">100%</span>
+  </div>
+  <div class="bar-wrap"><div class="bar-fill" id="blade-bar" style="width:100%"></div></div>
+
+  <div class="stat-row" style="margin-top:6px;">
+    <span class="stat-label">Deck Height [Q / E]</span>
+    <span class="stat-val" id="height-label">Standard</span>
+  </div>
+  <div class="height-chips" id="height-chips">
+    <div class="h-chip" onclick="game.setBladeHeight(0)">0:SCALP</div>
+    <div class="h-chip" onclick="game.setBladeHeight(1)">1:SHORT</div>
+    <div class="h-chip active" onclick="game.setBladeHeight(2)">2:STD</div>
+    <div class="h-chip" onclick="game.setBladeHeight(3)">3:HIGH</div>
+  </div>
+
+  <div class="pill-row">
+    <button class="pill-btn" id="btn-engine" onclick="game.toggleEngine()">Engine [G]</button>
+    <button class="pill-btn" id="btn-lights" onclick="game.toggleLights()">Lights [L]</button>
+    <button class="pill-btn" id="btn-trailer" onclick="game.toggleHitch()">Trailer [T]</button>
+  </div>
+  <div class="pill-row">
+    <button class="pill-btn" id="btn-dismount" onclick="game.toggleMount()">Dismount [F]</button>
+    <button class="pill-btn active" id="btn-trimmer" onclick="game.selectTool(0)">Trimmer [1]</button>
+    <button class="pill-btn" id="btn-blower" onclick="game.selectTool(1)">Blower [2]</button>
+  </div>
+</div>
+
+<!-- BOTTOM LEFT: URL RADIO PLAYER -->
+<div id="hud-radio" class="hud-panel">
+  <div class="panel-title">
+    <span>MOWER-FM // URL RADIO</span>
+    <div class="radio-eq" id="radio-eq">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+  </div>
+  <div class="radio-presets">
+    <button class="pill-btn active" id="rad-synth1" onclick="radio.playPreset('lofi')">Lo-Fi Synth</button>
+    <button class="pill-btn" id="rad-synth2" onclick="radio.playPreset('country')">Twang Synth</button>
+    <button class="pill-btn" id="rad-soma1" onclick="radio.playPreset('soma_groove')">SomaFM Chill</button>
+    <button class="pill-btn" id="rad-soma2" onclick="radio.playPreset('soma_rock')">SomaFM Indie</button>
+    <button class="pill-btn" id="rad-url" onclick="radio.playCustom()">Custom URL</button>
+    <button class="pill-btn" id="rad-off" onclick="radio.stop()">Stop [Off]</button>
+  </div>
+  <div class="radio-url-row">
+    <input type="text" id="radio-url-input" placeholder="Paste MP3 / Icecast stream URL..." value="https://ice1.somafm.com/groovesalad-128-mp3">
+    <button class="pill-btn" style="flex:0 0 auto; padding:4px 10px;" onclick="radio.playCustom()">TUNE</button>
+  </div>
+  <div class="radio-vol">
+    <span>VOL</span>
+    <input type="range" id="radio-vol" min="0" max="1" step="0.05" value="0.35" oninput="radio.setVolume(this.value)">
+    <button class="pill-btn" style="flex:0 0 auto;" id="btn-sfx" onclick="sfx.toggleMute()">SFX: ON</button>
+  </div>
+  <div id="radio-status">Playing: Lo-Fi Synth (Built-in)</div>
+</div>
+
+<!-- BOTTOM RIGHT: MINIMAP -->
+<div id="hud-minimap" class="hud-panel">
+  <canvas id="minimapCanvas" width="144" height="144" style="display:block; border-radius:4px;"></canvas>
+</div>
+
+<!-- CONTEXT PROMPT -->
+<div id="hud-prompt">Press [F] to mount mower</div>
+
+<!-- MAIN MENU MODAL -->
+<div id="modal-menu" class="modal-backdrop">
+  <div class="modal-card">
+    <h1>MOWER MAYHEM</h1>
+    <div class="subtitle">Isometric Tactical Lawn Care &amp; Yard Ops Engine — Tank-style mowers, articulated trailers, headlights, on-foot accessories &amp; live URL radio.</div>
+
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="info-box">
+        <h3>Vehicle &amp; Deck Controls</h3>
+        <div class="key-list">
+          <span class="kbd">W</span><span class="kbd">S</span> Drive / Reverse &nbsp;|&nbsp; <span class="kbd">A</span><span class="kbd">D</span> Tank Steer<br>
+          <span class="kbd">F</span> Mount / Dismount Mower<br>
+          <span class="kbd">G</span> Engine Ignition ON / OFF (Pull-Start)<br>
+          <span class="kbd">Q</span> / <span class="kbd">E</span> Blade Height (Scalp / Short / Std / High)<br>
+          <span class="kbd">L</span> Headlights &nbsp;|&nbsp; <span class="kbd">T</span> Hitch / Unhitch Trailer<br>
+          <span class="kbd">B</span> Shed Shop (Upgrade Mowers / Refuel)
+        </div>
+      </div>
+      <div class="info-box">
+        <h3>On-Foot &amp; Utility Controls</h3>
+        <div class="key-list">
+          <span class="kbd">W</span><span class="kbd">A</span><span class="kbd">S</span><span class="kbd">D</span> Walk &nbsp;|&nbsp; <span class="kbd">Mouse</span> Aim Tool<br>
+          <span class="kbd">Click</span> or <span class="kbd">Space</span> Use Active Tool<br>
+          <span class="kbd">1</span> String Trimmer (Precision edges &amp; corners)<br>
+          <span class="kbd">2</span> Leaf Blower (Push leaves, debris &amp; gophers)<br>
+          <span class="kbd">N</span> Toggle Day / Night Shift &nbsp;|&nbsp; <span class="kbd">P</span> Pause<br>
+          <em>Tip: Blow leaves into the Trailer &amp; tow to Compost Zone!</em>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:18px;">
+      <div class="info-box">
+        <h3>Job 1: Maple Lane</h3>
+        <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">Suburban yard, standard turf cut, light leaf clearing with the utility trailer.</p>
+        <button class="btn-primary" style="width:100%;" onclick="game.startJob(0)">Start Job 1</button>
+      </div>
+      <div class="info-box">
+        <h3>Job 2: Night Shift</h3>
+        <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">Overgrown estate at dusk. Use headlights, clear heavy branches &amp; scare gophers!</p>
+        <button class="btn-primary" style="width:100%;" onclick="game.startJob(1)">Start Job 2</button>
+      </div>
+      <div class="info-box">
+        <h3>Job 3: Fairway Manor</h3>
+        <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">Pro Short cut (Lv.1) around ponds &amp; boulders. Zero-Turn recommended!</p>
+        <button class="btn-primary" style="width:100%;" onclick="game.startJob(2)">Start Job 3</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SHED SHOP MODAL -->
+<div id="modal-shop" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h1 style="font-size:24px; margin:0;">THE SHED // EQUIPMENT &amp; SERVICE</h1>
+      <span id="shop-cash" style="font-size:18px; font-weight:800; color:var(--warn);">$120</span>
+    </div>
+    <div class="grid-3" id="shop-grid" style="margin-bottom:16px;"></div>
+    <div style="display:flex; justify-content:flex-end; gap:10px;">
+      <button class="btn-primary" onclick="game.closeShop()">Back to Lawn [B]</button>
+    </div>
+  </div>
+</div>
+
+<!-- JOB COMPLETE / GAME OVER MODAL -->
+<div id="modal-end" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:520px; text-align:center;">
+    <h1 id="end-title">JOB COMPLETE!</h1>
+    <div class="subtitle" id="end-sub">Property looking crisp.</div>
+    <div class="info-box" style="text-align:left; margin-bottom:18px;" id="end-stats"></div>
+    <div style="display:flex; gap:10px; justify-content:center;">
+      <button class="btn-primary" id="btn-next-job" onclick="game.nextJob()">Next Contract</button>
+      <button class="btn-secondary" onclick="game.restartJob()">Replay Job</button>
+      <button class="btn-secondary" onclick="game.showMenu()">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// MOWER MAYHEM - ISOMETRIC TACTICAL LAWN ENGINE
+// Single-file HTML5 Canvas game with procedural isometric sprite sheet,
+// articulated trailer physics, dynamic night lighting, WebAudio SFX & URL Radio
+// ============================================================================
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const miniCanvas = document.getElementById('minimapCanvas');
+const miniCtx = miniCanvas.getContext('2d');
+
+// Isometric constants (2:1 projection)
+const TILE_W = 64;
+const TILE_H = 32;
+const MAP_SIZE = 24; // 24x24 major tiles -> 48x48 grass sub-cells (0.5 tile each)
+const SUB_SCALE = 2;
+const SUB_SIZE = MAP_SIZE * SUB_SCALE;
+
+// Tile types
+const TILE = {
+  GRASS: 0,
+  DRIVEWAY: 1,
+  PATIO: 2,
+  WATER: 3,
+  HOUSE: 4,
+  FENCE: 5,
+  HEDGE: 6,
+  FLOWER: 7,
+  COMPOST: 8,
+  TREE: 9,
+  ROCK: 10
+};
+
+// Grass levels (4 = Overgrown dark, 3 = Long, 2 = Standard, 1 = Short light, 0 = Dirt/Scalped)
+const GRASS_NAMES = ['0: Scalped Dirt', '1: Short Fairway', '2: Standard Cut', '3: Long Grass', '4: Overgrown'];
+const GRASS_COLORS = [
+  { base: '#76573b', hi: '#8c694a', dark: '#5e432b' }, // 0: Dirt
+  { base: '#79c949', hi: '#8ee05a', dark: '#64b038' }, // 1: Short (bright lime)
+  { base: '#4ca63d', hi: '#5ebd4c', dark: '#3b872e' }, // 2: Standard (lush green)
+  { base: '#2b7332', hi: '#368a3e', dark: '#1f5925' }, // 3: Long (deep green)
+  { base: '#16451f', hi: '#205c2b', dark: '#0e3015' }  // 4: Overgrown (dark forest)
+];
+
+// Vehicle definitions
+const MOWER_TYPES = {
+  push: {
+    id: 'push', name: 'Scout Walk-Behind', shortName: 'PUSH MOWER', price: 0,
+    maxSpeed: 3.1, reverseSpeed: 1.8, turnSpeed: 3.6, zeroTurn: false,
+    cutRadius: 0.42, fuelRate: 0.45, hitRadius: 0.34, hitchOffset: 0.42,
+    length: 0.65, width: 0.52, color: '#d9483b', accent: '#f2f2f2', ride: false
+  },
+  tractor: {
+    id: 'tractor', name: 'TurfKing Riding Tractor', shortName: 'RIDING MOWER', price: 220,
+    maxSpeed: 4.5, reverseSpeed: 2.3, turnSpeed: 2.4, zeroTurn: false,
+    cutRadius: 0.68, fuelRate: 0.85, hitRadius: 0.48, hitchOffset: 0.62,
+    length: 1.05, width: 0.72, color: '#2b9348', accent: '#f4c430', ride: true
+  },
+  zeroturn: {
+    id: 'zeroturn', name: 'Apex Z-900 Zero-Turn', shortName: 'ZERO-TURN PRO', price: 520,
+    maxSpeed: 5.6, reverseSpeed: 3.2, turnSpeed: 4.4, zeroTurn: true,
+    cutRadius: 0.92, fuelRate: 1.15, hitRadius: 0.52, hitchOffset: 0.66,
+    length: 1.12, width: 0.86, color: '#e07a16', accent: '#222823', ride: true
+  }
+};
+
+// ============================================================================
+// PROCEDURAL TILE & GRASS SPRITE SHEET PALETTE
+// ============================================================================
+const spriteSheet = {
+  subGrass: [], // [level 0..4][variant 0..1] offscreen canvases for 0.5x0.5 isometric diamond
+  tiles: {},    // named full-tile isometric canvases
+  init() {
+    // Generate 5 grass stages x 2 stripe variants (for crisp lawn striping!)
+    for (let lv = 0; lv <= 4; lv++) {
+      this.subGrass[lv] = [];
+      for (let v = 0; v < 2; v++) {
+        const w = TILE_W / SUB_SCALE + 4;
+        const h = TILE_H / SUB_SCALE + 14;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        const cx = w / 2, cy = h - (TILE_H / SUB_SCALE) / 2 - 2;
+        const hw = (TILE_W / SUB_SCALE) / 2 + 0.8;
+        const hh = (TILE_H / SUB_SCALE) / 2 + 0.6;
+        const pal = GRASS_COLORS[lv];
+
+        g.beginPath();
+        g.moveTo(cx, cy - hh);
+        g.lineTo(cx + hw, cy);
+        g.lineTo(cx, cy + hh);
+        g.lineTo(cx - hw, cy);
+        g.closePath();
+        g.fillStyle = v === 0 ? pal.base : pal.hi;
+        g.fill();
+
+        // Subtle texture speckles & blade tufts based on grass length
+        const seedBase = lv * 37 + v * 13;
+        const count = lv === 0 ? 5 : lv * 4 + 3;
+        for (let i = 0; i < count; i++) {
+          const rx = Math.sin(seedBase + i * 12.7) * 0.55;
+          const ry = Math.cos(seedBase + i * 7.3) * 0.55;
+          const px = cx + (rx - ry) * hw * 0.7;
+          const py = cy + (rx + ry) * hh * 0.7;
+          if (lv === 0) {
+            g.fillStyle = i % 2 === 0 ? pal.dark : '#967658';
+            g.fillRect(px, py, 2, 1.5);
+          } else if (lv >= 3) {
+            // Tall blades / weed tufts
+            g.strokeStyle = i % 3 === 0 ? pal.hi : pal.dark;
+            g.lineWidth = 1.3;
+            g.beginPath();
+            g.moveTo(px, py);
+            g.lineTo(px + (i % 2 ? 2 : -2), py - (lv === 4 ? 7 : 4));
+            g.stroke();
+          } else {
+            g.fillStyle = pal.dark;
+            g.fillRect(px, py, 1.5, 1.5);
+          }
+        }
+        this.subGrass[lv][v] = c;
+      }
+    }
+
+    // Full isometric terrain tiles
+    this.tiles.driveway = this.makeDiamond('#575d63', '#666d75', '#464b50', 'asphalt');
+    this.tiles.patio = this.makeDiamond('#a8684c', '#bd7a5b', '#87513a', 'brick');
+    this.tiles.water = this.makeDiamond('#236b8e', '#3289b0', '#184e69', 'water');
+    this.tiles.compost = this.makeDiamond('#4a4028', '#d4a32a', '#2e2718', 'compost');
+    this.tiles.flower = this.makeDiamond('#3e2e20', '#59422e', '#2b1e13', 'flower');
+  },
+
+  makeDiamond(base, hi, dark, style) {
+    const w = TILE_W + 4, h = TILE_H + 6;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    const cx = w / 2, cy = h / 2;
+    const hw = TILE_W / 2 + 0.6, hh = TILE_H / 2 + 0.4;
+
+    g.beginPath();
+    g.moveTo(cx, cy - hh);
+    g.lineTo(cx + hw, cy);
+    g.lineTo(cx, cy + hh);
+    g.lineTo(cx - hw, cy);
+    g.closePath();
+    g.fillStyle = base;
+    g.fill();
+
+    if (style === 'brick') {
+      g.strokeStyle = dark; g.lineWidth = 1;
+      for (let t = -0.5; t <= 0.5; t += 0.33) {
+        g.beginPath();
+        g.moveTo(cx - hw * 0.6 + t * hw * 0.4, cy + t * hh);
+        g.lineTo(cx + hw * 0.6 + t * hw * 0.4, cy + t * hh);
+        g.stroke();
+      }
+    } else if (style === 'asphalt') {
+      g.fillStyle = hi;
+      for (let i = 0; i < 14; i++) {
+        const px = cx + Math.sin(i * 9.1) * hw * 0.55;
+        const py = cy + Math.cos(i * 5.3) * hh * 0.55;
+        g.fillRect(px, py, 2, 1);
+      }
+    } else if (style === 'compost') {
+      // Hazard border
+      g.strokeStyle = hi; g.lineWidth = 2.5;
+      g.stroke();
+      g.fillStyle = '#e0b030';
+      g.font = 'bold 9px monospace';
+      g.textAlign = 'center';
+      g.fillText('DROP', cx, cy + 3);
+    } else if (style === 'flower') {
+      const cols = ['#ff5e78', '#ffd166', '#e284ff', '#ffffff'];
+      for (let i = 0; i < 7; i++) {
+        const px = cx + Math.sin(i * 3.7) * hw * 0.45;
+        const py = cy + Math.cos(i * 2.9) * hh * 0.45;
+        g.fillStyle = '#3b872e';
+        g.beginPath(); g.arc(px, py, 3.2, 0, Math.PI * 2); g.fill();
+        g.fillStyle = cols[i % cols.length];
+        g.beginPath(); g.arc(px, py - 2, 2.5, 0, Math.PI * 2); g.fill();
+      }
+    } else if (style === 'water') {
+      g.strokeStyle = hi; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(cx - 10, cy - 2); g.lineTo(cx + 6, cy - 2); g.stroke();
+      g.beginPath(); g.moveTo(cx - 4, cy + 4); g.lineTo(cx + 12, cy + 4); g.stroke();
+    }
+    return c;
+  }
+};
+
+// ============================================================================
+// PROCEDURAL WEB AUDIO SFX ENGINE
+// ============================================================================
+const sfx = {
+  ctx: null,
+  muted: false,
+  engineOsc: null,
+  engineGain: null,
+  toolOsc: null,
+  toolGain: null,
+  blowerNoise: null,
+  blowerGain: null,
+
+  init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+
+    // Continuous Mower Engine Synth
+    this.engineOsc = this.ctx.createOscillator();
+    this.engineOsc.type = 'sawtooth';
+    this.engineOsc.frequency.value = 46;
+    const engFilter = this.ctx.createBiquadFilter();
+    engFilter.type = 'lowpass';
+    engFilter.frequency.value = 180;
+    this.engineGain = this.ctx.createGain();
+    this.engineGain.gain.value = 0;
+    this.engineOsc.connect(engFilter);
+    engFilter.connect(this.engineGain);
+    this.engineGain.connect(this.ctx.destination);
+    this.engineOsc.start();
+
+    // Continuous String Trimmer Buzz
+    this.toolOsc = this.ctx.createOscillator();
+    this.toolOsc.type = 'sawtooth';
+    this.toolOsc.frequency.value = 165;
+    this.toolGain = this.ctx.createGain();
+    this.toolGain.gain.value = 0;
+    this.toolOsc.connect(this.toolGain);
+    this.toolGain.connect(this.ctx.destination);
+    this.toolOsc.start();
+
+    // Continuous Leaf Blower Filtered White Noise
+    const bufSize = this.ctx.sampleRate * 1.5;
+    const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    this.blowerNoise = this.ctx.createBufferSource();
+    this.blowerNoise.buffer = noiseBuf;
+    this.blowerNoise.loop = true;
+    const bFilter = this.ctx.createBiquadFilter();
+    bFilter.type = 'bandpass';
+    bFilter.frequency.value = 520;
+    bFilter.Q.value = 1.4;
+    this.blowerGain = this.ctx.createGain();
+    this.blowerGain.gain.value = 0;
+    this.blowerNoise.connect(bFilter);
+    bFilter.connect(this.blowerGain);
+    this.blowerGain.connect(this.ctx.destination);
+    this.blowerNoise.start();
+  },
+
+  toggleMute() {
+    this.muted = !this.muted;
+    document.getElementById('btn-sfx').textContent = this.muted ? 'SFX: OFF' : 'SFX: ON';
+    if (this.muted && this.ctx) {
+      this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      this.toolGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+      this.blowerGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+    }
+  },
+
+  updateContinuous(engineOn, throttle, isZeroTurn, trimmerActive, blowerActive) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    if (engineOn) {
+      const baseFreq = isZeroTurn ? 58 : 44;
+      this.engineOsc.frequency.setTargetAtTime(baseFreq + Math.abs(throttle) * 38, t, 0.08);
+      this.engineGain.gain.setTargetAtTime(0.055 + Math.abs(throttle) * 0.03, t, 0.08);
+    } else {
+      this.engineGain.gain.setTargetAtTime(0, t, 0.08);
+    }
+
+    this.toolGain.gain.setTargetAtTime(trimmerActive ? 0.045 : 0, t, 0.04);
+    this.toolOsc.frequency.setTargetAtTime(160 + Math.sin(t * 32) * 18, t, 0.02);
+    this.blowerGain.gain.setTargetAtTime(blowerActive ? 0.14 : 0, t, 0.05);
+  },
+
+  playTone(freq, dur, type = 'sine', vol = 0.1, slide = 0) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(20, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t); o.stop(t + dur);
+  },
+
+  playPullStart() {
+    this.playTone(110, 0.12, 'sawtooth', 0.08, 120);
+    setTimeout(() => this.playTone(140, 0.16, 'sawtooth', 0.09, 160), 130);
+  },
+  playClick() { this.playTone(620, 0.05, 'triangle', 0.07, -200); },
+  playClang() { this.playTone(320, 0.18, 'square', 0.11, -180); },
+  playCash() {
+    this.playTone(880, 0.09, 'sine', 0.1);
+    setTimeout(() => this.playTone(1318, 0.18, 'sine', 0.11), 85);
+  },
+  playHitch() { this.playTone(150, 0.12, 'triangle', 0.14, -70); }
+};
+
+// ============================================================================
+// URL RADIO PLAYER + BUILT-IN PROCEDURAL SYNTH RADIO STATIONS
+// ============================================================================
+const radio = {
+  audio: new Audio(),
+  mode: 'lofi', // 'lofi', 'country', 'url', 'off'
+  volume: 0.35,
+  synthTimer: null,
+  step: 0,
+  playing: false,
+
+  init() {
+    this.audio.crossOrigin = 'anonymous';
+    this.audio.volume = this.volume;
+    this.audio.addEventListener('playing', () => {
+      document.getElementById('radio-status').textContent = 'LIVE STREAM: Connected & Playing';
+    });
+    this.audio.addEventListener('error', () => {
+      if (this.mode === 'url') {
+        document.getElementById('radio-status').textContent = 'Stream blocked/offline - try Synth or another MP3 URL';
+      }
+    });
+    // Start synth EQ ticker
+    setInterval(() => this.animateEQ(), 110);
+  },
+
+  setButtons(activeId) {
+    ['rad-synth1', 'rad-synth2', 'rad-soma1', 'rad-soma2', 'rad-url', 'rad-off'].forEach(id => {
+      document.getElementById(id).classList.toggle('active', id === activeId);
+    });
+  },
+
+  playPreset(name) {
+    sfx.init();
+    this.stopAudioTag();
+    this.stopSynth();
+
+    if (name === 'lofi') {
+      this.mode = 'lofi';
+      this.playing = true;
+      this.setButtons('rad-synth1');
+      document.getElementById('radio-status').textContent = 'Playing: Lo-Fi Lawn Synth (Built-in)';
+      this.startSynth('lofi');
+    } else if (name === 'country') {
+      this.mode = 'country';
+      this.playing = true;
+      this.setButtons('rad-synth2');
+      document.getElementById('radio-status').textContent = 'Playing: Backporch Twang Synth (Built-in)';
+      this.startSynth('country');
+    } else if (name === 'soma_groove') {
+      document.getElementById('radio-url-input').value = 'https://ice1.somafm.com/groovesalad-128-mp3';
+      this.setButtons('rad-soma1');
+      this.playUrl('https://ice1.somafm.com/groovesalad-128-mp3', 'SomaFM Groove Salad');
+    } else if (name === 'soma_rock') {
+      document.getElementById('radio-url-input').value = 'https://ice1.somafm.com/indiepop-128-mp3';
+      this.setButtons('rad-soma2');
+      this.playUrl('https://ice1.somafm.com/indiepop-128-mp3', 'SomaFM Indie Pop');
+    }
+  },
+
+  playCustom() {
+    sfx.init();
+    const url = document.getElementById('radio-url-input').value.trim();
+    if (!url) return;
+    this.setButtons('rad-url');
+    this.playUrl(url, 'Custom URL');
+  },
+
+  playUrl(url, label) {
+    this.stopSynth();
+    this.mode = 'url';
+    this.playing = true;
+    this.audio.src = url;
+    this.audio.volume = this.volume;
+    document.getElementById('radio-status').textContent = `Connecting: ${label}...`;
+    this.audio.play().catch(() => {
+      document.getElementById('radio-status').textContent = `Stream error (${label}) - check URL or use Synth`;
+    });
+  },
+
+  stop() {
+    this.stopAudioTag();
+    this.stopSynth();
+    this.mode = 'off';
+    this.playing = false;
+    this.setButtons('rad-off');
+    document.getElementById('radio-status').textContent = 'Radio Off';
+  },
+
+  stopAudioTag() {
+    try { this.audio.pause(); this.audio.src = ''; } catch (e) {}
+  },
+
+  stopSynth() {
+    if (this.synthTimer) { clearInterval(this.synthTimer); this.synthTimer = null; }
+  },
+
+  setVolume(val) {
+    this.volume = parseFloat(val);
+    this.audio.volume = this.volume;
+  },
+
+  startSynth(style) {
+    this.step = 0;
+    const tempoMs = style === 'lofi' ? 420 : 240;
+    const lofiChords = [
+      [261.63, 329.63, 392.0, 493.88], // Cmaj7
+      [220.0, 261.63, 329.63, 392.0],  // Am7
+      [174.61, 220.0, 261.63, 349.23], // Fmaj7
+      [196.0, 246.94, 293.66, 349.23]  // G7
+    ];
+    const countryNotes = [196, 246.9, 293.7, 329.6, 293.7, 246.9, 220, 293.7];
+
+    this.synthTimer = setInterval(() => {
+      if (!sfx.ctx || this.volume <= 0.01) return;
+      const t = sfx.ctx.currentTime;
+      const vol = this.volume * 0.14;
+      if (style === 'lofi') {
+        if (this.step % 4 === 0) {
+          const chord = lofiChords[Math.floor(this.step / 4) % lofiChords.length];
+          chord.forEach((f, idx) => {
+            const o = sfx.ctx.createOscillator();
+            const g = sfx.ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(f, t + idx * 0.02);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(vol * 0.45, t + 0.08);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+            o.connect(g); g.connect(sfx.ctx.destination);
+            o.start(t); o.stop(t + 1.55);
+          });
+        }
+        // Soft melody blip
+        const mel = [523.25, 587.33, 659.25, 493.88, 440, 392][this.step % 6];
+        if (this.step % 2 === 1) {
+          const o = sfx.ctx.createOscillator();
+          const g = sfx.ctx.createGain();
+          o.type = 'sine'; o.frequency.setValueAtTime(mel, t);
+          g.gain.setValueAtTime(vol * 0.4, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+          o.connect(g); g.connect(sfx.ctx.destination);
+          o.start(t); o.stop(t + 0.38);
+        }
+      } else {
+        // Twang Country bass + pluck
+        const note = countryNotes[this.step % countryNotes.length];
+        const o = sfx.ctx.createOscillator();
+        const g = sfx.ctx.createGain();
+        o.type = this.step % 2 === 0 ? 'triangle' : 'sawtooth';
+        o.frequency.setValueAtTime(this.step % 2 === 0 ? note * 0.5 : note * 1.5, t);
+        g.gain.setValueAtTime(vol * 0.45, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.19);
+        o.connect(g); g.connect(sfx.ctx.destination);
+        o.start(t); o.stop(t + 0.21);
+      }
+      this.step++;
+    }, tempoMs);
+  },
+
+  animateEQ() {
+    const spans = document.querySelectorAll('#radio-eq span');
+    spans.forEach((s, i) => {
+      if (!this.playing || this.mode === 'off') {
+        s.style.height = '2px';
+      } else {
+        s.style.height = (3 + Math.floor(Math.random() * 10)) + 'px';
+      }
+    });
+  }
+};
+
+// ============================================================================
+// JOB / LEVEL GENERATOR
+// ============================================================================
+const JOBS = [
+  {
+    name: 'JOB 1: MAPLE LANE',
+    targetHeight: 2, // Standard
+    targetPct: 82,
+    debrisGoal: 8,
+    baseGrass: 3, // Long
+    overgrownRatio: 0.22,
+    startHour: 10.5,
+    reward: 180,
+    gophers: 1,
+    rocks: 4,
+    pond: false
+  },
+  {
+    name: 'JOB 2: NIGHT SHIFT',
+    targetHeight: 2,
+    targetPct: 85,
+    debrisGoal: 12,
+    baseGrass: 4, // Overgrown
+    overgrownRatio: 0.85,
+    startHour: 20.5, // Night!
+    reward: 320,
+    gophers: 3,
+    rocks: 6,
+    pond: true
+  },
+  {
+    name: 'JOB 3: FAIRWAY MANOR',
+    targetHeight: 1, // Short Fairway
+    targetPct: 88,
+    debrisGoal: 14,
+    baseGrass: 3,
+    overgrownRatio: 0.45,
+    startHour: 15.0,
+    reward: 480,
+    gophers: 4,
+    rocks: 8,
+    pond: true
+  }
+];
+
+// ============================================================================
+// MAIN GAME ENGINE
+// ============================================================================
+const game = {
+  state: 'MENU', // MENU, PLAYING, SHOP, PAUSED, ENDED
+  jobIndex: 0,
+  cash: 120,
+  ownedMowers: { push: true, tractor: false, zeroturn: false },
+  hasTrailerPurchased: true,
+  timeOfDay: 10.5,
+  forceNight: false,
+  keys: {},
+  mouse: { x: 0, y: 0, down: false, wx: 0, wy: 0 },
+
+  // Map data
+  tiles: [],     // [y][x]
+  grass: [],     // [sy][sx] 0..4
+  grassTotal: 0,
+  grassCutCount: 0,
+  debrisCollected: 0,
+  debrisGoal: 8,
+  compostPos: { x: 5.5, y: 4.5 },
+
+  // Entities
+  mower: null,
+  human: null,
+  trailer: null,
+  debris: [],
+  gophers: [],
+  particles: [],
+  cam: { x: 10, y: 10, zoom: 1.05 },
+
+  lightCanvas: document.createElement('canvas'),
+  lightCtx: null,
+  lastTime: 0,
+
+  init() {
+    spriteSheet.init();
+    radio.init();
+    this.lightCtx = this.lightCanvas.getContext('2d');
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.bindInputs();
+
+    // Pre-build job 0 silently behind menu for lively background
+    this.loadJob(0);
+    this.state = 'MENU';
+    this.lastTime = performance.now();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    this.lightCanvas.width = canvas.width;
+    this.lightCanvas.height = canvas.height;
+  },
+
+  bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      // Allow typing cleanly inside Radio URL input
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+        if (e.key === 'Escape') document.activeElement.blur();
+        return;
+      }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
+        e.preventDefault();
+      }
+      const k = e.key.toLowerCase();
+      this.keys[k] = true;
+
+      if (this.state === 'PLAYING') {
+        if (k === 'f') this.toggleMount();
+        else if (k === 'g') this.toggleEngine();
+        else if (k === 'l') this.toggleLights();
+        else if (k === 't') this.toggleHitch();
+        else if (k === 'q' || k === '[') this.setBladeHeight(this.mower.bladeHeight + 1);
+        else if (k === 'e' || k === ']') this.setBladeHeight(this.mower.bladeHeight - 1);
+        else if (k === '1') this.selectTool(0);
+        else if (k === '2') this.selectTool(1);
+        else if (k === 'b') this.openShop();
+        else if (k === 'n') this.toggleDayNight();
+        else if (k === 'm') sfx.toggleMute();
+        else if (k === 'p' || k === 'escape') this.togglePause();
+      } else if (this.state === 'SHOP') {
+        if (k === 'b' || k === 'escape') this.closeShop();
+      } else if (this.state === 'PAUSED') {
+        if (k === 'p' || k === 'escape') this.togglePause();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys[e.key.toLowerCase()] = false;
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      this.mouse.x = e.clientX;
+      this.mouse.y = e.clientY;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      sfx.init();
+      if (e.button === 0) this.mouse.down = true;
+    });
+    window.addEventListener('mouseup', () => { this.mouse.down = false; });
+    canvas.addEventListener('wheel', (e) => {
+      this.cam.zoom = Math.max(0.75, Math.min(1.65, this.cam.zoom - e.deltaY * 0.0008));
+    }, { passive: true });
+  },
+
+  startJob(idx) {
+    sfx.init();
+    if (!radio.playing && radio.mode === 'lofi') radio.playPreset('lofi');
+    document.getElementById('modal-menu').classList.add('hidden');
+    document.getElementById('modal-end').classList.add('hidden');
+    this.loadJob(idx);
+    this.state = 'PLAYING';
+    this.updateHUD();
+  },
+
+  loadJob(idx) {
+    this.jobIndex = idx;
+    const job = JOBS[idx];
+    this.timeOfDay = job.startHour;
+    this.forceNight = job.startHour >= 19;
+    this.debrisCollected = 0;
+    this.debrisGoal = job.debrisGoal;
+    this.particles = [];
+    this.debris = [];
+    this.gophers = [];
+
+    // Build 24x24 tile grid
+    this.tiles = Array.from({ length: MAP_SIZE }, () => Array(MAP_SIZE).fill(TILE.GRASS));
+
+    // Perimeter wooden fence (leaving front driveway open)
+    for (let i = 0; i < MAP_SIZE; i++) {
+      this.tiles[0][i] = TILE.FENCE;
+      this.tiles[MAP_SIZE - 1][i] = TILE.FENCE;
+      this.tiles[i][0] = TILE.FENCE;
+      this.tiles[i][MAP_SIZE - 1] = TILE.FENCE;
+    }
+
+    // House footprint (top-left quadrant)
+    for (let y = 2; y <= 5; y++) {
+      for (let x = 2; x <= 7; x++) this.tiles[y][x] = TILE.HOUSE;
+    }
+    // Brick Patio behind house
+    for (let y = 6; y <= 7; y++) {
+      for (let x = 3; x <= 6; x++) this.tiles[y][x] = TILE.PATIO;
+    }
+    // Driveway & street entry
+    for (let y = 4; y <= 10; y++) {
+      for (let x = 8; x <= 9; x++) this.tiles[y][x] = TILE.DRIVEWAY;
+    }
+    this.tiles[MAP_SIZE - 1][8] = TILE.DRIVEWAY;
+    this.tiles[MAP_SIZE - 1][9] = TILE.DRIVEWAY;
+    for (let y = 11; y < MAP_SIZE; y++) {
+      this.tiles[y][8] = TILE.DRIVEWAY;
+      this.tiles[y][9] = TILE.DRIVEWAY;
+    }
+
+    // Compost Drop Zone near driveway
+    this.tiles[3][10] = TILE.COMPOST;
+    this.tiles[4][10] = TILE.COMPOST;
+    this.compostPos = { x: 10.5, y: 4.0 };
+
+    // Flowerbeds & Hedges
+    this.tiles[6][2] = TILE.FLOWER;
+    this.tiles[7][2] = TILE.FLOWER;
+    this.tiles[6][7] = TILE.FLOWER;
+    this.tiles[2][12] = TILE.HEDGE;
+    this.tiles[2][13] = TILE.HEDGE;
+    this.tiles[2][14] = TILE.HEDGE;
+
+    // Optional Pond
+    if (job.pond) {
+      for (let y = 14; y <= 16; y++) {
+        for (let x = 15; x <= 18; x++) this.tiles[y][x] = TILE.WATER;
+      }
+    }
+
+    // Trees & Rocks
+    const treeSpots = [[3, 18], [5, 20], [18, 5], [20, 19], [14, 3], [19, 11]];
+    treeSpots.forEach(([x, y]) => {
+      if (this.tiles[y][x] === TILE.GRASS) this.tiles[y][x] = TILE.TREE;
+    });
+
+    let placedRocks = 0;
+    let seed = idx * 101 + 7;
+    while (placedRocks < job.rocks) {
+      seed = (seed * 16807) % 2147483647;
+      const rx = 3 + (seed % (MAP_SIZE - 6));
+      seed = (seed * 16807) % 2147483647;
+      const ry = 6 + (seed % (MAP_SIZE - 9));
+      if (this.tiles[ry][rx] === TILE.GRASS) {
+        this.tiles[ry][rx] = TILE.ROCK;
+        placedRocks++;
+      }
+    }
+
+    // Populate 48x48 grass sub-cells
+    this.grass = Array.from({ length: SUB_SIZE }, () => Array(SUB_SIZE).fill(0));
+    for (let sy = 0; sy < SUB_SIZE; sy++) {
+      for (let sx = 0; sx < SUB_SIZE; sx++) {
+        const tx = Math.floor(sx / SUB_SCALE);
+        const ty = Math.floor(sy / SUB_SCALE);
+        if (this.tiles[ty][tx] === TILE.GRASS) {
+          const r = Math.abs(Math.sin(sx * 12.9898 + sy * 78.233 + idx)) % 1;
+          this.grass[sy][sx] = r < job.overgrownRatio ? 4 : job.baseGrass;
+        } else {
+          this.grass[sy][sx] = -1; // Not grass
+        }
+      }
+    }
+
+    // Spawn Mower (keep best owned mower)
+    const activeType = this.ownedMowers.zeroturn ? MOWER_TYPES.zeroturn :
+                       this.ownedMowers.tractor ? MOWER_TYPES.tractor : MOWER_TYPES.push;
+    this.mower = {
+      type: activeType,
+      x: 8.9, y: 8.5,
+      angle: Math.PI / 2,
+      speed: 0,
+      engineOn: true,
+      lightsOn: job.startHour >= 18,
+      bladeHeight: job.targetHeight,
+      fuel: 100,
+      bladeHealth: 100,
+      mounted: true
+    };
+
+    // Spawn Human Operator
+    this.human = {
+      x: this.mower.x, y: this.mower.y,
+      angle: this.mower.angle,
+      tool: 0, // 0 = String Trimmer, 1 = Leaf Blower
+      walkBob: 0
+    };
+
+    // Spawn Articulated Utility Trailer parked near driveway
+    this.trailer = {
+      x: 11.4, y: 8.2,
+      angle: Math.PI / 2,
+      hitched: false,
+      cargo: 0,
+      maxCargo: 6,
+      length: 1.0,
+      width: 0.72,
+      jackknifeWarn: false
+    };
+
+    // Spawn Debris (Leaves, Branches, Pinecones) on Grass
+    const targetDebris = job.debrisGoal + 4;
+    let dCount = 0;
+    while (dCount < targetDebris) {
+      seed = (seed * 16807) % 2147483647;
+      const dx = 2.5 + ((seed % 190) / 10);
+      seed = (seed * 16807) % 2147483647;
+      const dy = 2.5 + ((seed % 190) / 10);
+      const tx = Math.floor(dx), ty = Math.floor(dy);
+      if (this.tiles[ty] && this.tiles[ty][tx] === TILE.GRASS) {
+        this.debris.push({
+          x: dx, y: dy, vx: 0, vy: 0,
+          kind: dCount % 3, // 0: leaf cluster, 1: twig/branch, 2: autumn leaves
+          rot: (dCount * 1.1) % 6.28
+        });
+        dCount++;
+      }
+    }
+
+    // Spawn Gophers / Lawn Pests
+    for (let g = 0; g < job.gophers; g++) {
+      this.gophers.push({
+        x: 14 + (g * 2.1) % 6,
+        y: 8 + (g * 3.3) % 10,
+        vx: 0, vy: 0,
+        timer: g * 1.5,
+        scared: false
+      });
+    }
+
+    this.cam.x = this.mower.x;
+    this.cam.y = this.mower.y;
+    this.recalcGrassStats();
+  },
+
+  recalcGrassStats() {
+    const job = JOBS[this.jobIndex];
+    let total = 0, cut = 0;
+    for (let sy = 0; sy < SUB_SIZE; sy++) {
+      for (let sx = 0; sx < SUB_SIZE; sx++) {
+        const g = this.grass[sy][sx];
+        if (g >= 0) {
+          total++;
+          if (g <= job.targetHeight && g >= 1) cut++;
+        }
+      }
+    }
+    this.grassTotal = total;
+    this.grassCutCount = cut;
+  },
+
+  // Controls Actions
+  toggleMount() {
+    if (this.mower.mounted) {
+      // Dismount slightly to the left of the mower
+      this.mower.mounted = false;
+      this.human.x = this.mower.x - Math.sin(this.mower.angle) * 0.7;
+      this.human.y = this.mower.y + Math.cos(this.mower.angle) * 0.7;
+      sfx.playClick();
+    } else {
+      const dist = Math.hypot(this.human.x - this.mower.x, this.human.y - this.mower.y);
+      if (dist < 1.5) {
+        this.mower.mounted = true;
+        sfx.playClick();
+      }
+    }
+    this.updateHUD();
+  },
+
+  toggleEngine() {
+    if (this.mower.fuel <= 0) return;
+    this.mower.engineOn = !this.mower.engineOn;
+    if (this.mower.engineOn) sfx.playPullStart();
+    else sfx.playClick();
+    this.updateHUD();
+  },
+
+  toggleLights() {
+    this.mower.lightsOn = !this.mower.lightsOn;
+    sfx.playClick();
+    this.updateHUD();
+  },
+
+  toggleDayNight() {
+    this.forceNight = !this.forceNight;
+    this.timeOfDay = this.forceNight ? 21.5 : 11.0;
+    if (this.forceNight && !this.mower.lightsOn) this.mower.lightsOn = true;
+    sfx.playClick();
+    this.updateHUD();
+  },
+
+  setBladeHeight(lv) {
+    this.mower.bladeHeight = Math.max(0, Math.min(3, lv));
+    sfx.playClick();
+    this.updateHUD();
+  },
+
+  selectTool(idx) {
+    this.human.tool = idx;
+    sfx.playClick();
+    this.updateHUD();
+  },
+
+  toggleHitch() {
+    if (!this.hasTrailerPurchased) return;
+    if (this.trailer.hitched) {
+      this.trailer.hitched = false;
+      sfx.playHitch();
+    } else {
+      // Check distance from mower rear hitch to trailer hitch tongue
+      const hx = this.mower.x - Math.cos(this.mower.angle) * this.mower.type.hitchOffset;
+      const hy = this.mower.y - Math.sin(this.mower.angle) * this.mower.type.hitchOffset;
+      const tx = this.trailer.x + Math.cos(this.trailer.angle) * 0.55;
+      const ty = this.trailer.y + Math.sin(this.trailer.angle) * 0.55;
+      if (Math.hypot(hx - tx, hy - ty) < 1.35) {
+        this.trailer.hitched = true;
+        sfx.playHitch();
+      }
+    }
+    this.updateHUD();
+  },
+
+  // Shop Modal
+  openShop() {
+    if (this.state !== 'PLAYING') return;
+    this.state = 'SHOP';
+    this.renderShop();
+    document.getElementById('modal-shop').classList.remove('hidden');
+  },
+
+  closeShop() {
+    document.getElementById('modal-shop').classList.add('hidden');
+    this.state = 'PLAYING';
+    this.updateHUD();
+  },
+
+  renderShop() {
+    document.getElementById('shop-cash').textContent = `$${this.cash}`;
+    const grid = document.getElementById('shop-grid');
+    grid.innerHTML = '';
+
+    // Mowers
+    Object.values(MOWER_TYPES).forEach(m => {
+      const owned = this.ownedMowers[m.id];
+      const active = this.mower.type.id === m.id;
+      const el = document.createElement('div');
+      el.className = 'shop-item' + (active ? ' owned' : '');
+      el.innerHTML = `
+        <div>
+          <h4>${m.name}</h4>
+          <p>Cut Width: ${(m.cutRadius * 2).toFixed(1)}m | Speed: ${m.maxSpeed.toFixed(1)} ${m.zeroTurn ? '| Zero-Turn Tank Steer' : ''}</p>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="price-tag">${owned ? (active ? 'EQUIPPED' : 'OWNED') : '$' + m.price}</span>
+          <button class="pill-btn ${active ? 'active' : ''}" onclick="game.buyOrEquipMower('${m.id}')">
+            ${active ? 'Active' : (owned ? 'Deploy' : 'Buy')}
+          </button>
+        </div>`;
+      grid.appendChild(el);
+    });
+
+    // Services: Fuel, Blades, Summon Trailer
+    const services = [
+      {
+        title: 'Jerrycan Refuel',
+        desc: 'Top up mower fuel tank to 100%.',
+        price: 20,
+        btn: 'Refuel $20',
+        fn: () => {
+          if (this.cash >= 20 && this.mower.fuel < 99) {
+            this.cash -= 20; this.mower.fuel = 100; sfx.playCash(); this.renderShop();
+          }
+        }
+      },
+      {
+        title: 'Blade Sharpening',
+        desc: 'Restore deck blades to 100% razor sharpness.',
+        price: 35,
+        btn: 'Sharpen $35',
+        fn: () => {
+          if (this.cash >= 35 && this.mower.bladeHealth < 99) {
+            this.cash -= 35; this.mower.bladeHealth = 100; sfx.playCash(); this.renderShop();
+          }
+        }
+      },
+      {
+        title: 'Tow Trailer to Mower',
+        desc: 'Reposition utility trailer directly behind your mower.',
+        price: 15,
+        btn: 'Summon $15',
+        fn: () => {
+          if (this.cash >= 15) {
+            this.cash -= 15;
+            this.trailer.hitched = false;
+            this.trailer.x = this.mower.x - Math.cos(this.mower.angle) * 1.4;
+            this.trailer.y = this.mower.y - Math.sin(this.mower.angle) * 1.4;
+            this.trailer.angle = this.mower.angle;
+            sfx.playHitch(); this.renderShop();
+          }
+        }
+      }
+    ];
+
+    services.forEach((sv, idx) => {
+      const el = document.createElement('div');
+      el.className = 'shop-item';
+      el.innerHTML = `
+        <div><h4>${sv.title}</h4><p>${sv.desc}</p></div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="price-tag">$${sv.price}</span>
+          <button class="pill-btn" id="svc-btn-${idx}">${sv.btn}</button>
+        </div>`;
+      grid.appendChild(el);
+      document.getElementById(`svc-btn-${idx}`).onclick = sv.fn;
+    });
+  },
+
+  buyOrEquipMower(id) {
+    const m = MOWER_TYPES[id];
+    if (!this.ownedMowers[id]) {
+      if (this.cash < m.price) return;
+      this.cash -= m.price;
+      this.ownedMowers[id] = true;
+      sfx.playCash();
+    } else {
+      sfx.playClick();
+    }
+    this.mower.type = m;
+    this.mower.mounted = true;
+    this.trailer.hitched = false;
+    this.renderShop();
+  },
+
+  togglePause() {
+    if (this.state === 'PLAYING') {
+      this.state = 'PAUSED';
+      this.showMenu();
+    } else if (this.state === 'PAUSED') {
+      document.getElementById('modal-menu').classList.add('hidden');
+      this.state = 'PLAYING';
+    }
+  },
+
+  showMenu() {
+    document.getElementById('modal-end').classList.add('hidden');
+    document.getElementById('modal-shop').classList.add('hidden');
+    document.getElementById('modal-menu').classList.remove('hidden');
+    this.state = 'MENU';
+  },
+
+  nextJob() {
+    const next = (this.jobIndex + 1) % JOBS.length;
+    this.startJob(next);
+  },
+
+  restartJob() {
+    this.startJob(this.jobIndex);
+  },
+
+  // ==========================================================================
+  // COORDINATE PROJECTIONS (WORLD <-> ISOMETRIC SCREEN)
+  // ==========================================================================
+  worldToIso(wx, wy) {
+    return {
+      x: (wx - wy) * (TILE_W / 2),
+      y: (wx + wy) * (TILE_H / 2)
+    };
+  },
+
+  worldToScreen(wx, wy) {
+    const p = this.worldToIso(wx, wy);
+    const c = this.worldToIso(this.cam.x, this.cam.y);
+    return {
+      x: canvas.width / 2 + (p.x - c.x) * this.cam.zoom,
+      y: canvas.height / 2 + (p.y - c.y) * this.cam.zoom
+    };
+  },
+
+  screenToWorld(sx, sy) {
+    const c = this.worldToIso(this.cam.x, this.cam.y);
+    const isoX = (sx - canvas.width / 2) / this.cam.zoom + c.x;
+    const isoY = (sy - canvas.height / 2) / this.cam.zoom + c.y;
+    return {
+      x: (isoX / (TILE_W / 2) + isoY / (TILE_H / 2)) / 2,
+      y: (isoY / (TILE_H / 2) - isoX / (TILE_W / 2)) / 2
+    };
+  },
+
+  // ==========================================================================
+  // PHYSICS & GAMEPLAY UPDATE
+  // ==========================================================================
+  isSolidTile(wx, wy) {
+    const tx = Math.floor(wx), ty = Math.floor(wy);
+    if (tx < 0 || ty < 0 || tx >= MAP_SIZE || ty >= MAP_SIZE) return true;
+    const t = this.tiles[ty][tx];
+    return t === TILE.HOUSE || t === TILE.FENCE || t === TILE.HEDGE ||
+           t === TILE.WATER || t === TILE.TREE || t === TILE.ROCK;
+  },
+
+  canMoveTo(wx, wy, rad) {
+    const pts = [
+      [wx - rad, wy - rad], [wx + rad, wy - rad],
+      [wx - rad, wy + rad], [wx + rad, wy + rad]
+    ];
+    return !pts.some(([px, py]) => this.isSolidTile(px, py));
+  },
+
+  loop(now) {
+    const dt = Math.min(0.05, (now - this.lastTime) / 1000);
+    this.lastTime = now;
+
+    if (this.state === 'PLAYING') {
+      this.update(dt);
+    } else {
+      sfx.updateContinuous(false, 0, false, false, false);
+    }
+
+    this.render();
+    requestAnimationFrame((t) => this.loop(t));
+  },
+
+  update(dt) {
+    const m = this.mower;
+    const h = this.human;
+    const tr = this.trailer;
+    const job = JOBS[this.jobIndex];
+
+    // Update mouse world coords
+    const mw = this.screenToWorld(this.mouse.x, this.mouse.y);
+    this.mouse.wx = mw.x;
+    this.mouse.wy = mw.y;
+
+    // Slow time progression
+    this.timeOfDay = (this.timeOfDay + dt * 0.03) % 24;
+
+    let throttle = 0;
+    let trimmerActive = false;
+    let blowerActive = false;
+
+    if (m.mounted) {
+      // TANK-STYLE MOWER CONTROLS
+      const fwd = (this.keys['w'] || this.keys['arrowup']) ? 1 : 0;
+      const rev = (this.keys['s'] || this.keys['arrowdown']) ? 1 : 0;
+      const left = (this.keys['a'] || this.keys['arrowleft']) ? 1 : 0;
+      const right = (this.keys['d'] || this.keys['arrowright']) ? 1 : 0;
+      throttle = fwd - rev;
+
+      // Engine / Fuel check
+      if (m.engineOn) {
+        m.fuel = Math.max(0, m.fuel - (m.type.fuelRate * (0.35 + Math.abs(throttle) * 0.65)) * dt);
+        if (m.fuel <= 0) {
+          m.engineOn = false;
+          sfx.playClick();
+        }
+      }
+
+      // Grass drag slowdown on push mower in overgrown grass
+      let terrainDrag = 1.0;
+      const sx = Math.floor(m.x * SUB_SCALE), sy = Math.floor(m.y * SUB_SCALE);
+      if (this.grass[sy] && this.grass[sy][sx] === 4 && m.type.id === 'push') {
+        terrainDrag = 0.65;
+      }
+      if (tr.hitched) terrainDrag *= 0.88;
+
+      const targetSpeed = m.engineOn
+        ? (throttle > 0 ? m.type.maxSpeed * terrainDrag : throttle < 0 ? -m.type.reverseSpeed : 0)
+        : 0;
+
+      m.speed += (targetSpeed - m.speed) * Math.min(1, dt * 7);
+
+      // Steering (Zero-turn pivots on spot; Tractor/Push need slight motion or slow turn)
+      const steerDir = right - left;
+      if (m.engineOn || Math.abs(m.speed) > 0.1) {
+        const turnFactor = m.type.zeroTurn ? 1.0 : (0.38 + 0.62 * Math.min(1, Math.abs(m.speed) / 2.2));
+        const revFlip = m.speed < -0.2 ? -1 : 1;
+        m.angle += steerDir * m.type.turnSpeed * turnFactor * revFlip * dt;
+      }
+
+      const nx = m.x + Math.cos(m.angle) * m.speed * dt;
+      const ny = m.y + Math.sin(m.angle) * m.speed * dt;
+
+      if (this.canMoveTo(nx, m.y, m.type.hitRadius)) m.x = nx;
+      else m.speed *= 0.3;
+      if (this.canMoveTo(m.x, ny, m.type.hitRadius)) m.y = ny;
+      else m.speed *= 0.3;
+
+      // Sync human position to mower (riding on seat or walking behind push mower)
+      if (m.type.ride) {
+        h.x = m.x; h.y = m.y; h.angle = m.angle;
+      } else {
+        h.x = m.x - Math.cos(m.angle) * 0.56;
+        h.y = m.y - Math.sin(m.angle) * 0.56;
+        h.angle = m.angle;
+        if (Math.abs(m.speed) > 0.2) h.walkBob += dt * 11;
+      }
+
+      // Mowing blades active!
+      if (m.engineOn) {
+        this.cutGrassCircle(m.x, m.y, m.type.cutRadius, m.bladeHeight, true);
+        this.checkRockDamage(m.x, m.y, m.type.cutRadius + 0.15);
+      }
+
+      this.cam.x += (m.x - this.cam.x) * Math.min(1, dt * 6);
+      this.cam.y += (m.y - this.cam.y) * Math.min(1, dt * 6);
+    } else {
+      // ON-FOOT OPERATOR CONTROLS (Isometric screen-relative WASD + Mouse Aim)
+      let vx = 0, vy = 0;
+      // Screen Up = (-1, -1), Screen Down = (+1, +1), Screen Left = (-1, +1), Screen Right = (+1, -1)
+      if (this.keys['w'] || this.keys['arrowup']) { vx -= 1; vy -= 1; }
+      if (this.keys['s'] || this.keys['arrowdown']) { vx += 1; vy += 1; }
+      if (this.keys['a'] || this.keys['arrowleft']) { vx -= 1; vy += 1; }
+      if (this.keys['d'] || this.keys['arrowright']) { vx += 1; vy -= 1; }
+
+      const len = Math.hypot(vx, vy);
+      if (len > 0) {
+        vx /= len; vy /= len;
+        const spd = 3.2;
+        const nx = h.x + vx * spd * dt;
+        const ny = h.y + vy * spd * dt;
+        if (this.canMoveTo(nx, h.y, 0.22)) h.x = nx;
+        if (this.canMoveTo(h.x, ny, 0.22)) h.y = ny;
+        h.walkBob += dt * 12;
+      }
+
+      // Aim towards mouse world position
+      h.angle = Math.atan2(this.mouse.wy - h.y, this.mouse.wx - h.x);
+
+      // Use equipped accessory (Left Click or Space)
+      if (this.mouse.down || this.keys[' ']) {
+        if (h.tool === 0) {
+          trimmerActive = true;
+          const tipX = h.x + Math.cos(h.angle) * 0.72;
+          const tipY = h.y + Math.sin(h.angle) * 0.72;
+          this.cutGrassCircle(tipX, tipY, 0.42, Math.min(2, m.bladeHeight), false);
+          if (Math.random() < 0.45) {
+            this.spawnParticle(tipX, tipY, 0.1, '#66cc44', 1.6);
+          }
+        } else {
+          blowerActive = true;
+          this.applyLeafBlower(h.x, h.y, h.angle, dt);
+        }
+      }
+
+      this.cam.x += (h.x - this.cam.x) * Math.min(1, dt * 6);
+      this.cam.y += (h.y - this.cam.y) * Math.min(1, dt * 6);
+    }
+
+    // ARTICULATED TRAILER KINEMATICS
+    if (tr.hitched) {
+      const hx = m.x - Math.cos(m.angle) * m.type.hitchOffset;
+      const hy = m.y - Math.sin(m.angle) * m.type.hitchOffset;
+      const axleX = tr.x - Math.cos(tr.angle) * 0.32;
+      const axleY = tr.y - Math.sin(tr.angle) * 0.32;
+      const dx = hx - axleX;
+      const dy = hy - axleY;
+      const newAng = Math.atan2(dy, dx);
+
+      // Detect jackknife risk when reversing sharply
+      let diff = ((newAng - m.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      tr.jackknifeWarn = Math.abs(diff) > 1.55;
+      if (tr.jackknifeWarn && m.speed < -0.2) {
+        m.speed *= 0.65; // Jackknife resistance
+      }
+      tr.angle = newAng;
+      tr.x = hx - Math.cos(tr.angle) * 0.56;
+      tr.y = hy - Math.sin(tr.angle) * 0.56;
+    }
+
+    // Compost Drop Zone Check (Unloads Trailer!)
+    if (tr.cargo > 0 && Math.hypot(tr.x - this.compostPos.x, tr.y - this.compostPos.y) < 1.65) {
+      this.debrisCollected += tr.cargo;
+      this.cash += tr.cargo * 15;
+      tr.cargo = 0;
+      sfx.playCash();
+    }
+
+    // Debris Physics & Loading into Trailer
+    for (let i = this.debris.length - 1; i >= 0; i--) {
+      const d = this.debris[i];
+      d.vx *= Math.pow(0.06, dt);
+      d.vy *= Math.pow(0.06, dt);
+      const nx = d.x + d.vx * dt;
+      const ny = d.y + d.vy * dt;
+      if (!this.isSolidTile(nx, d.y)) d.x = nx; else d.vx *= -0.4;
+      if (!this.isSolidTile(d.x, ny)) d.y = ny; else d.vy *= -0.4;
+
+      // Direct blow into Compost Zone
+      if (Math.hypot(d.x - this.compostPos.x, d.y - this.compostPos.y) < 1.35) {
+        this.debrisCollected++;
+        this.cash += 15;
+        this.debris.splice(i, 1);
+        sfx.playCash();
+        continue;
+      }
+
+      // Load into Trailer bed if debris touches trailer (or on foot pickup near trailer)
+      if (tr.cargo < tr.maxCargo && Math.hypot(d.x - tr.x, d.y - tr.y) < 0.85) {
+        tr.cargo++;
+        this.debris.splice(i, 1);
+        sfx.playClick();
+      }
+    }
+
+    // Gophers / Pests AI
+    for (let i = this.gophers.length - 1; i >= 0; i--) {
+      const g = this.gophers[i];
+      g.timer += dt;
+      if (g.scared) {
+        g.x += g.vx * dt; g.y += g.vy * dt;
+        if (Math.hypot(g.vx, g.vy) < 0.5 || g.x < 1 || g.x > MAP_SIZE - 1) {
+          this.gophers.splice(i, 1);
+        }
+      } else {
+        // Occasionally wander and chew grass back to stage 3
+        g.x += Math.cos(g.timer * 1.4) * 0.4 * dt;
+        g.y += Math.sin(g.timer * 1.1) * 0.4 * dt;
+        if (Math.random() < 0.02) {
+          const sx = Math.floor(g.x * SUB_SCALE), sy = Math.floor(g.y * SUB_SCALE);
+          if (this.grass[sy] && this.grass[sy][sx] > 0 && this.grass[sy][sx] < 3) {
+            this.grass[sy][sx] = 3;
+            this.recalcGrassStats();
+          }
+        }
+        // Scare with running mower nearby
+        if (m.engineOn && Math.hypot(g.x - m.x, g.y - m.y) < 1.6) {
+          this.scareGopher(g, m.x, m.y);
+        }
+      }
+    }
+
+    // Update Particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.vz -= 4.5 * dt;
+      if (p.z < 0) p.z = 0;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+
+    // Update Continuous WebAudio
+    sfx.updateContinuous(m.engineOn, throttle, m.type.zeroTurn, trimmerActive, blowerActive);
+
+    // Check Job Completion!
+    const pct = (this.grassCutCount / Math.max(1, this.grassTotal)) * 100;
+    if (pct >= job.targetPct && this.debrisCollected >= this.debrisGoal) {
+      this.completeJob();
+    }
+
+    this.updateHUD();
+  },
+
+  cutGrassCircle(wx, wy, radius, targetLv, isMower) {
+    const minSx = Math.max(0, Math.floor((wx - radius) * SUB_SCALE));
+    const maxSx = Math.min(SUB_SIZE - 1, Math.floor((wx + radius) * SUB_SCALE));
+    const minSy = Math.max(0, Math.floor((wy - radius) * SUB_SCALE));
+    const maxSy = Math.min(SUB_SIZE - 1, Math.floor((wy + radius) * SUB_SCALE));
+    let changed = false;
+
+    for (let sy = minSy; sy <= maxSy; sy++) {
+      for (let sx = minSx; sx <= maxSx; sx++) {
+        const cx = (sx + 0.5) / SUB_SCALE;
+        const cy = (sy + 0.5) / SUB_SCALE;
+        if (Math.hypot(cx - wx, cy - wy) <= radius) {
+          const cur = this.grass[sy][sx];
+          if (cur > targetLv) {
+            // Dull blades occasionally leave uncut spot until you pass again
+            if (isMower && this.mower.bladeHealth < 25 && Math.random() < 0.45) continue;
+            this.grass[sy][sx] = targetLv;
+            changed = true;
+            if (Math.random() < 0.25) {
+              this.spawnParticle(cx, cy, 0.12, targetLv === 0 ? '#8c694a' : '#74d14c', 1.4);
+            }
+          }
+        }
+      }
+    }
+    if (changed) this.recalcGrassStats();
+  },
+
+  checkRockDamage(wx, wy, radius) {
+    if (this.mower.bladeHeight >= 3) return; // High deck clears rocks!
+    const minTx = Math.max(0, Math.floor(wx - radius));
+    const maxTx = Math.min(MAP_SIZE - 1, Math.floor(wx + radius));
+    const minTy = Math.max(0, Math.floor(wy - radius));
+    const maxTy = Math.min(MAP_SIZE - 1, Math.floor(wy + radius));
+    for (let ty = minTy; ty <= maxTy; ty++) {
+      for (let tx = minTx; tx <= maxTx; tx++) {
+        if (this.tiles[ty][tx] === TILE.ROCK) {
+          if (Math.hypot(tx + 0.5 - wx, ty + 0.5 - wy) < radius + 0.45) {
+            if (Math.random() < 0.14) {
+              this.mower.bladeHealth = Math.max(0, this.mower.bladeHealth - 6);
+              sfx.playClang();
+              this.spawnParticle(tx + 0.5, ty + 0.5, 0.3, '#ffdd55', 2.8);
+            }
+          }
+        }
+      }
+    }
+  },
+
+  applyLeafBlower(hx, hy, ang, dt) {
+    // Wind particle stream
+    if (Math.random() < 0.7) {
+      const pAng = ang + (Math.random() - 0.5) * 0.45;
+      this.particles.push({
+        x: hx + Math.cos(ang) * 0.55,
+        y: hy + Math.sin(ang) * 0.55,
+        z: 0.35,
+        vx: Math.cos(pAng) * 7.5,
+        vy: Math.sin(pAng) * 7.5,
+        vz: (Math.random() - 0.5) * 0.5,
+        life: 0.32,
+        color: 'rgba(220, 245, 255, 0.65)',
+        size: 3
+      });
+    }
+
+    // Push debris inside cone
+    this.debris.forEach(d => {
+      const dx = d.x - hx, dy = d.y - hy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 4.4 && dist > 0.1) {
+        const aDiff = Math.abs(((Math.atan2(dy, dx) - ang + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+        if (aDiff < 0.55) {
+          const force = (1 - dist / 4.4) * 18;
+          d.vx += (dx / dist) * force * dt * 3;
+          d.vy += (dy / dist) * force * dt * 3;
+          d.rot += dt * 6;
+        }
+      }
+    });
+
+    // Scare gophers inside cone
+    this.gophers.forEach(g => {
+      if (!g.scared && Math.hypot(g.x - hx, g.y - hy) < 4.5) {
+        this.scareGopher(g, hx, hy);
+      }
+    });
+  },
+
+  scareGopher(g, fromX, fromY) {
+    g.scared = true;
+    const ang = Math.atan2(g.y - fromY, g.x - fromX);
+    g.vx = Math.cos(ang) * 6.5;
+    g.vy = Math.sin(ang) * 6.5;
+    this.cash += 25;
+    sfx.playCash();
+    this.spawnParticle(g.x, g.y, 0.3, '#ffe066', 2.0);
+  },
+
+  spawnParticle(x, y, z, color, speed) {
+    const a = Math.random() * Math.PI * 2;
+    this.particles.push({
+      x, y, z,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      vz: 1.5 + Math.random() * 1.5,
+      life: 0.45,
+      color,
+      size: 2.5
+    });
+  },
+
+  completeJob() {
+    this.state = 'ENDED';
+    sfx.updateContinuous(false, 0, false, false, false);
+    sfx.playCash();
+
+    const job = JOBS[this.jobIndex];
+    const bladeBonus = Math.round(this.mower.bladeHealth * 0.5);
+    const totalPay = job.reward + bladeBonus;
+    this.cash += totalPay;
+
+    document.getElementById('end-title').textContent = `${job.name} COMPLETE!`;
+    document.getElementById('end-sub').textContent = 'Client is thrilled with those crisp lawn stripes.';
+    document.getElementById('end-stats').innerHTML = `
+      <div class="stat-row"><span class="stat-label">Contract Payout</span><span class="stat-val" style="color:var(--accent)">+$${job.reward}</span></div>
+      <div class="stat-row"><span class="stat-label">Blade Care Bonus</span><span class="stat-val" style="color:var(--accent)">+$${bladeBonus}</span></div>
+      <div class="stat-row"><span class="stat-label">Total Balance</span><span class="stat-val" style="color:var(--warn)">$${this.cash}</span></div>
+    `;
+    document.getElementById('modal-end').classList.remove('hidden');
+  },
+
+  // ==========================================================================
+  // HUD & PROMPT UPDATES
+  // ==========================================================================
+  updateHUD() {
+    const job = JOBS[this.jobIndex];
+    const m = this.mower;
+    const tr = this.trailer;
+    const pct = Math.min(100, Math.round((this.grassCutCount / Math.max(1, this.grassTotal)) * 100));
+
+    document.getElementById('job-title').textContent = job.name;
+    document.getElementById('cash-display').textContent = `$${this.cash}`;
+    document.getElementById('target-cut-label').textContent = GRASS_NAMES[job.targetHeight];
+    document.getElementById('mow-pct-text').textContent = `${pct}% / ${job.targetPct}%`;
+    document.getElementById('mow-pct-bar').style.width = `${Math.min(100, (pct / job.targetPct) * 100)}%`;
+
+    document.getElementById('debris-text').textContent = `${this.debrisCollected} / ${this.debrisGoal} (Bed: ${tr.cargo}/${tr.maxCargo})`;
+    document.getElementById('debris-bar').style.width = `${Math.min(100, (this.debrisCollected / this.debrisGoal) * 100)}%`;
+
+    const hr = Math.floor(this.timeOfDay);
+    const mn = Math.floor((this.timeOfDay - hr) * 60);
+    const ampm = hr >= 12 ? 'PM' : 'AM';
+    const hr12 = hr % 12 === 0 ? 12 : hr % 12;
+    document.getElementById('time-display').textContent = `${hr12}:${mn.toString().padStart(2, '0')} ${ampm}`;
+
+    document.getElementById('vehicle-name').textContent = m.type.shortName;
+    document.getElementById('mode-badge').textContent = m.mounted ? 'DRIVING' : 'ON FOOT';
+    document.getElementById('mode-badge').style.background = m.mounted ? '#264227' : '#4a3d1c';
+
+    document.getElementById('fuel-text').textContent = `${Math.round(m.fuel)}%`;
+    const fBar = document.getElementById('fuel-bar');
+    fBar.style.width = `${m.fuel}%`;
+    fBar.className = 'bar-fill' + (m.fuel < 20 ? ' danger' : m.fuel < 45 ? ' warn' : '');
+
+    document.getElementById('blade-text').textContent = `${Math.round(m.bladeHealth)}%`;
+    const bBar = document.getElementById('blade-bar');
+    bBar.style.width = `${m.bladeHealth}%`;
+    bBar.className = 'bar-fill' + (m.bladeHealth < 25 ? ' danger' : m.bladeHealth < 55 ? ' warn' : '');
+
+    document.getElementById('height-label').textContent = GRASS_NAMES[m.bladeHeight];
+    document.querySelectorAll('#height-chips .h-chip').forEach((el, idx) => {
+      el.classList.toggle('active', idx === m.bladeHeight);
+    });
+
+    document.getElementById('btn-engine').className = 'pill-btn ' + (m.engineOn ? 'active' : 'danger-active');
+    document.getElementById('btn-engine').textContent = m.engineOn ? 'Engine: ON [G]' : 'Engine: OFF [G]';
+    document.getElementById('btn-lights').className = 'pill-btn ' + (m.lightsOn ? 'active' : '');
+    document.getElementById('btn-trailer').className = 'pill-btn ' + (tr.hitched ? 'active' : '');
+    document.getElementById('btn-trailer').textContent = tr.hitched ? 'Hitched [T]' : 'Trailer [T]';
+    document.getElementById('btn-dismount').textContent = m.mounted ? 'Dismount [F]' : 'Mount [F]';
+    document.getElementById('btn-trimmer').className = 'pill-btn ' + (this.human.tool === 0 ? 'active' : '');
+    document.getElementById('btn-blower').className = 'pill-btn ' + (this.human.tool === 1 ? 'active' : '');
+
+    // Context Prompt
+    const prompt = document.getElementById('hud-prompt');
+    let msg = '';
+    if (m.fuel <= 0) msg = 'OUT OF FUEL! Press [B] to open Shed Shop & Refuel!';
+    else if (tr.jackknifeWarn) msg = 'TRAILER JACKKNIFE! Pull forward to straighten!';
+    else if (!m.mounted && Math.hypot(this.human.x - m.x, this.human.y - m.y) < 1.5) msg = 'Press [F] to mount mower';
+    else if (m.mounted && !tr.hitched) {
+      const hx = m.x - Math.cos(m.angle) * m.type.hitchOffset;
+      const hy = m.y - Math.sin(m.angle) * m.type.hitchOffset;
+      const tx = tr.x + Math.cos(tr.angle) * 0.55;
+      const ty = tr.y + Math.sin(tr.angle) * 0.55;
+      if (Math.hypot(hx - tx, hy - ty) < 1.35) msg = 'Press [T] to hitch Utility Trailer';
+    } else if (tr.cargo >= tr.maxCargo) {
+      msg = 'Trailer FULL! Tow to yellow DROP zone to unload!';
+    }
+    prompt.textContent = msg;
+    prompt.classList.toggle('visible', msg !== '');
+  },
+
+  // ==========================================================================
+  // ISOMETRIC RENDERING PIPELINE
+  // ==========================================================================
+  render() {
+    ctx.fillStyle = '#0d130e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Render Terrain & Grass Sub-Cells in Isometric Painter Order
+    for (let ty = 0; ty < MAP_SIZE; ty++) {
+      for (let tx = 0; tx < MAP_SIZE; tx++) {
+        const t = this.tiles[ty][tx];
+        if (t === TILE.GRASS) {
+          // Draw 2x2 sub-tiles
+          for (let oy = 0; oy < SUB_SCALE; oy++) {
+            for (let ox = 0; ox < SUB_SCALE; ox++) {
+              const sx = tx * SUB_SCALE + ox;
+              const sy = ty * SUB_SCALE + oy;
+              const lv = Math.max(0, Math.min(4, this.grass[sy][sx]));
+              const stripe = (Math.floor(sx / 2) + (this.jobIndex === 2 ? Math.floor(sy / 2) : 0)) % 2;
+              const spr = spriteSheet.subGrass[lv][stripe];
+              const p = this.worldToScreen(sx / SUB_SCALE + 0.25, sy / SUB_SCALE + 0.25);
+              const w = spr.width * this.cam.zoom;
+              const h = spr.height * this.cam.zoom;
+              ctx.drawImage(spr, p.x - w / 2, p.y - h + (TILE_H / SUB_SCALE / 2 + 2) * this.cam.zoom, w, h);
+            }
+          }
+        } else {
+          const p = this.worldToScreen(tx + 0.5, ty + 0.5);
+          let spr = spriteSheet.tiles.driveway;
+          if (t === TILE.PATIO) spr = spriteSheet.tiles.patio;
+          else if (t === TILE.WATER) spr = spriteSheet.tiles.water;
+          else if (t === TILE.COMPOST) spr = spriteSheet.tiles.compost;
+          else if (t === TILE.FLOWER) spr = spriteSheet.tiles.flower;
+          else if (t !== TILE.DRIVEWAY) {
+            // Grass underneath trees/fences/rocks/houses
+            spr = spriteSheet.subGrass[2][0];
+            const gp = this.worldToScreen(tx + 0.5, ty + 0.5);
+            ctx.drawImage(spriteSheet.tiles.driveway, gp.x - (TILE_W * this.cam.zoom) / 2, gp.y - (TILE_H * this.cam.zoom) / 2, TILE_W * this.cam.zoom, TILE_H * this.cam.zoom);
+            if (t === TILE.TREE || t === TILE.ROCK || t === TILE.FENCE || t === TILE.HEDGE) {
+              this.drawFlatGrassTile(tx, ty, 2);
+            }
+            continue;
+          }
+          const w = spr.width * this.cam.zoom;
+          const h = spr.height * this.cam.zoom;
+          ctx.drawImage(spr, p.x - w / 2, p.y - h / 2, w, h);
+        }
+      }
+    }
+
+    // 2. Collect all 3D structures & dynamic entities for Painter's Depth Sort (x + y)
+    const drawList = [];
+
+    for (let ty = 0; ty < MAP_SIZE; ty++) {
+      for (let tx = 0; tx < MAP_SIZE; tx++) {
+        const t = this.tiles[ty][tx];
+        if (t === TILE.HOUSE || t === TILE.FENCE || t === TILE.HEDGE || t === TILE.TREE || t === TILE.ROCK) {
+          drawList.push({
+            depth: tx + ty + 1,
+            fn: () => this.drawStructureTile(tx, ty, t)
+          });
+        }
+      }
+    }
+
+    // Debris items
+    this.debris.forEach(d => {
+      drawList.push({ depth: d.x + d.y, fn: () => this.drawDebris(d) });
+    });
+
+    // Gophers
+    this.gophers.forEach(g => {
+      drawList.push({ depth: g.x + g.y, fn: () => this.drawGopher(g) });
+    });
+
+    // Trailer
+    drawList.push({ depth: this.trailer.x + this.trailer.y, fn: () => this.drawTrailer() });
+
+    // Mower
+    drawList.push({ depth: this.mower.x + this.mower.y, fn: () => this.drawMower() });
+
+    // Human (if dismounted OR walking behind push mower)
+    if (!this.mower.mounted || !this.mower.type.ride) {
+      drawList.push({ depth: this.human.x + this.human.y + 0.02, fn: () => this.drawHuman() });
+    }
+
+    // Particles
+    this.particles.forEach(p => {
+      drawList.push({ depth: p.x + p.y + 0.1, fn: () => this.drawParticle(p) });
+    });
+
+    drawList.sort((a, b) => a.depth - b.depth);
+    drawList.forEach(item => item.fn());
+
+    // Draw hitch bar if trailer attached
+    if (this.trailer.hitched) {
+      const m = this.mower, tr = this.trailer;
+      const p1 = this.worldToScreen(m.x - Math.cos(m.angle) * m.type.hitchOffset, m.y - Math.sin(m.angle) * m.type.hitchOffset);
+      const p2 = this.worldToScreen(tr.x + Math.cos(tr.angle) * 0.5, tr.y + Math.sin(tr.angle) * 0.5);
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 3 * this.cam.zoom;
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+
+    // 3. Dynamic Night / Dusk Lighting & Headlight Vision Cones
+    this.renderLighting();
+
+    // 4. Minimap Radar
+    this.renderMinimap();
+  },
+
+  drawFlatGrassTile(tx, ty, lv) {
+    for (let oy = 0; oy < SUB_SCALE; oy++) {
+      for (let ox = 0; ox < SUB_SCALE; ox++) {
+        const spr = spriteSheet.subGrass[lv][0];
+        const p = this.worldToScreen(tx + (ox + 0.5) / SUB_SCALE, ty + (oy + 0.5) / SUB_SCALE);
+        const w = spr.width * this.cam.zoom;
+        const h = spr.height * this.cam.zoom;
+        ctx.drawImage(spr, p.x - w / 2, p.y - h + (TILE_H / SUB_SCALE / 2 + 2) * this.cam.zoom, w, h);
+      }
+    }
+  },
+
+  drawIsoBox(wx, wy, wSize, hSize, heightPx, topCol, leftCol, rightCol) {
+    const z = this.cam.zoom;
+    const pTop = this.worldToScreen(wx, wy);
+    const pR = this.worldToScreen(wx + wSize, wy);
+    const pB = this.worldToScreen(wx + wSize, wy + hSize);
+    const pL = this.worldToScreen(wx, wy + hSize);
+    const hz = heightPx * z;
+
+    // Left visible face (pL -> pB)
+    ctx.fillStyle = leftCol;
+    ctx.beginPath();
+    ctx.moveTo(pL.x, pL.y); ctx.lineTo(pB.x, pB.y);
+    ctx.lineTo(pB.x, pB.y - hz); ctx.lineTo(pL.x, pL.y - hz);
+    ctx.closePath(); ctx.fill();
+
+    // Right visible face (pB -> pR)
+    ctx.fillStyle = rightCol;
+    ctx.beginPath();
+    ctx.moveTo(pB.x, pB.y); ctx.lineTo(pR.x, pR.y);
+    ctx.lineTo(pR.x, pR.y - hz); ctx.lineTo(pB.x, pB.y - hz);
+    ctx.closePath(); ctx.fill();
+
+    // Roof / Top face
+    ctx.fillStyle = topCol;
+    ctx.beginPath();
+    ctx.moveTo(pTop.x, pTop.y - hz); ctx.lineTo(pR.x, pR.y - hz);
+    ctx.lineTo(pB.x, pB.y - hz); ctx.lineTo(pL.x, pL.y - hz);
+    ctx.closePath(); ctx.fill();
+  },
+
+  drawStructureTile(tx, ty, t) {
+    const z = this.cam.zoom;
+    if (t === TILE.HOUSE) {
+      this.drawIsoBox(tx, ty, 1, 1, 46, '#964b3b', '#d9d2c5', '#b5ad9e');
+    } else if (t === TILE.FENCE) {
+      this.drawIsoBox(tx + 0.15, ty + 0.15, 0.7, 0.7, 16, '#b58453', '#8c6239', '#6e4b2a');
+    } else if (t === TILE.HEDGE) {
+      this.drawIsoBox(tx + 0.05, ty + 0.05, 0.9, 0.9, 20, '#367834', '#265924', '#1b421a');
+    } else if (t === TILE.ROCK) {
+      const p = this.worldToScreen(tx + 0.5, ty + 0.5);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 2 * z, 15 * z, 8 * z, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#73797d';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 13 * z, p.y); ctx.lineTo(p.x - 6 * z, p.y - 13 * z);
+      ctx.lineTo(p.x + 8 * z, p.y - 11 * z); ctx.lineTo(p.x + 14 * z, p.y);
+      ctx.lineTo(p.x + 3 * z, p.y + 5 * z);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#9aa1a6';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 10 * z, p.y - 2 * z); ctx.lineTo(p.x - 6 * z, p.y - 13 * z);
+      ctx.lineTo(p.x + 6 * z, p.y - 10 * z);
+      ctx.closePath(); ctx.fill();
+    } else if (t === TILE.TREE) {
+      const p = this.worldToScreen(tx + 0.5, ty + 0.5);
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(p.x + 6 * z, p.y + 3 * z, 22 * z, 11 * z, 0, 0, Math.PI * 2); ctx.fill();
+      // Trunk
+      ctx.fillStyle = '#5c3c24';
+      ctx.fillRect(p.x - 4 * z, p.y - 24 * z, 8 * z, 24 * z);
+      // Canopy spheres
+      ctx.fillStyle = '#1f5425';
+      ctx.beginPath(); ctx.arc(p.x, p.y - 34 * z, 21 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2d7534';
+      ctx.beginPath(); ctx.arc(p.x - 7 * z, p.y - 38 * z, 15 * z, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3f9444';
+      ctx.beginPath(); ctx.arc(p.x + 6 * z, p.y - 42 * z, 12 * z, 0, Math.PI * 2); ctx.fill();
+    }
+  },
+
+  drawDebris(d) {
+    const p = this.worldToScreen(d.x, d.y);
+    const z = this.cam.zoom;
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(d.rot);
+    if (d.kind === 1) {
+      // Branch/twig
+      ctx.strokeStyle = '#6b4728'; ctx.lineWidth = 3 * z;
+      ctx.beginPath(); ctx.moveTo(-7 * z, -2 * z); ctx.lineTo(7 * z, 2 * z); ctx.stroke();
+    } else {
+      // Autumn leaf cluster
+      ctx.fillStyle = d.kind === 0 ? '#d97b29' : '#c94a29';
+      ctx.beginPath(); ctx.ellipse(-3 * z, 0, 4 * z, 2.2 * z, 0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e0a938';
+      ctx.beginPath(); ctx.ellipse(3 * z, 1 * z, 3.5 * z, 2 * z, -0.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  drawGopher(g) {
+    const p = this.worldToScreen(g.x, g.y);
+    const z = this.cam.zoom;
+    // Dirt mound
+    ctx.fillStyle = '#5c4028';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 2 * z, 9 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+    // Cute/pesky gopher head
+    const bob = Math.abs(Math.sin(g.timer * 5)) * 3 * z;
+    ctx.fillStyle = '#8c5a32';
+    ctx.beginPath(); ctx.arc(p.x, p.y - 5 * z - bob, 5.5 * z, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.fillRect(p.x - 2.5 * z, p.y - 7 * z - bob, 1.8 * z, 1.8 * z);
+    ctx.fillRect(p.x + 1 * z, p.y - 7 * z - bob, 1.8 * z, 1.8 * z);
+  },
+
+  // Helper to project a 2D rotated vehicle rectangle in world space onto isometric screen
+  drawOrientedRect(cx, cy, ang, len, wid, heightPx, topCol, sideCol) {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const hl = len / 2, hw = wid / 2;
+    const corners = [
+      [cx + c * hl - s * hw, cy + s * hl + c * hw],
+      [cx + c * hl + s * hw, cy + s * hl - c * hw],
+      [cx - c * hl + s * hw, cy - s * hl - c * hw],
+      [cx - c * hl - s * hw, cy - s * hl + c * hw]
+    ].map(([wx, wy]) => this.worldToScreen(wx, wy));
+
+    const hz = heightPx * this.cam.zoom;
+
+    // Extruded dark side skirt
+    ctx.fillStyle = sideCol;
+    for (let i = 0; i < 4; i++) {
+      const a = corners[i], b = corners[(i + 1) % 4];
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.lineTo(b.x, b.y - hz); ctx.lineTo(a.x, a.y - hz);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // Top deck face
+    ctx.fillStyle = topCol;
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y - hz);
+    ctx.lineTo(corners[1].x, corners[1].y - hz);
+    ctx.lineTo(corners[2].x, corners[2].y - hz);
+    ctx.lineTo(corners[3].x, corners[3].y - hz);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  },
+
+  drawMower() {
+    const m = this.mower;
+    const z = this.cam.zoom;
+    const p = this.worldToScreen(m.x, m.y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 2 * z, 22 * m.type.width * z, 13 * m.type.width * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Cutting Deck underneath
+    this.drawOrientedRect(m.x, m.y, m.angle, m.type.length * 0.72, m.type.width * 1.15, 4, '#242925', '#151816');
+
+    // Main Chassis Body
+    const vib = m.engineOn ? Math.sin(performance.now() * 0.08) * 0.8 : 0;
+    this.drawOrientedRect(m.x, m.y, m.angle, m.type.length, m.type.width, 10 + vib, m.type.color, '#222');
+
+    // Hood / Accent stripe
+    const frontX = m.x + Math.cos(m.angle) * (m.type.length * 0.25);
+    const frontY = m.y + Math.sin(m.angle) * (m.type.length * 0.25);
+    this.drawOrientedRect(frontX, frontY, m.angle, m.type.length * 0.35, m.type.width * 0.72, 13 + vib, m.type.accent, '#333');
+
+    // Push mower handlebar
+    if (!m.type.ride) {
+      const h1 = this.worldToScreen(m.x - Math.cos(m.angle) * 0.2, m.y - Math.sin(m.angle) * 0.2);
+      const h2 = this.worldToScreen(m.x - Math.cos(m.angle) * 0.52, m.y - Math.sin(m.angle) * 0.52);
+      ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 2.5 * z;
+      ctx.beginPath(); ctx.moveTo(h1.x, h1.y - 8 * z); ctx.lineTo(h2.x, h2.y - 18 * z); ctx.stroke();
+    } else if (m.mounted) {
+      // Seated Driver
+      const seatP = this.worldToScreen(m.x - Math.cos(m.angle) * 0.12, m.y - Math.sin(m.angle) * 0.12);
+      this.drawOperatorSprite(seatP.x, seatP.y - 13 * z, z, m.angle, false);
+    }
+
+    // Headlight glowing bulbs on front
+    if (m.lightsOn) {
+      const lx = m.x + Math.cos(m.angle) * (m.type.length * 0.48);
+      const ly = m.y + Math.sin(m.angle) * (m.type.length * 0.48);
+      const lp = this.worldToScreen(lx, ly);
+      ctx.fillStyle = '#fff59d';
+      ctx.beginPath(); ctx.arc(lp.x, lp.y - 8 * z, 3.5 * z, 0, Math.PI * 2); ctx.fill();
+    }
+  },
+
+  drawTrailer() {
+    const tr = this.trailer;
+    const z = this.cam.zoom;
+    const p = this.worldToScreen(tr.x, tr.y);
+
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 2 * z, 18 * z, 10 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Trailer Bed
+    this.drawOrientedRect(tr.x, tr.y, tr.angle, tr.length, tr.width, 9, '#4c5459', '#2b3033');
+    // Cargo Pile visual inside trailer
+    if (tr.cargo > 0) {
+      const fillRatio = tr.cargo / tr.maxCargo;
+      this.drawOrientedRect(tr.x, tr.y, tr.angle, tr.length * 0.72, tr.width * 0.72, 9 + 7 * fillRatio, '#8c6b32', '#59421c');
+    }
+  },
+
+  drawHuman() {
+    const h = this.human;
+    const z = this.cam.zoom;
+    const p = this.worldToScreen(h.x, h.y);
+    const bob = Math.abs(Math.sin(h.walkBob)) * 3 * z;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 1 * z, 8 * z, 4.5 * z, 0, 0, Math.PI * 2); ctx.fill();
+
+    this.drawOperatorSprite(p.x, p.y - bob, z, h.angle, !this.mower.mounted);
+  },
+
+  drawOperatorSprite(sx, sy, z, ang, showTool) {
+    // Torso / Safety Vest
+    ctx.fillStyle = '#3b6e8c';
+    ctx.fillRect(sx - 4 * z, sy - 14 * z, 8 * z, 10 * z);
+    ctx.fillStyle = '#c8e635'; // Hi-vis vest
+    ctx.fillRect(sx - 4 * z, sy - 13 * z, 8 * z, 5 * z);
+    // Head & Cap
+    ctx.fillStyle = '#f2c197';
+    ctx.beginPath(); ctx.arc(sx, sy - 17 * z, 4.2 * z, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d9483b';
+    ctx.beginPath(); ctx.arc(sx, sy - 19 * z, 4.4 * z, Math.PI, Math.PI * 2); ctx.fill();
+
+    // Held Accessory (String Trimmer or Leaf Blower)
+    if (showTool) {
+      const tipW = this.worldToScreen(
+        this.human.x + Math.cos(ang) * 0.75,
+        this.human.y + Math.sin(ang) * 0.75
+      );
+      ctx.strokeStyle = this.human.tool === 0 ? '#e07a16' : '#3a86ff';
+      ctx.lineWidth = (this.human.tool === 0 ? 2.5 : 4.5) * z;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - 10 * z);
+      ctx.lineTo(tipW.x, tipW.y - 4 * z);
+      ctx.stroke();
+
+      // Trimmer spinning string head
+      if (this.human.tool === 0 && (this.mouse.down || this.keys[' '])) {
+        ctx.strokeStyle = 'rgba(180,255,140,0.85)';
+        ctx.lineWidth = 1.5 * z;
+        ctx.beginPath();
+        ctx.ellipse(tipW.x, tipW.y, 12 * z, 6 * z, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  },
+
+  drawParticle(pt) {
+    const p = this.worldToScreen(pt.x, pt.y);
+    const z = this.cam.zoom;
+    ctx.fillStyle = pt.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - pt.z * 20 * z, pt.size * z, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  // ==========================================================================
+  // DYNAMIC LIGHTING (DUSK / NIGHT + HEADLIGHT CONES)
+  // ==========================================================================
+  renderLighting() {
+    // Compute darkness factor from timeOfDay (dark between 18:30 and 06:00)
+    let darkness = 0;
+    if (this.timeOfDay >= 18.5) darkness = Math.min(0.84, (this.timeOfDay - 18.5) * 0.45);
+    else if (this.timeOfDay < 6.0) darkness = 0.84;
+    else if (this.timeOfDay < 7.5) darkness = Math.max(0, (7.5 - this.timeOfDay) * 0.55);
+
+    if (darkness <= 0.02) return;
+
+    const lctx = this.lightCtx;
+    lctx.clearRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
+    lctx.fillStyle = `rgba(6, 12, 24, ${darkness})`;
+    lctx.fillRect(0, 0, this.lightCanvas.width, this.lightCanvas.height);
+
+    lctx.globalCompositeOperation = 'destination-out';
+
+    // House Porch Light & Compost Zone Lamp
+    const porch = this.worldToScreen(8.5, 5.5);
+    this.punchRadialLight(lctx, porch.x, porch.y, 140 * this.cam.zoom);
+    const drop = this.worldToScreen(this.compostPos.x, this.compostPos.y);
+    this.punchRadialLight(lctx, drop.x, drop.y, 110 * this.cam.zoom);
+
+    // Operator small personal lantern glow
+    const hp = this.worldToScreen(this.human.x, this.human.y);
+    this.punchRadialLight(lctx, hp.x, hp.y, 65 * this.cam.zoom);
+
+    // Mower Dual Headlight Cone!
+    if (this.mower.lightsOn) {
+      const m = this.mower;
+      const origin = this.worldToScreen(
+        m.x + Math.cos(m.angle) * (m.type.length * 0.45),
+        m.y + Math.sin(m.angle) * (m.type.length * 0.45)
+      );
+      const farL = this.worldToScreen(
+        m.x + Math.cos(m.angle - 0.36) * 7.5,
+        m.y + Math.sin(m.angle - 0.36) * 7.5
+      );
+      const farR = this.worldToScreen(
+        m.x + Math.cos(m.angle + 0.36) * 7.5,
+        m.y + Math.sin(m.angle + 0.36) * 7.5
+      );
+      const farMid = this.worldToScreen(
+        m.x + Math.cos(m.angle) * 7.5,
+        m.y + Math.sin(m.angle) * 7.5
+      );
+
+      const grad = lctx.createRadialGradient(origin.x, origin.y, 8, farMid.x, farMid.y, 260 * this.cam.zoom);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.7, 'rgba(255,255,255,0.85)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+
+      lctx.fillStyle = grad;
+      lctx.beginPath();
+      lctx.moveTo(origin.x, origin.y);
+      lctx.lineTo(farL.x, farL.y);
+      lctx.lineTo(farR.x, farR.y);
+      lctx.closePath();
+      lctx.fill();
+    }
+
+    lctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(this.lightCanvas, 0, 0);
+
+    // Warm additive headlight beam tint
+    if (this.mower.lightsOn) {
+      const m = this.mower;
+      const origin = this.worldToScreen(m.x + Math.cos(m.angle) * 0.4, m.y + Math.sin(m.angle) * 0.4);
+      const farL = this.worldToScreen(m.x + Math.cos(m.angle - 0.34) * 7.0, m.y + Math.sin(m.angle - 0.34) * 7.0);
+      const farR = this.worldToScreen(m.x + Math.cos(m.angle + 0.34) * 7.0, m.y + Math.sin(m.angle + 0.34) * 7.0);
+      ctx.fillStyle = 'rgba(255, 240, 150, 0.13)';
+      ctx.beginPath();
+      ctx.moveTo(origin.x, origin.y - 6 * this.cam.zoom);
+      ctx.lineTo(farL.x, farL.y);
+      ctx.lineTo(farR.x, farR.y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  },
+
+  punchRadialLight(lctx, x, y, r) {
+    const g = lctx.createRadialGradient(x, y, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    lctx.fillStyle = g;
+    lctx.beginPath(); lctx.arc(x, y, r, 0, Math.PI * 2); lctx.fill();
+  },
+
+  // ==========================================================================
+  // MINIMAP RADAR
+  // ==========================================================================
+  renderMinimap() {
+    const w = miniCanvas.width, h = miniCanvas.height;
+    const cell = w / SUB_SIZE;
+    miniCtx.fillStyle = '#111912';
+    miniCtx.fillRect(0, 0, w, h);
+
+    for (let sy = 0; sy < SUB_SIZE; sy++) {
+      for (let sx = 0; sx < SUB_SIZE; sx++) {
+        const g = this.grass[sy][sx];
+        if (g >= 0) {
+          miniCtx.fillStyle = GRASS_COLORS[g].base;
+        } else {
+          const t = this.tiles[Math.floor(sy / SUB_SCALE)][Math.floor(sx / SUB_SCALE)];
+          miniCtx.fillStyle = t === TILE.COMPOST ? '#e0b030' :
+                              t === TILE.WATER ? '#236b8e' :
+                              t === TILE.HOUSE ? '#964b3b' : '#43484d';
+        }
+        miniCtx.fillRect(sx * cell, sy * cell, Math.ceil(cell), Math.ceil(cell));
+      }
+    }
+
+    const scale = w / MAP_SIZE;
+    // Debris dots
+    miniCtx.fillStyle = '#ff9800';
+    this.debris.forEach(d => miniCtx.fillRect(d.x * scale - 1, d.y * scale - 1, 2.5, 2.5));
+
+    // Gophers
+    miniCtx.fillStyle = '#ff4444';
+    this.gophers.forEach(g => miniCtx.fillRect(g.x * scale - 1.5, g.y * scale - 1.5, 3, 3));
+
+    // Trailer
+    miniCtx.fillStyle = '#90a4ae';
+    miniCtx.fillRect(this.trailer.x * scale - 2, this.trailer.y * scale - 2, 4, 4);
+
+    // Mower
+    miniCtx.fillStyle = '#ffffff';
+    miniCtx.beginPath();
+    miniCtx.arc(this.mower.x * scale, this.mower.y * scale, 3.2, 0, Math.PI * 2);
+    miniCtx.fill();
+
+    // Human if dismounted
+    if (!this.mower.mounted) {
+      miniCtx.fillStyle = '#c8e635';
+      miniCtx.beginPath();
+      miniCtx.arc(this.human.x * scale, this.human.y * scale, 2.5, 0, Math.PI * 2);
+      miniCtx.fill();
+    }
+  }
+};
+
+// Boot the engine
+game.init();
+</script>
+</body>
+</html>

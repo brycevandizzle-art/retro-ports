@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Tank Arena (1997) - DOS Play</title>
+    <!-- Include JS-DOS styling and core scripts -->
+    <link href="https://js-dos.com" rel="stylesheet">
+    <script src="https://js-dos.com"></script>
+    <style>
+        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #dos-container { width: 640px; height: 400px; }
+    </style>
+</head>
+<body>
+
+    <!-- Container where the game canvas will render -->
+    <div id="dos-container"></div>
+
+    <script>
+        // Initialize the player and point it to your zipped game
+        Dos(document.getElementById("dos-container")).run("tankarena.zip");
+    </script>
+
+</body>
+</html>

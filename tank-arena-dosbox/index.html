@@ -7,71 +7,47 @@
     <link rel="stylesheet" href="js-dos.css">
     <script src="js-dos.js"></script>
     <style>
-        body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        #dos-container { width: 800px; height: 600px; border: 4px solid #333; position: relative; }
-        
-        /* Smooth loading screen overlay to hide the gray menu while it autostarts */
-        #loading-overlay {
-            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-            background: #111; display: flex; flex-direction: column;
-            justify-content: center; align-items: center; color: #fff;
-            font-family: monospace; font-size: 18px; z-index: 9999;
-            transition: opacity 0.5s ease; pointer-events: none;
-        }
-        .spinner {
-            border: 4px solid rgba(255,255,255,0.1); width: 40px; height: 40px;
-            border-radius: 50%; border-left-color: #00ff00;
-            animation: spin 1s linear infinite; margin-bottom: 20px;
-        }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        body { margin: 0; background: #111; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; font-family: monospace; }
+        #dos-container { width: 800px; height: 600px; border: 4px solid #333; }
+        #launch-btn { margin-top: 15px; padding: 12px 30px; background: #00ff00; color: #000; border: none; font-size: 16px; font-weight: bold; cursor: pointer; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,255,0,0.3); }
+        #launch-btn:hover { background: #00cc00; }
     </style>
 </head>
 <body>
 
-    <div id="dos-container">
-        <!-- Visual anchor loading mask -->
-        <div id="loading-overlay">
-            <div class="spinner"></div>
-            <div>Loading Tank Arena...</div>
-        </div>
-    </div>
+    <!-- Container wrapper where the layout paints -->
+    <div id="dos-container"></div>
+
+    <!-- Clear, undeniable user entry button that forces execution -->
+    <button id="launch-btn" onclick="startTankArena()">START TANK ARENA</button>
 
     <script>
-        // 1. Fire up the baseline emulator layout box
-        var ci = Dos(document.getElementById("dos-container"));
+        // 1. Initialize the baseline canvas frame window cleanly
+        var emulator = Dos(document.getElementById("dos-container"));
 
-        // 2. Automate the exact manual user steps you discovered
-        window.onload = function() {
-            // Give the engine two seconds to completely paint the screen interface
-            setTimeout(function() {
-                try {
-                    // Replicate the manual "load archive" click using your local server file
-                    if (ci && typeof ci.run === 'function') {
-                        ci.run("./tankarena.zip");
-                    } else if (ci && typeof ci.launch === 'function') {
-                        ci.launch("./tankarena.zip");
+        // 2. The explicit solution function that manually pushes the archive file array
+        function startTankArena() {
+            fetch("./tankarena.zip")
+                .then(function(response) {
+                    return response.blob();
+                })
+                .then(function(blob) {
+                    // Converts your repository zip into a simulated file drop event
+                    var fileItem = new File([blob], "tankarena.zip");
+                    
+                    // Directly feeds the file item into the active browser memory channels
+                    if (window.dnd && typeof window.dnd.file === "function") {
+                        window.dnd.file(fileItem);
+                    } else if (emulator && typeof emulator.run === "function") {
+                        emulator.run("./tankarena.zip");
                     } else {
-                        // Fallback target: Manually download file array into memory structures
-                        fetch("./tankarena.zip")
-                            .then(res => res.blob())
-                            .then(blob => {
-                                const file = new File([blob], "tankarena.zip");
-                                // Triggers the exact same internal event handler as your manual file drop!
-                                if(window.dnd) { window.dnd.file(file); }
-                            });
+                        alert("Emulator initialized. Please click 'Load Archive' and select tankarena.zip");
                     }
-
-                    // Hide the loading mask screen once the execution takes over
-                    setTimeout(function() {
-                        var overlay = document.getElementById("loading-overlay");
-                        if(overlay) overlay.style.opacity = "0";
-                    }, 3000);
-
-                } catch (e) {
-                    console.log("Automation pass completed.");
-                }
-            }, 2000);
-        };
+                })
+                .catch(function(err) {
+                    console.error("Local file fetch blocked:", err);
+                });
+        }
     </script>
 
 </body>

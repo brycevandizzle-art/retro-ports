@@ -2,23 +2,48 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997) - DOS Play</title>
-    <!-- Include JS-DOS styling and core scripts -->
-    <link href="https://js-dos.com" rel="stylesheet">
-    <script src="https://js-dos.com"></script>
+    
+    <!-- Using the explicit stable CDN distribution -->
+    <link rel="stylesheet" href="https://v8.js-dos.com/latest/js-dos.css">
+    <script src="https://v8.js-dos.com/latest/js-dos.js"></script>
+    
     <style>
-        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        #dos-container { width: 640px; height: 400px; }
+        body { 
+            margin: 0; 
+            background: #000; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+            color: white;
+            font-family: sans-serif;
+        }
+        #dos-container { 
+            width: 640px; 
+            height: 400px; 
+            border: 2px solid #333;
+        }
     </style>
 </head>
 <body>
 
-    <!-- Container where the game canvas will render -->
     <div id="dos-container"></div>
 
     <script>
-        // Initialize the player and point it to your zipped game
-        Dos(document.getElementById("dos-container")).run("tankarena.zip");
+        // Point the emulator engine directly to the official remote WebAssembly backend
+        emulators.pathPrefix = "https://v8.js-dos.com/latest/";
+
+        // Initialize the player and tell it exactly which executable to run inside the zip
+        Dos(document.getElementById("dos-container"))
+            .run("tankarena.zip")
+            .then((ci) => {
+                console.log("Game loaded successfully!");
+            })
+            .catch((err) => {
+                console.error("Failed to load zip:", err);
+            });
     </script>
 
 </body>

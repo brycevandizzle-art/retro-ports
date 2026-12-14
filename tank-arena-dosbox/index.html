@@ -29,15 +29,19 @@
     <div id="dos-container"></div>
 
     <script>
-        // Start the engine using your local files
+        // Official js-dos v8 direct zip mounting script
         Dos(document.getElementById("dos-container"), {
             wdosboxUrl: "./wdosbox.wasm"
-        }).ready(function (fs, main) {
-            // Force extract the local zip file directly into the internal file system
-            fs.extract("./tankarena.zip").then(function () {
-                // This tells the DOS emulator to manually navigate to the TANK.EXE file and fire it up!
-                main(["-c", "TANK.EXE"]);
-            });
+        }).launch({
+            // Tells the emulator to download your raw zip archive file
+            url: "./tankarena.zip",
+            
+            // Forces the inner virtual motherboard to execute TANK.EXE directly on launch
+            exec: "TANK.EXE"
+        }).then((app) => {
+            console.log("Tank Arena engine running!");
+        }).catch((err) => {
+            console.error("Launch process blocked:", err);
         });
     </script>
 

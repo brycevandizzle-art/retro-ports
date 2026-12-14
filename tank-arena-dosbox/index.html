@@ -21,7 +21,13 @@
             background: #000;
             box-shadow: 0 10px 30px rgba(0,0,0,0.5);
         }
-        /* This canvas will display the actual retro DOS text and graphics */
+        /* This container maps the actual video output */
+        #screen_container {
+            white-space: pre;
+            font-family: Courier, monospace;
+            font-size: 14px;
+            line-height: 14px;
+        }
         canvas {
             display: block;
         }
@@ -34,30 +40,30 @@
 <body>
 
     <div id="canvas-container">
-        <!-- The emulator will inject the graphic canvas right here -->
+        <!-- The v86 workspace framework mounts here -->
         <div id="screen_container"></div>
     </div>
-    <p>Click inside the screen to lock your keyboard/mouse controls.</p>
+    <p>Click inside the terminal box to lock keyboard/mouse inputs.</p>
 
-    <!-- Load the standalone v86 emulator script -->
-    <script src="https://cloudflare.com"></script>
+    <!-- Correctly pulls down the compiled v86 core library layer -->
+    <script src="https://jsdelivr.net"></script>
 
     <script>
         window.onload = function() {
-            // Initialize the emulator
+            // Instantiate the retro engine layer securely
             var emulator = new V86Starter({
-                // Points to the WebAssembly engine file
-                wasm_path: "https://cloudflare.com",
+                // Directly points to the specific WebAssembly compiled binary companion file
+                wasm_path: "https://jsdelivr.net",
                 
-                // Defines the DOM element container to render the retro screen
+                // Targets our HTML layout node
                 screen_container: document.getElementById("screen_container"),
                 
-                // Mounts your game file as a floppy drive (Change to cdrom: "tankarena.iso" if using an ISO)
+                // Mounts your disk file as a floppy layout
                 fda: {
                     url: "tankarena.img",
                 },
                 
-                // Automatically boots up from the mounted floppy drive
+                // Forces the engine to perform a standard cold boot sequence automatically
                 autostart: true
             });
         };

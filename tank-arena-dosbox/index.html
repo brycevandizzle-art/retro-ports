@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     
+    <!-- Link directly to your local verified files -->
     <link rel="stylesheet" href="js-dos.css">
     <script src="js-dos.js"></script>
     
@@ -26,23 +27,16 @@
 </head>
 <body>
 
+    <!-- The emulator container box -->
     <div id="dos-container"></div>
 
     <script>
-        // Official js-dos v8 direct zip mounting script
-        Dos(document.getElementById("dos-container"), {
-            wdosboxUrl: "./wdosbox.wasm"
-        }).launch({
-            // Tells the emulator to download your raw zip archive file
-            url: "./tankarena.zip",
-            
-            // Forces the inner virtual motherboard to execute TANK.EXE directly on launch
-            exec: "TANK.EXE"
-        }).then((app) => {
-            console.log("Tank Arena engine running!");
-        }).catch((err) => {
-            console.error("Launch process blocked:", err);
-        });
+        // Set the path prefix so the v7 engine can locate its internal pieces locally
+        Dos.pathPrefix = "./";
+
+        // Version 7 stable execution format
+        Dos(document.getElementById("dos-container"))
+            .run("./tankarena.zip");
     </script>
 
 </body>

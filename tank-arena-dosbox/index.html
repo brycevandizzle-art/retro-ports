@@ -31,13 +31,17 @@
     <div id="dos-container"></div>
 
     <script>
-        // Set the path prefix so the v7 engine can locate its internal pieces locally
+        // Direct the version 7 engine to load its internal files locally
         Dos.pathPrefix = "./";
 
-        // Version 7 stable execution format
-        Dos(document.getElementById("dos-container"))
-            .run("./tankarena.zip");
+        // Correct Version 7 execution block
+        Dos(document.getElementById("dos-container")).ready(function (fs, main) {
+            fs.extract("./tankarena.zip").then(function () {
+                main(["-c", "TANK.EXE"]);
+            });
+        });
     </script>
+
 
 </body>
 </html>

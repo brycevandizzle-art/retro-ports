@@ -4,43 +4,27 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
-    
-    <!-- Link directly to your local verified files -->
     <link rel="stylesheet" href="js-dos.css">
     <script src="js-dos.js"></script>
-    
     <style>
-        body { 
-            margin: 0; 
-            background: #111; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            height: 100vh; 
-        }
-        #dos-container { 
-            width: 800px; 
-            height: 600px; 
-            border: 4px solid #333;
-        }
+        body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #dos-container { width: 800px; height: 600px; border: 4px solid #333; }
     </style>
 </head>
 <body>
 
-    <!-- The emulator container box -->
     <div id="dos-container"></div>
 
     <script>
-        // Force the version 7 player to look inside your folder for its engines
-        Dos.pathPrefix = "./";
-
-        // Pure Version 7 execution command
-        Dos(document.getElementById("dos-container"))
-            .run("./tankarena.zip");
+        // Standard standalone execution format
+        Dos(document.getElementById("dos-container"), {
+            wdosboxUrl: "./wdosbox.wasm"
+        }).then(function (runtime) {
+            runtime.fs.extract("./tankarena.zip").then(function () {
+                runtime.main(["-c", "TANK.EXE"]);
+            });
+        });
     </script>
-
-
-
 
 </body>
 </html>

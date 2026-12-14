@@ -9,17 +9,16 @@ jobs:
       - name: Checkout repository code
         uses: actions/checkout@v4
 
-      - name: Fetch raw js-dos files directly into your true folder location
+      - name: Fetch stable emulator data directly into your true folder location
         run: |
-          # Pulls the literal asset code instead of a text homepage
-          curl -L -o tank-arena-dosbox/js-dos.js https://v8.js-dos.com/latest/js-dos.js
-          curl -L -o tank-arena-dosbox/js-dos.css https://v8.js-dos.com/latest/js-dos.css
-          curl -L -o tank-arena-dosbox/wdosbox.wasm https://js-dos.com
+          # Fetch the clean layout runner files
+          curl -L -o tank-arena-dosbox/emulatorjs.js https://jsdelivr.net
+          curl -L -o tank-arena-dosbox/minify.js https://jsdelivr.net
 
       - name: Commit files straight back to your branch
         run: |
           git config --global user.name 'GitHub Action'
           git config --global user.email 'action@github.com'
-          git add tank-arena-dosbox/js-dos.js tank-arena-dosbox/js-dos.css tank-arena-dosbox/wdosbox.wasm
-          git commit -m "Automated install of literal emulator asset binaries" || exit 0
+          git add tank-arena-dosbox/emulatorjs.js tank-arena-dosbox/minify.js
+          git commit -m "Install self-hosted emulator engine files" || exit 0
           git push

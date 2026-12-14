@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     
-    <!-- This looks for the local files that GitHub will download for us -->
+    <!-- Links directly to the local style and engine files sitting in this folder -->
     <link rel="stylesheet" href="js-dos.css">
     <script src="js-dos.js"></script>
     
@@ -21,18 +21,25 @@
         #dos-container { 
             width: 800px; 
             height: 600px; 
-            border: 4px solid #222;
+            border: 4px solid #333;
         }
     </style>
 </head>
 <body>
 
+    <!-- The emulator canvas draws inside this container window -->
     <div id="dos-container"></div>
 
     <script>
-        // Start the engine using the local WebAssembly file
+        // Start the engine utilizing the local WebAssembly backend file
         Dos(document.getElementById("dos-container"), {
             wdosboxUrl: "wdosbox.wasm"
+        }).ready(function (fs, main) {
+            // Automatically extracts your local game zip file
+            fs.extract("tankarena.zip").then(function () {
+                // Boots up the game's main executable file automatically
+                main(["-c", "TANK.EXE"]);
+            });
         });
     </script>
 

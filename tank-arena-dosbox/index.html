@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     
-    <!-- Using the rock-solid v7 distribution links -->
+    <!-- Pinning down exact production build file paths -->
     <link rel="stylesheet" href="https://js-dos.com">
     <script src="https://js-dos.com"></script>
     
@@ -29,7 +29,10 @@
     <div id="dos-container"></div>
 
     <script>
-        // Force the layout engine to automatically process and execute the bundle on load
+        // Set the path configuration for the background WebAssembly files
+        Dos.pathPrefix = "https://js-dos.com";
+
+        // Immediately invoke and launch the target archive file
         Dos(document.getElementById("dos-container"))
             .run("tankarena.zip");
     </script>

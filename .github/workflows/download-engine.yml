@@ -1,6 +1,6 @@
 name: Download Emulator Engine Files
 on:
-  workflow_dispatch: # Allows you to run this with one click
+  workflow_dispatch:
 
 jobs:
   download:
@@ -9,16 +9,16 @@ jobs:
       - name: Checkout repository code
         uses: actions/checkout@v4
 
-      - name: Fetch raw js-dos files directly
+      - name: Fetch raw js-dos files directly into your folder location
         run: |
-          curl -L -o js-dos.js https://js-dos.com
-          curl -L -o js-dos.css https://js-dos.com
-          curl -L -o wdosbox.wasm https://js-dos.com
+          curl -L -o retro-ports/tank-arena-dosbox/js-dos.js https://v8.js-dos.com/latest/js-dos.js
+          curl -L -o retro-ports/tank-arena-dosbox/js-dos.css https://v8.js-dos.com/latest/js-dos.css
+          curl -L -o retro-ports/tank-arena-dosbox/wdosbox.wasm https://js-dos.com
 
       - name: Commit files straight back to your branch
         run: |
           git config --global user.name 'GitHub Action'
           git config --global user.email 'action@github.com'
-          git add js-dos.js js-dos.css wdosbox.wasm
+          git add retro-ports/tank-arena-dosbox/js-dos.js retro-ports/tank-arena-dosbox/js-dos.css retro-ports/tank-arena-dosbox/wdosbox.wasm
           git commit -m "Automated install of emulator core engine files" || exit 0
           git push

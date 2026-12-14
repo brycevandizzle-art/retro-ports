@@ -31,18 +31,17 @@
     <div id="dos-container"></div>
 
     <script>
-        // Use the native Dos initialization directly
-        Dos(document.getElementById("dos-container"), {
-            // Directs the system to use the correct WebAssembly compilation backends hosted on their CDN
-            wdosboxUrl: "https://js-dos.com"
-        }).run("tankarena.zip")
-          .then((runtime) => {
-              console.log("Tank Arena initialization complete!");
-          })
-          .catch((error) => {
-              console.error("Execution failed:", error);
-          });
+        // Use the native v8 Dos initialization
+        Dos(document.getElementById("dos-container"))
+            .launch("tankarena.zip") // v8 uses .launch() instead of .run()
+            .then((app) => {
+                console.log("Tank Arena launched successfully!", app);
+            })
+            .catch((error) => {
+                console.error("Launch configuration failed:", error);
+            });
     </script>
+
 
 </body>
 </html>

@@ -11,8 +11,12 @@ jobs:
 
       - name: Fetch raw js-dos files directly into your folder location
         run: |
-          curl -L -o retro-ports/tank-arena-dosbox/js-dos.js https://v8.js-dos.com/latest/js-dos.js
-          curl -L -o retro-ports/tank-arena-dosbox/js-dos.css https://v8.js-dos.com/latest/js-dos.css
+          # This forces the system to make sure your folder exists before downloading
+          mkdir -p retro-ports/tank-arena-dosbox/
+          
+          # Downloads the three precise core emulator files safely
+          curl -L -o retro-ports/tank-arena-dosbox/js-dos.js https://js-dos.com
+          curl -L -o retro-ports/tank-arena-dosbox/js-dos.css https://js-dos.com
           curl -L -o retro-ports/tank-arena-dosbox/wdosbox.wasm https://js-dos.com
 
       - name: Commit files straight back to your branch

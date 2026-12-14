@@ -16,14 +16,12 @@
     <div id="dos-container"></div>
 
     <script>
-        // Standard standalone execution format
-        Dos(document.getElementById("dos-container"), {
-            wdosboxUrl: "./wdosbox.wasm"
-        }).then(function (runtime) {
-            runtime.fs.extract("./tankarena.zip").then(function () {
-                runtime.main(["-c", "TANK.EXE"]);
-            });
-        });
+        // Force the version 7 player to look inside your folder for its engines
+        Dos.pathPrefix = "./";
+
+        // Pure Version 7 execution command
+        Dos(document.getElementById("dos-container"))
+            .run("./tankarena.zip");
     </script>
 
 </body>

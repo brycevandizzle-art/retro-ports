@@ -18,29 +18,29 @@
             height: 600px; 
             background: #111;
         }
+        #emulator {
+            width: 100%;
+            height: 100%;
+        }
     </style>
 </head>
 <body>
 
-    <!-- This is the container where the clean game frame loads -->
     <div id="game-box">
         <div id="emulator"></div>
     </div>
 
     <script>
-        // Tell the script exactly where to pull the stable emulator files from
-        EJS_pathtodata = "https://emulatorjs.org";
-        
-        // Point the emulator straight to your local file and tell it to use the DOS core
+        // Force the configuration engine to pull system cores locally out of your repository
+        EJS_pathtodata = "./";
         EJS_player = "#emulator";
         EJS_core = "dos";
         EJS_gameName = "Tank Arena";
-        EJS_biosUrl = ""; 
-        EJS_gameUrl = "tankarena.zip"; // Targets your local zip file directly
+        EJS_gameUrl = "tankarena.zip";
     </script>
     
-    <!-- Load the official emulator activation script -->
-    <script src="https://emulatorjs.org"></script>
+    <!-- Load the script directly from your own repository folder -->
+    <script src="emulatorjs.js"></script>
 
 </body>
 </html>

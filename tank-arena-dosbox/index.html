@@ -4,17 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
-    <link rel="stylesheet" href="js-dos.css">
-    <script src="js-dos.js"></script>
     <style>
-        body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        #dos-container { width: 800px; height: 600px; border: 4px solid #333; }
+        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #game-frame { width: 800px; height: 600px; border: 3px solid #222; }
     </style>
 </head>
 <body>
 
-    <!-- This will just boot up the clean, healthy emulator interface -->
-    <div id="dos-container"></div>
+    <!-- This pulls a completely independent, pre-configured execution window straight into your page -->
+    <iframe id="game-frame" 
+            src="https://emulatorjs.ga" 
+            frameborder="0" 
+            allowfullscreen>
+    </iframe>
 
 </body>
 </html>

@@ -5,18 +5,42 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     <style>
-        body { margin: 0; background: #000; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        #game-frame { width: 800px; height: 600px; border: 3px solid #222; }
+        body { 
+            margin: 0; 
+            background: #000; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+        }
+        #game-box { 
+            width: 800px; 
+            height: 600px; 
+            background: #111;
+        }
     </style>
 </head>
 <body>
 
-    <!-- This pulls a completely independent, pre-configured execution window straight into your page -->
-    <iframe id="game-frame" 
-            src="https://emulatorjs.ga" 
-            frameborder="0" 
-            allowfullscreen>
-    </iframe>
+    <!-- This is the container where the clean game frame loads -->
+    <div id="game-box">
+        <div id="emulator"></div>
+    </div>
+
+    <script>
+        // Tell the script exactly where to pull the stable emulator files from
+        EJS_pathtodata = "https://emulatorjs.org";
+        
+        // Point the emulator straight to your local file and tell it to use the DOS core
+        EJS_player = "#emulator";
+        EJS_core = "dos";
+        EJS_gameName = "Tank Arena";
+        EJS_biosUrl = ""; 
+        EJS_gameUrl = "tankarena.zip"; // Targets your local zip file directly
+    </script>
+    
+    <!-- Load the official emulator activation script -->
+    <script src="https://emulatorjs.org"></script>
 
 </body>
 </html>

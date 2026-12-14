@@ -31,20 +31,14 @@
     <div id="dos-container"></div>
 
     <script>
-        // Official js-dos v6 production execution logic
-        Dos(document.getElementById("dos-container"), {
-            // Points to the local background assembly module
-            wdosboxUrl: "wdosbox.wasm"
-        }).then(function (runtime) {
-            // Extracts your local zip archive file cleanly into the storage layer
-            runtime.fs.extract("./tankarena.zip").then(function () {
-                // Instantly executes the game's startup command automatically
-                runtime.main(["-c", "TANK.EXE"]);
-            });
-        }).catch(function (error) {
-            console.error("Emulator failed to initialize:", error);
-        });
+        // Force the version 7 player to look inside your folder for its engines
+        Dos.pathPrefix = "./";
+
+        // Pure Version 7 execution command
+        Dos(document.getElementById("dos-container"))
+            .run("./tankarena.zip");
     </script>
+
 
 
 

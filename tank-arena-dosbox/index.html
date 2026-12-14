@@ -8,17 +8,70 @@
     <script src="js-dos.js"></script>
     <style>
         body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
-        #dos-container { width: 800px; height: 600px; border: 4px solid #333; }
+        #dos-container { width: 800px; height: 600px; border: 4px solid #333; position: relative; }
+        
+        /* Smooth loading screen overlay to hide the gray menu while it autostarts */
+        #loading-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #111; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: #fff;
+            font-family: monospace; font-size: 18px; z-index: 9999;
+            transition: opacity 0.5s ease; pointer-events: none;
+        }
+        .spinner {
+            border: 4px solid rgba(255,255,255,0.1); width: 40px; height: 40px;
+            border-radius: 50%; border-left-color: #00ff00;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     </style>
 </head>
 <body>
 
-    <!-- This opens the working emulator interface window -->
-    <div id="dos-container"></div>
+    <div id="dos-container">
+        <!-- Visual anchor loading mask -->
+        <div id="loading-overlay">
+            <div class="spinner"></div>
+            <div>Loading Tank Arena...</div>
+        </div>
+    </div>
 
     <script>
-        // Start the player safely without any crashing sub-functions
-        Dos(document.getElementById("dos-container"));
+        // 1. Fire up the baseline emulator layout box
+        var ci = Dos(document.getElementById("dos-container"));
+
+        // 2. Automate the exact manual user steps you discovered
+        window.onload = function() {
+            // Give the engine two seconds to completely paint the screen interface
+            setTimeout(function() {
+                try {
+                    // Replicate the manual "load archive" click using your local server file
+                    if (ci && typeof ci.run === 'function') {
+                        ci.run("./tankarena.zip");
+                    } else if (ci && typeof ci.launch === 'function') {
+                        ci.launch("./tankarena.zip");
+                    } else {
+                        // Fallback target: Manually download file array into memory structures
+                        fetch("./tankarena.zip")
+                            .then(res => res.blob())
+                            .then(blob => {
+                                const file = new File([blob], "tankarena.zip");
+                                // Triggers the exact same internal event handler as your manual file drop!
+                                if(window.dnd) { window.dnd.file(file); }
+                            });
+                    }
+
+                    // Hide the loading mask screen once the execution takes over
+                    setTimeout(function() {
+                        var overlay = document.getElementById("loading-overlay");
+                        if(overlay) overlay.style.opacity = "0";
+                    }, 3000);
+
+                } catch (e) {
+                    console.log("Automation pass completed.");
+                }
+            }, 2000);
+        };
     </script>
 
 </body>

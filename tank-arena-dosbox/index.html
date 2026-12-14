@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997) - DOS Play</title>
     
-    <!-- Using the explicit stable CDN distribution -->
+    <!-- Importing the production v8 js-dos framework layers -->
     <link rel="stylesheet" href="https://v8.js-dos.com/latest/js-dos.css">
     <script src="https://v8.js-dos.com/latest/js-dos.js"></script>
     
@@ -17,33 +17,31 @@
             justify-content: center; 
             align-items: center; 
             height: 100vh; 
-            color: white;
-            font-family: sans-serif;
         }
         #dos-container { 
             width: 640px; 
             height: 400px; 
-            border: 2px solid #333;
+            border: 2px solid #222;
         }
     </style>
 </head>
 <body>
 
+    <!-- Target canvas element for the js-dos container -->
     <div id="dos-container"></div>
 
     <script>
-        // Point the emulator engine directly to the official remote WebAssembly backend
-        emulators.pathPrefix = "https://v8.js-dos.com/latest/";
-
-        // Initialize the player and tell it exactly which executable to run inside the zip
-        Dos(document.getElementById("dos-container"))
-            .run("tankarena.zip")
-            .then((ci) => {
-                console.log("Game loaded successfully!");
-            })
-            .catch((err) => {
-                console.error("Failed to load zip:", err);
-            });
+        // Use the native Dos initialization directly
+        Dos(document.getElementById("dos-container"), {
+            // Directs the system to use the correct WebAssembly compilation backends hosted on their CDN
+            wdosboxUrl: "https://js-dos.com"
+        }).run("tankarena.zip")
+          .then((runtime) => {
+              console.log("Tank Arena initialization complete!");
+          })
+          .catch((error) => {
+              console.error("Execution failed:", error);
+          });
     </script>
 
 </body>

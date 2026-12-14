@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     
-    <!-- Links directly to the local style and engine files sitting in this folder -->
+    <!-- Link directly to your verified local files -->
     <link rel="stylesheet" href="js-dos.css">
     <script src="js-dos.js"></script>
     
@@ -27,20 +27,20 @@
 </head>
 <body>
 
-    <!-- The emulator canvas draws inside this container window -->
+    <!-- This is your working emulator window container -->
     <div id="dos-container"></div>
 
     <script>
-        // Start the engine utilizing the local WebAssembly backend file
+        // Use the native modern v8 initialization logic
         Dos(document.getElementById("dos-container"), {
             wdosboxUrl: "wdosbox.wasm"
-        }).ready(function (fs, main) {
-            // Automatically extracts your local game zip file
-            fs.extract("tankarena.zip").then(function () {
-                // Boots up the game's main executable file automatically
-                main(["-c", "TANK.EXE"]);
-            });
-        });
+        }).launch("tankarena.zip") // Tells the menu to automatically grab and run your game zip
+          .then((app) => {
+              console.log("Game bundle loaded successfully!");
+          })
+          .catch((error) => {
+              console.error("Launch configuration failed:", error);
+          });
     </script>
 
 </body>

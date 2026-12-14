@@ -3,70 +3,37 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tank Arena (1997) - v86 Emulator</title>
+    <title>Tank Arena (1997)</title>
+    
+    <!-- This looks for the local files that GitHub will download for us -->
+    <link rel="stylesheet" href="js-dos.css">
+    <script src="js-dos.js"></script>
+    
     <style>
-        body {
-            margin: 0;
-            background-color: #111;
-            color: #fff;
-            font-family: monospace;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
+        body { 
+            margin: 0; 
+            background: #111; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
         }
-        #canvas-container {
-            border: 4px solid #333;
-            background: #000;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-        }
-        /* This container maps the actual video output */
-        #screen_container {
-            white-space: pre;
-            font-family: Courier, monospace;
-            font-size: 14px;
-            line-height: 14px;
-        }
-        canvas {
-            display: block;
-        }
-        p {
-            margin-top: 15px;
-            color: #888;
+        #dos-container { 
+            width: 800px; 
+            height: 600px; 
+            border: 4px solid #222;
         }
     </style>
 </head>
 <body>
 
-    <div id="canvas-container">
-        <!-- The v86 workspace framework mounts here -->
-        <div id="screen_container"></div>
-    </div>
-    <p>Click inside the terminal box to lock keyboard/mouse inputs.</p>
-
-    <!-- Correctly pulls down the compiled v86 core library layer -->
-    <script src="https://jsdelivr.net"></script>
+    <div id="dos-container"></div>
 
     <script>
-        window.onload = function() {
-            // Instantiate the retro engine layer securely
-            var emulator = new V86Starter({
-                // Directly points to the specific WebAssembly compiled binary companion file
-                wasm_path: "https://jsdelivr.net",
-                
-                // Targets our HTML layout node
-                screen_container: document.getElementById("screen_container"),
-                
-                // Mounts your disk file as a floppy layout
-                cdrom: {
-                    url: "tankarena.iso",
-                },
-                
-                // Forces the engine to perform a standard cold boot sequence automatically
-                autostart: true
-            });
-        };
+        // Start the engine using the local WebAssembly file
+        Dos(document.getElementById("dos-container"), {
+            wdosboxUrl: "wdosbox.wasm"
+        });
     </script>
 
 </body>

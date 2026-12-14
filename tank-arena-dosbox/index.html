@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Arena (1997)</title>
+    
+    <link rel="stylesheet" href="js-dos.css">
+    <script src="js-dos.js"></script>
+    
+    <style>
+        body { 
+            margin: 0; 
+            background: #111; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            height: 100vh; 
+        }
+        #dos-container { 
+            width: 800px; 
+            height: 600px; 
+            border: 4px solid #333;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="dos-container"></div>
+
+    <script>
+        // Official js-dos v8 initialization structure
+        Dos(document.getElementById("dos-container"), {
+            wdosboxUrl: "wdosbox.wasm",
+            url: "tankarena.zip" // Pass the target directly inside the initial configuration options
+        });
+    </script>
+
+</body>
+</html>

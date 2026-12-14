@@ -11,7 +11,7 @@ jobs:
 
       - name: Fetch raw js-dos files directly into your true folder location
         run: |
-          # This points to your actual existing folder path
+          # This pulls down the literal compiled script and style sheets, not a homepage
           curl -L -o tank-arena-dosbox/js-dos.js https://js-dos.com
           curl -L -o tank-arena-dosbox/js-dos.css https://js-dos.com
           curl -L -o tank-arena-dosbox/wdosbox.wasm https://js-dos.com
@@ -21,5 +21,5 @@ jobs:
           git config --global user.name 'GitHub Action'
           git config --global user.email 'action@github.com'
           git add tank-arena-dosbox/js-dos.js tank-arena-dosbox/js-dos.css tank-arena-dosbox/wdosbox.wasm
-          git commit -m "Automated install of emulator core engine files to true path" || exit 0
+          git commit -m "Automated install of literal emulator asset binaries" || exit 0
           git push

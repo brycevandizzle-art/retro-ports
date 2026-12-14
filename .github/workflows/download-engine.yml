@@ -11,9 +11,9 @@ jobs:
 
       - name: Fetch raw js-dos files directly into your true folder location
         run: |
-          # This pulls down the literal compiled script and style sheets, not a homepage
-          curl -L -o tank-arena-dosbox/js-dos.js https://js-dos.com
-          curl -L -o tank-arena-dosbox/js-dos.css https://js-dos.com
+          # Pulls the literal asset code instead of a text homepage
+          curl -L -o tank-arena-dosbox/js-dos.js https://v8.js-dos.com/latest/js-dos.js
+          curl -L -o tank-arena-dosbox/js-dos.css https://v8.js-dos.com/latest/js-dos.css
           curl -L -o tank-arena-dosbox/wdosbox.wasm https://js-dos.com
 
       - name: Commit files straight back to your branch

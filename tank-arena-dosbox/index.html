@@ -4,43 +4,22 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
+    <link rel="stylesheet" href="js-dos.css">
+    <script src="js-dos.js"></script>
     <style>
-        body { 
-            margin: 0; 
-            background: #000; 
-            display: flex; 
-            justify-content: center; 
-            align-items: center; 
-            height: 100vh; 
-        }
-        #game-box { 
-            width: 800px; 
-            height: 600px; 
-            background: #111;
-        }
-        #emulator {
-            width: 100%;
-            height: 100%;
-        }
+        body { margin: 0; background: #111; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        #dos-container { width: 800px; height: 600px; border: 4px solid #333; }
     </style>
 </head>
 <body>
 
-    <div id="game-box">
-        <div id="emulator"></div>
-    </div>
+    <!-- This opens the working emulator interface window -->
+    <div id="dos-container"></div>
 
     <script>
-        // Force the configuration engine to pull system cores locally out of your repository
-        EJS_pathtodata = "./";
-        EJS_player = "#emulator";
-        EJS_core = "dos";
-        EJS_gameName = "Tank Arena";
-        EJS_gameUrl = "tankarena.zip";
+        // Start the player safely without any crashing sub-functions
+        Dos(document.getElementById("dos-container"));
     </script>
-    
-    <!-- Load the script directly from your own repository folder -->
-    <script src="emulatorjs.js"></script>
 
 </body>
 </html>

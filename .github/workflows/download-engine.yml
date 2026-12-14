@@ -9,20 +9,17 @@ jobs:
       - name: Checkout repository code
         uses: actions/checkout@v4
 
-      - name: Fetch raw js-dos files directly into your folder location
+      - name: Fetch raw js-dos files directly into your true folder location
         run: |
-          # This forces the system to make sure your folder exists before downloading
-          mkdir -p retro-ports/tank-arena-dosbox/
-          
-          # Downloads the three precise core emulator files safely
-          curl -L -o retro-ports/tank-arena-dosbox/js-dos.js https://js-dos.com
-          curl -L -o retro-ports/tank-arena-dosbox/js-dos.css https://js-dos.com
-          curl -L -o retro-ports/tank-arena-dosbox/wdosbox.wasm https://js-dos.com
+          # This points to your actual existing folder path
+          curl -L -o tank-arena-dosbox/js-dos.js https://js-dos.com
+          curl -L -o tank-arena-dosbox/js-dos.css https://js-dos.com
+          curl -L -o tank-arena-dosbox/wdosbox.wasm https://js-dos.com
 
       - name: Commit files straight back to your branch
         run: |
           git config --global user.name 'GitHub Action'
           git config --global user.email 'action@github.com'
-          git add retro-ports/tank-arena-dosbox/js-dos.js retro-ports/tank-arena-dosbox/js-dos.css retro-ports/tank-arena-dosbox/wdosbox.wasm
-          git commit -m "Automated install of emulator core engine files" || exit 0
+          git add tank-arena-dosbox/js-dos.js tank-arena-dosbox/js-dos.css tank-arena-dosbox/wdosbox.wasm
+          git commit -m "Automated install of emulator core engine files to true path" || exit 0
           git push

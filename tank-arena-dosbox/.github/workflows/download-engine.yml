@@ -1,0 +1,24 @@
+name: Download Emulator Engine Files
+on:
+  workflow_dispatch: # Allows you to run this with one click
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository code
+        uses: actions/checkout@v4
+
+      - name: Fetch raw js-dos files directly
+        run: |
+          curl -L -o js-dos.js https://js-dos.com
+          curl -L -o js-dos.css https://js-dos.com
+          curl -L -o wdosbox.wasm https://js-dos.com
+
+      - name: Commit files straight back to your branch
+        run: |
+          git config --global user.name 'GitHub Action'
+          git config --global user.email 'action@github.com'
+          git add js-dos.js js-dos.css wdosbox.wasm
+          git commit -m "Automated install of emulator core engine files" || exit 0
+          git push

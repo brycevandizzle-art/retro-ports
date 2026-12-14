@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tank Arena (1997)</title>
     
-    <!-- Pinning down exact production build file paths -->
+    <!-- Direct paths to the compiled v7 production files -->
     <link rel="stylesheet" href="https://js-dos.com">
     <script src="https://js-dos.com"></script>
     
@@ -29,10 +29,10 @@
     <div id="dos-container"></div>
 
     <script>
-        // Set the path configuration for the background WebAssembly files
+        // Direct the emulator engine to look for its internal parts in the correct folder
         Dos.pathPrefix = "https://js-dos.com";
 
-        // Immediately invoke and launch the target archive file
+        // Instantly execute your game archive on page load
         Dos(document.getElementById("dos-container"))
             .run("tankarena.zip");
     </script>

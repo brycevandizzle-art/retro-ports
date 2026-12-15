@@ -1,0 +1,3176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fish Tycoon 2: Virtual Aquarium — Isola Edition</title>
+<style>
+  :root {
+    --bg-deep: #041322;
+    --bg-panel: rgba(8, 29, 49, 0.9);
+    --bg-card: rgba(12, 42, 70, 0.85);
+    --border-glass: rgba(110, 210, 255, 0.28);
+    --accent-cyan: #38bdf8;
+    --accent-teal: #2dd4bf;
+    --accent-gold: #fbbf24;
+    --accent-coral: #fb7185;
+    --accent-green: #4ade80;
+    --text-main: #f0f9ff;
+    --text-muted: #93c5fd;
+  }
+
+  * { box-sizing: border-box; user-select: none; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 10%, #0b2d4d 0%, #041322 100%);
+    color: var(--text-main);
+    font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+  }
+
+  /* TOP HUD */
+  .top-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: linear-gradient(180deg, rgba(6, 23, 40, 0.96), rgba(8, 30, 52, 0.9));
+    border-bottom: 1px solid var(--border-glass);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.4);
+    z-index: 20;
+    flex-wrap: wrap;
+  }
+
+  .brand-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #0ea5e9, #14b8a6);
+    display: grid;
+    place-items: center;
+    font-size: 19px;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+  }
+
+  .brand-title {
+    font-weight: 800;
+    font-size: 15px;
+    letter-spacing: 0.3px;
+    line-height: 1.1;
+  }
+  .brand-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .stats-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .stat-pill {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: rgba(15, 48, 80, 0.75);
+    border: 1px solid var(--border-glass);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .stat-pill.gold { color: var(--accent-gold); border-color: rgba(251, 191, 36, 0.38); }
+  .stat-pill.magic { color: #fde68a; border-color: rgba(251, 191, 36, 0.35); }
+  .stat-pill.env { color: var(--accent-teal); }
+
+  .tank-tabs {
+    display: flex;
+    gap: 6px;
+    background: rgba(4, 18, 32, 0.7);
+    padding: 4px;
+    border-radius: 12px;
+    border: 1px solid var(--border-glass);
+  }
+
+  .tank-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tank-tab:hover { background: rgba(56, 189, 248, 0.14); color: #fff; }
+  .tank-tab.active {
+    background: linear-gradient(135deg, #0284c7, #0d9488);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.4);
+  }
+  .tank-tab.drag-target {
+    outline: 2px dashed var(--accent-gold);
+    background: rgba(251, 191, 36, 0.18);
+    color: #fff;
+  }
+
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ui-btn {
+    border: 1px solid var(--border-glass);
+    background: rgba(14, 48, 82, 0.85);
+    color: var(--text-main);
+    padding: 6px 11px;
+    border-radius: 9px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .ui-btn:hover { background: rgba(28, 78, 128, 0.95); transform: translateY(-1px); }
+  .ui-btn.primary { background: linear-gradient(135deg, #0ea5e9, #0284c7); border-color: rgba(125, 211, 252, 0.5); }
+  .ui-btn.gold { background: linear-gradient(135deg, #d97706, #b45309); border-color: rgba(251, 191, 36, 0.55); }
+  .ui-btn.active-mode { background: linear-gradient(135deg, #10b981, #059669); border-color: #6ee7b7; }
+  .ui-btn.danger { background: rgba(190, 24, 93, 0.65); border-color: rgba(251, 113, 133, 0.5); }
+
+  /* MAIN STAGE */
+  .stage-wrap {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+  }
+
+  canvas#tankCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  canvas#tankCanvas.feed-cursor { cursor: crosshair; }
+  canvas#tankCanvas.dragging-cursor { cursor: grabbing; }
+
+  /* ACTIVE MAGIC BUFFS BAR */
+  .buff-bar {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    pointer-events: none;
+    max-width: 60%;
+  }
+  .buff-badge {
+    pointer-events: auto;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(16, 40, 68, 0.82);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fef08a;
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.25);
+    backdrop-filter: blur(4px);
+  }
+
+  /* FLOATING INSPECTOR PANEL */
+  .inspector-panel {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 288px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-glass);
+    border-radius: 14px;
+    padding: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(10px);
+    z-index: 15;
+    display: none;
+  }
+  .inspector-panel.open { display: block; }
+
+  .insp-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .insp-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .insp-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .insp-close {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .insp-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-bottom: 8px;
+  }
+  .mini-badge {
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+  }
+  .mini-badge.tier1 { color: #86efac; border-color: rgba(74, 222, 128, 0.4); background: rgba(22, 101, 52, 0.4); }
+  .mini-badge.tier2 { color: #93c5fd; border-color: rgba(96, 165, 250, 0.4); background: rgba(30, 64, 175, 0.4); }
+  .mini-badge.tier3 { color: #e9d5ff; border-color: rgba(192, 132, 252, 0.45); background: rgba(107, 33, 168, 0.4); }
+  .mini-badge.magic { color: #fef08a; border-color: rgba(251, 191, 36, 0.7); background: rgba(146, 64, 14, 0.6); }
+
+  .bar-group { margin-bottom: 7px; }
+  .bar-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .bar-track {
+    width: 100%;
+    height: 7px;
+    background: rgba(0, 0, 0, 0.45);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: 999px; transition: width 0.2s; }
+
+  .insp-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .insp-actions .ui-btn { justify-content: center; font-size: 11px; padding: 6px 8px; }
+
+  /* STOREFRONT BANNER */
+  .storefront-banner {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(9, 28, 48, 0.9);
+    border: 1px solid rgba(251, 191, 36, 0.45);
+    border-radius: 12px;
+    padding: 8px 14px;
+    display: none;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    z-index: 14;
+  }
+  .storefront-banner.open { display: flex; }
+
+  /* BOTTOM BAR */
+  .bottom-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 14px;
+    background: rgba(5, 19, 34, 0.96);
+    border-top: 1px solid var(--border-glass);
+    font-size: 12px;
+    color: var(--text-muted);
+    gap: 10px;
+  }
+
+  /* TOAST LOG */
+  .toast-container {
+    position: absolute;
+    bottom: 58px;
+    left: 14px;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 30;
+  }
+  .toast {
+    background: rgba(8, 30, 54, 0.92);
+    border-left: 4px solid var(--accent-cyan);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    animation: slideIn 0.2s ease;
+  }
+  .toast.gold { border-left-color: var(--accent-gold); color: #fef3c7; }
+  .toast.warn { border-left-color: var(--accent-coral); }
+  .toast.good { border-left-color: var(--accent-green); }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-14px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  /* MODALS */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 10, 20, 0.76);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+
+  .modal-box {
+    background: linear-gradient(180deg, #0b2640, #06182a);
+    border: 1px solid var(--border-glass);
+    border-radius: 16px;
+    width: min(920px, 96vw);
+    max-height: 88vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+    overflow: hidden;
+  }
+  .modal-box.narrow { width: min(520px, 95vw); }
+
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border-glass);
+    background: rgba(4, 16, 29, 0.65);
+  }
+  .modal-title { font-size: 17px; font-weight: 800; }
+
+  .modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 12px;
+  }
+
+  .shop-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    border-radius: 12px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .shop-card h4 { margin: 0; font-size: 14px; color: #fff; }
+  .shop-card p { margin: 0; font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+
+  .tab-strip {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  /* 21x21 MATRIX GRID */
+  .matrix-wrap {
+    overflow: auto;
+    max-height: 60vh;
+    border: 1px solid var(--border-glass);
+    border-radius: 10px;
+    background: rgba(2, 12, 22, 0.7);
+  }
+  .matrix-table {
+    border-collapse: collapse;
+    font-size: 10px;
+    width: max-content;
+  }
+  .matrix-table th, .matrix-table td {
+    border: 1px solid rgba(56, 189, 248, 0.14);
+    width: 28px;
+    height: 26px;
+    text-align: center;
+    padding: 2px;
+  }
+  .matrix-table th {
+    background: rgba(12, 42, 70, 0.95);
+    color: var(--text-muted);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    font-weight: 700;
+  }
+  .matrix-table th.row-hdr {
+    left: 0;
+    z-index: 3;
+    width: 82px;
+    text-align: left;
+    padding-left: 6px;
+  }
+  .matrix-cell { cursor: pointer; transition: transform 0.1s; }
+  .matrix-cell.discovered { background: rgba(16, 185, 129, 0.35); color: #ecfdf5; font-weight: 700; }
+  .matrix-cell.undiscovered { background: rgba(15, 23, 42, 0.65); color: rgba(148, 163, 184, 0.3); }
+  .matrix-cell.magic-slot { box-shadow: inset 0 0 0 2px #fbbf24; }
+  .matrix-cell.magic-slot.discovered { background: rgba(217, 119, 6, 0.55); color: #fef08a; }
+  .matrix-cell:hover { outline: 2px solid #38bdf8; z-index: 4; position: relative; }
+
+  /* DEBUG DRAWER */
+  .debug-drawer {
+    position: fixed;
+    left: 12px;
+    top: 64px;
+    width: 300px;
+    max-height: calc(100vh - 110px);
+    overflow-y: auto;
+    background: rgba(10, 18, 32, 0.95);
+    border: 1px solid rgba(244, 114, 182, 0.55);
+    border-radius: 14px;
+    padding: 12px;
+    z-index: 45;
+    display: none;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.7);
+  }
+  .debug-drawer.open { display: block; }
+  .debug-drawer h3 { margin: 0 0 8px; font-size: 14px; color: #f472b6; }
+  .debug-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+  .debug-drawer select, .debug-drawer input {
+    background: #0f172a;
+    color: #fff;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 5px;
+    font-size: 12px;
+    flex: 1;
+  }
+
+  /* MAIN MENU OVERLAY */
+  .main-menu-overlay {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 35%, rgba(12, 48, 82, 0.72), rgba(3, 12, 22, 0.92));
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    padding: 16px;
+  }
+  .main-menu-overlay.hidden { display: none; }
+  .menu-card {
+    width: min(560px, 95vw);
+    background: linear-gradient(180deg, rgba(11, 38, 66, 0.96), rgba(6, 20, 36, 0.97));
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 20px;
+    padding: 26px;
+    text-align: center;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+  }
+  .menu-title {
+    font-size: 28px;
+    font-weight: 900;
+    background: linear-gradient(90deg, #38bdf8, #2dd4bf, #fbbf24);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin: 6px 0;
+  }
+  .menu-controls {
+    text-align: left;
+    background: rgba(3, 15, 28, 0.7);
+    border: 1px solid var(--border-glass);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 14px 0 18px;
+    line-height: 1.55;
+  }
+  .menu-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .menu-actions .ui-btn {
+    justify-content: center;
+    padding: 11px 16px;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TOP HUD -->
+  <header class="top-hud">
+    <div class="brand-group">
+      <div class="brand-logo">🐠</div>
+      <div>
+        <div class="brand-title">Fish Tycoon 2: Isola</div>
+        <div class="brand-sub" id="hudClockSub">21×21 Deterministic Genetics</div>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-pill gold" title="Isola Dollars">💰 $<span id="hudCoins">250</span></div>
+      <div class="stat-pill magic" title="Magic Fish of Isola Discovered">✨ Magic: <span id="hudMagic">0</span>/7</div>
+      <div class="stat-pill env" title="Environment / Food / Ad Research">🧪 Env Lv<span id="hudEnv">1</span> • 🍤 Food Lv<span id="hudFood">1</span></div>
+      <div class="stat-pill" title="Species Discovered out of 441">📖 <span id="hudDex">0</span>/441</div>
+    </div>
+
+    <div class="tank-tabs" id="tankTabs">
+      <button class="tank-tab active" data-tank="0">Tank 1 <span id="cnt0">(0/21)</span></button>
+      <button class="tank-tab" data-tank="1">Tank 2 <span id="cnt1">(0/21)</span></button>
+      <button class="tank-tab" data-tank="2">Sale Tank <span id="cnt2">(0/21)</span></button>
+    </div>
+
+    <div class="btn-group">
+      <button class="ui-btn primary" id="btnFeedMode" title="Click tank or press Space to drop food">🍤 Feed</button>
+      <button class="ui-btn" id="btnShop" title="Research, Supplies, Fish & Decor (S)">🛒 Shop</button>
+      <button class="ui-btn" id="btnMatrix" title="441 Species Matrix (M)">🧬 441 Dex</button>
+      <button class="ui-btn" id="btnMute" title="Toggle Web Audio SFX">🔊</button>
+      <button class="ui-btn" id="btnDebug" title="Debug / Cheat Menu (D)">🛠️</button>
+      <button class="ui-btn" id="btnMenu" title="Main Menu">☰</button>
+    </div>
+  </header>
+
+  <!-- MAIN AQUARIUM STAGE -->
+  <main class="stage-wrap">
+    <canvas id="tankCanvas"></canvas>
+
+    <div class="buff-bar" id="buffBar"></div>
+
+    <!-- INSPECTOR -->
+    <aside class="inspector-panel" id="inspectorPanel">
+      <div class="insp-header">
+        <div>
+          <div class="insp-name" id="inspName">Fish Name</div>
+          <div class="insp-sub" id="inspSub">Stage • Age</div>
+        </div>
+        <button class="insp-close" id="inspClose">✕</button>
+      </div>
+      <div class="insp-badges" id="inspBadges"></div>
+      <div class="bar-group">
+        <div class="bar-label"><span>Health</span><span id="inspHpTxt">100%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="inspHpBar" style="width:100%; background:#4ade80;"></div></div>
+      </div>
+      <div class="bar-group">
+        <div class="bar-label"><span>Fullness</span><span id="inspFullTxt">100%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="inspFullBar" style="width:100%; background:#38bdf8;"></div></div>
+      </div>
+      <div class="bar-group" id="inspPregGroup" style="display:none;">
+        <div class="bar-label"><span>🥚 Pregnancy</span><span id="inspPregTxt">0%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="inspPregBar" style="width:0%; background:#f472b6;"></div></div>
+      </div>
+      <div style="font-size:12px; color:#fde68a; margin-top:4px; font-weight:700;" id="inspValue">Value: $0</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:3px;" id="inspTraitInfo"></div>
+      <div class="insp-actions">
+        <button class="ui-btn" id="inspBreedBtn">💞 Breed Pair</button>
+        <button class="ui-btn" id="inspHealBtn">💊 Medicate ($45)</button>
+        <button class="ui-btn" id="inspMove1">→ Tank 1</button>
+        <button class="ui-btn" id="inspMove2">→ Tank 2</button>
+        <button class="ui-btn gold" id="inspMoveSale">🏷️ Sale Tank</button>
+        <button class="ui-btn danger" id="inspQuickSell">💵 Quick Sell</button>
+      </div>
+    </aside>
+
+    <!-- STOREFRONT BANNER -->
+    <div class="storefront-banner" id="storefrontBanner">
+      <span>🏪 <strong>Storefront Open</strong> — Customers browse &amp; buy Adults placed in the Sale Tank!</span>
+      <span id="storeCustomerCount">Customers: 0</span>
+      <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+        <input type="checkbox" id="chkAutoSell" checked /> Auto-Accept Offers
+      </label>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+  </main>
+
+  <!-- BOTTOM BAR -->
+  <footer class="bottom-bar">
+    <div id="hintText">💡 Tip: Drag one Adult fish onto another to breed! Drop fish onto Tank Tabs to move them. Press <strong>Space</strong> to drop food.</div>
+    <div id="saveStatus">Auto-Save Ready</div>
+  </footer>
+</div>
+
+<!-- SHOP & RESEARCH MODAL -->
+<div class="modal-backdrop" id="shopModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">🛒 Isola Aquarium Supplies, Research &amp; Decor</div>
+      <button class="ui-btn" onclick="UI.closeModal('shopModal')">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="tab-strip">
+        <button class="ui-btn primary" data-shoptab="research">🧪 Research</button>
+        <button class="ui-btn" data-shoptab="supplies">💊 Supplies</button>
+        <button class="ui-btn" data-shoptab="fish">🐠 Starter Fish</button>
+        <button class="ui-btn" data-shoptab="decor">🏰 Tank Decor</button>
+      </div>
+      <div id="shopContent" class="grid-2"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 441 SPECIES MATRIX MODAL -->
+<div class="modal-backdrop" id="matrixModal">
+  <div class="modal-box">
+    <div class="modal-header">
+      <div class="modal-title">🧬 21×21 Deterministic Genetic Matrix (441 Species)</div>
+      <button class="ui-btn" onclick="UI.closeModal('matrixModal')">Close</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin:0 0 10px; font-size:12px; color:var(--text-muted);">
+        Rows = <strong>Fin Type (0–20)</strong>, Columns = <strong>Body Species (0–20)</strong>. Gold-bordered cells mark the <strong>7 Magic Fish of Isola</strong>. Click any cell to inspect breeding info &amp; recipe hints!
+      </p>
+      <div id="matrixDetailBox" style="margin-bottom:10px; padding:10px; background:rgba(12,42,70,0.75); border:1px solid var(--border-glass); border-radius:10px; font-size:12px;">
+        Select a cell below to inspect species genetics and breeding pathways.
+      </div>
+      <div class="matrix-wrap" id="matrixWrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- OFFLINE REPORT / INFO / VICTORY / GAMEOVER MODAL -->
+<div class="modal-backdrop" id="reportModal">
+  <div class="modal-box narrow">
+    <div class="modal-header">
+      <div class="modal-title" id="reportTitle">Welcome Back!</div>
+      <button class="ui-btn" onclick="UI.closeModal('reportModal')">Continue</button>
+    </div>
+    <div class="modal-body" id="reportBody" style="font-size:13px; line-height:1.6;"></div>
+  </div>
+</div>
+
+<!-- DEBUG / CHEAT DRAWER -->
+<aside class="debug-drawer" id="debugDrawer">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <h3>🛠️ Debug &amp; Genetics Console</h3>
+    <button class="ui-btn" style="padding:2px 7px;" onclick="UI.toggleDebug()">✕</button>
+  </div>
+  <div class="debug-row">
+    <button class="ui-btn gold" onclick="DebugTools.addCash(1000)">+$1,000</button>
+    <button class="ui-btn" onclick="DebugTools.maxResearch()">Max Research Lv3</button>
+  </div>
+  <div class="debug-row">
+    <button class="ui-btn" onclick="DebugTools.matureAll()">Mature Babies</button>
+    <button class="ui-btn" onclick="DebugTools.healAll()">Heal &amp; Feed All</button>
+  </div>
+  <div class="debug-row">
+    <button class="ui-btn" onclick="DebugTools.simTime(3600)">Sim +1 Hour</button>
+    <button class="ui-btn" onclick="DebugTools.simTime(21600)">Sim +6 Hours</button>
+  </div>
+  <div style="font-size:11px; color:#94a3b8; margin:6px 0 4px;">Spawn Specific Fin × Body:</div>
+  <div class="debug-row">
+    <select id="dbgFin"></select>
+    <select id="dbgBody"></select>
+  </div>
+  <div class="debug-row">
+    <button class="ui-btn primary" style="width:100%; justify-content:center;" onclick="DebugTools.spawnSelected()">Spawn Adult in Tank</button>
+  </div>
+  <div style="font-size:11px; color:#94a3b8; margin:6px 0 4px;">Spawn Magic Fish of Isola:</div>
+  <div class="debug-row">
+    <select id="dbgMagic"></select>
+    <button class="ui-btn gold" onclick="DebugTools.spawnMagic()">Spawn</button>
+  </div>
+  <div class="debug-row">
+    <button class="ui-btn danger" style="width:100%; justify-content:center;" onclick="DebugTools.unlockAllDex()">Reveal All 441 Dex</button>
+  </div>
+</aside>
+
+<!-- MAIN MENU OVERLAY -->
+<div class="main-menu-overlay" id="mainMenu">
+  <div class="menu-card">
+    <div style="font-size:44px;">🐠✨🐡</div>
+    <div class="menu-title">Fish Tycoon 2: Virtual Aquarium</div>
+    <div style="font-size:13px; color:var(--text-muted);">Isola Genetics &amp; 2.5D Procedural Aquarium Simulation</div>
+    <div class="menu-controls">
+      <strong>Controls &amp; Core Mechanics:</strong><br/>
+      • <strong>Drag &amp; Drop Fish onto Fish</strong> (or click <em>Breed Pair</em>) to cross-breed 21×21 deterministic traits.<br/>
+      • <strong>Drag Fish onto Tank Tabs</strong> (1, 2, Sale Tank) to sort your 21-fish aquariums.<br/>
+      • <strong>Spacebar</strong> or <strong>Feed Mode</strong> drops food pellets; fish steer to eat &amp; grow.<br/>
+      • <strong>Research Environment Lv2 &amp; Lv3</strong> in the Shop before breeding Tier 2 (6–10) &amp; Tier 3 (11–20) species.<br/>
+      • Discover all <strong>7 Magic Fish of Isola</strong> to unlock tank-wide buffs and win!
+    </div>
+    <div class="menu-actions">
+      <button class="ui-btn primary" id="menuContinueBtn" style="display:none;" onclick="Game.startFromMenu(true)">▶ Continue Saved Aquarium</button>
+      <button class="ui-btn active-mode" onclick="Game.startFromMenu(false)">🌊 Start New Aquarium</button>
+      <button class="ui-btn" id="menuResumeBtn" style="display:none;" onclick="UI.hideMainMenu()">↩ Return to Current Tank</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================================
+     1. DETERMINISTIC GENETICS DATA & 21x21 BREEDING MATRIX
+     ========================================================================= */
+  const FIN_TYPES = [
+    { id: 0,  name: 'Twin-Fin',   alias: null,        tier: 1, hue: 195, sat: 78, lum: 56, secHue: 175, shape: 'twin',      pattern: 'none' },
+    { id: 1,  name: 'Spined',     alias: null,        tier: 1, hue: 145, sat: 65, lum: 48, secHue: 90,  shape: 'spined',    pattern: 'stripes' },
+    { id: 2,  name: 'Silky',      alias: null,        tier: 1, hue: 265, sat: 70, lum: 68, secHue: 300, shape: 'silky',     pattern: 'iridescent' },
+    { id: 3,  name: 'Greenfin',   alias: null,        tier: 1, hue: 132, sat: 76, lum: 46, secHue: 165, shape: 'greenfin',  pattern: 'gradient' },
+    { id: 4,  name: 'Pink',       alias: 'Peachy',    tier: 1, hue: 342, sat: 88, lum: 68, secHue: 20,  shape: 'pink',      pattern: 'blaze' },
+    { id: 5,  name: 'Orange',     alias: 'Rusty',     tier: 1, hue: 24,  sat: 94, lum: 56, secHue: 42,  shape: 'orange',    pattern: 'gradient' },
+    { id: 6,  name: 'Flagged',    alias: null,        tier: 2, hue: 205, sat: 86, lum: 54, secHue: 48,  shape: 'flagged',   pattern: 'stripes' },
+    { id: 7,  name: 'Golden',     alias: 'Daffodil',  tier: 2, hue: 46,  sat: 96, lum: 56, secHue: 55,  shape: 'golden',    pattern: 'iridescent' },
+    { id: 8,  name: 'Speckled',   alias: null,        tier: 2, hue: 185, sat: 74, lum: 52, secHue: 35,  shape: 'speckled',  pattern: 'speckles' },
+    { id: 9,  name: 'Wasp',       alias: null,        tier: 2, hue: 50,  sat: 95, lum: 52, secHue: 0,   shape: 'wasp',      pattern: 'wasp' },
+    { id: 10, name: 'Hornet',     alias: null,        tier: 2, hue: 36,  sat: 92, lum: 50, secHue: 15,  shape: 'hornet',    pattern: 'hornet' },
+    { id: 11, name: 'Canary',     alias: null,        tier: 3, hue: 54,  sat: 98, lum: 58, secHue: 42,  shape: 'canary',    pattern: 'gradient' },
+    { id: 12, name: 'Crimson',    alias: null,        tier: 3, hue: 355, sat: 90, lum: 50, secHue: 25,  shape: 'crimson',   pattern: 'blaze' },
+    { id: 13, name: 'Fanned',     alias: null,        tier: 3, hue: 170, sat: 82, lum: 50, secHue: 210, shape: 'fanned',    pattern: 'spots' },
+    { id: 14, name: 'Finless',    alias: null,        tier: 3, hue: 295, sat: 68, lum: 58, secHue: 220, shape: 'finless',   pattern: 'spots' },
+    { id: 15, name: 'Great-Sail', alias: 'Sapphire',  tier: 3, hue: 222, sat: 92, lum: 55, secHue: 190, shape: 'greatsail', pattern: 'iridescent' },
+    { id: 16, name: 'Oriental',   alias: 'Royal',     tier: 3, hue: 278, sat: 82, lum: 56, secHue: 45,  shape: 'oriental',  pattern: 'royal' },
+    { id: 17, name: 'Razorback',  alias: null,        tier: 3, hue: 192, sat: 88, lum: 50, secHue: 350, shape: 'razorback', pattern: 'stripes' },
+    { id: 18, name: 'Snubbed',    alias: null,        tier: 3, hue: 320, sat: 78, lum: 60, secHue: 180, shape: 'snubbed',   pattern: 'speckles' },
+    { id: 19, name: 'Stubby',     alias: null,        tier: 3, hue: 85,  sat: 75, lum: 52, secHue: 40,  shape: 'stubby',    pattern: 'spots' },
+    { id: 20, name: 'Tiger',      alias: 'Striped',   tier: 3, hue: 30,  sat: 96, lum: 52, secHue: 0,   shape: 'tiger',     pattern: 'tiger' }
+  ];
+
+  const BODY_SPECIES = [
+    { id: 0,  name: 'Spotanus',    alias: null,         tier: 1, len: 1.00, hgt: 1.00, shape: 'oval',     hueShift: 0 },
+    { id: 1,  name: 'Stickfish',   alias: null,         tier: 1, len: 1.38, hgt: 0.56, shape: 'stick',    hueShift: 8 },
+    { id: 2,  name: 'Shark',       alias: null,         tier: 1, len: 1.28, hgt: 0.78, shape: 'shark',    hueShift: -12 },
+    { id: 3,  name: 'Beta',        alias: null,         tier: 1, len: 0.96, hgt: 0.92, shape: 'beta',     hueShift: 14 },
+    { id: 4,  name: 'Fatfish',     alias: null,         tier: 1, len: 0.92, hgt: 1.25, shape: 'fat',      hueShift: -5 },
+    { id: 5,  name: 'Fruitfish',   alias: null,         tier: 1, len: 0.95, hgt: 1.12, shape: 'fruit',    hueShift: 18 },
+    { id: 6,  name: 'Arrowfish',   alias: 'Foxface',    tier: 2, len: 1.18, hgt: 0.88, shape: 'arrow',    hueShift: 6 },
+    { id: 7,  name: 'Bananafish',  alias: null,         tier: 2, len: 1.24, hgt: 0.74, shape: 'banana',   hueShift: 12 },
+    { id: 8,  name: 'Goldbulb',    alias: 'Goldfish',   tier: 2, len: 0.96, hgt: 1.16, shape: 'bulb',     hueShift: -4 },
+    { id: 9,  name: 'Goldshark',   alias: null,         tier: 2, len: 1.26, hgt: 0.80, shape: 'shark',    hueShift: 4 },
+    { id: 10, name: 'Leaffish',    alias: null,         tier: 2, len: 1.05, hgt: 1.28, shape: 'leaf',     hueShift: -10 },
+    { id: 11, name: 'Carp',        alias: null,         tier: 3, len: 1.12, hgt: 0.98, shape: 'carp',     hueShift: 3 },
+    { id: 12, name: 'Catfish',     alias: null,         tier: 3, len: 1.18, hgt: 0.84, shape: 'catfish',  hueShift: -16 },
+    { id: 13, name: 'Comet',       alias: 'Angelfish',  tier: 3, len: 0.94, hgt: 1.32, shape: 'angel',    hueShift: 10 },
+    { id: 14, name: 'Fire-Arrow',  alias: null,         tier: 3, len: 1.25, hgt: 0.76, shape: 'arrow',    hueShift: -8 },
+    { id: 15, name: 'Flashfish',   alias: null,         tier: 3, len: 1.10, hgt: 0.94, shape: 'flash',    hueShift: 15 },
+    { id: 16, name: 'Grouper',     alias: 'Pufferfish', tier: 3, len: 1.04, hgt: 1.22, shape: 'grouper',  hueShift: -6 },
+    { id: 17, name: 'Pigmy',       alias: null,         tier: 3, len: 0.82, hgt: 0.86, shape: 'oval',     hueShift: 20 },
+    { id: 18, name: 'Quicksilver', alias: 'Rainbow',    tier: 3, len: 1.22, hgt: 0.72, shape: 'blade',    hueShift: 24 },
+    { id: 19, name: 'Snooper',     alias: null,         tier: 3, len: 1.22, hgt: 0.88, shape: 'snooper',  hueShift: -12 },
+    { id: 20, name: 'Snout',       alias: 'Tigerfish',  tier: 3, len: 1.20, hgt: 0.90, shape: 'snout',    hueShift: 5 }
+  ];
+
+  // Exact 7 Magic Fish of Isola
+  const MAGIC_FISH = [
+    { id: 0, finId: 20, bodyId: 20, title: 'Magic Fish of Nutrition',      ft2Name: 'Striped Tigerfish',   buffKey: 'nutrition',      icon: '🍖', desc: 'Stops hunger HP drain for all fish in this tank.' },
+    { id: 1, finId: 4,  bodyId: 9,  title: 'Magic Fish of Recuperation',   ft2Name: 'Peachy Goldshark',    buffKey: 'recuperation',   icon: '💚', desc: 'Slowly heals all fish in this tank over time.' },
+    { id: 2, finId: 5,  bodyId: 8,  title: 'Magic Fish of Vigor',          ft2Name: 'Tangerine Goldfish',  buffKey: 'vigor',          icon: '🛡️', desc: 'Halves disease & environment decay rate in this tank.' },
+    { id: 3, finId: 11, bodyId: 11, title: 'Magic Fish of Maturity',       ft2Name: 'Canary Carp',         buffKey: 'maturity',       icon: '⏩', desc: 'Doubles baby growth speed in this tank.' },
+    { id: 4, finId: 17, bodyId: 15, title: 'Magic Fish of Spawning',       ft2Name: 'Razorback Flashfish', buffKey: 'spawning',       icon: '🥚', desc: '+1 bonus baby per birth in this tank.' },
+    { id: 5, finId: 16, bodyId: 6,  title: 'Magic Fish of Transformation', ft2Name: 'Imperial Foxface',    buffKey: 'transformation', icon: '🌀', desc: '15% chance for random mutation offspring.' },
+    { id: 6, finId: 15, bodyId: 13, title: 'Golden Guppy of Isola',        ft2Name: 'Sapphire Angelfish',  buffKey: 'goldenGuppy',    icon: '👑', desc: 'Grants ALL 6 buffs above + 3× sale price!' }
+  ];
+
+  // Build exact 21x21 Deterministic Symmetric Matrix
+  const SPECIAL_CROSSES = {
+    // Tier 1 -> Tier 2
+    '0,1': 6,  '0,2': 8,  '0,3': 7,  '1,2': 9,  '1,3': 10,
+    '2,3': 6,  '3,4': 7,  '4,5': 8,  '0,5': 10, '2,4': 9,
+    // Tier 1 + Tier 2 -> Tier 3
+    '0,8': 11, '1,7': 12, '2,6': 13, '3,9': 14, '4,10': 15,
+    '5,6': 16, '0,7': 17, '1,8': 18, '2,9': 19, '3,10': 20
+  };
+
+  const BREEDING_MATRIX = Array.from({ length: 21 }, (_, i) =>
+    Array.from({ length: 21 }, (_, j) => {
+      const a = Math.min(i, j);
+      const b = Math.max(i, j);
+      if (a === b) return a;
+      const key = `${a},${b}`;
+      if (Object.prototype.hasOwnProperty.call(SPECIAL_CROSSES, key)) {
+        return SPECIAL_CROSSES[key];
+      }
+      return (a * 7 + b * 13) % 21;
+    })
+  );
+
+  function getTier(idx) {
+    if (idx <= 5) return 1;
+    if (idx <= 10) return 2;
+    return 3;
+  }
+
+  function getRequiredEnv(finId, bodyId) {
+    return Math.max(getTier(finId), getTier(bodyId));
+  }
+
+  function getMagicInfo(finId, bodyId) {
+    return MAGIC_FISH.find(m => m.finId === finId && m.bodyId === bodyId) || null;
+  }
+
+  function getSpeciesDisplayName(finId, bodyId) {
+    const magic = getMagicInfo(finId, bodyId);
+    if (magic) return magic.ft2Name;
+    const fin = FIN_TYPES[finId];
+    const body = BODY_SPECIES[bodyId];
+    return `${fin.name} ${body.name}`;
+  }
+
+  function getCosmeticAliasNote(finId, bodyId) {
+    const fin = FIN_TYPES[finId];
+    const body = BODY_SPECIES[bodyId];
+    if (fin.alias || body.alias) {
+      return `${fin.alias || fin.name} ${body.alias || body.name}`;
+    }
+    return '';
+  }
+
+  function getBasePrice(finId, bodyId) {
+    const finTier = getTier(finId);
+    const bodyTier = getTier(bodyId);
+    const magic = getMagicInfo(finId, bodyId);
+    let base = 24 + (finTier * finTier * 22) + (bodyTier * bodyTier * 26) + ((finId + bodyId) * 2.5);
+    if (magic) base = magic.id === 6 ? 650 : 280;
+    return Math.round(base);
+  }
+
+  function breedGenetics(p1, p2, hasTransformationBuff) {
+    let finId = BREEDING_MATRIX[p1.finId][p2.finId];
+    let bodyId = BREEDING_MATRIX[p1.bodyId][p2.bodyId];
+    let mutated = false;
+    if (hasTransformationBuff && Math.random() < 0.15) {
+      mutated = true;
+      if (Math.random() < 0.5) finId = Math.floor(Math.random() * 21);
+      else bodyId = Math.floor(Math.random() * 21);
+    }
+    return { finId, bodyId, mutated };
+  }
+
+  const DECOR_CATALOG = [
+    { id: 'chest',   name: 'Sunken Treasure Chest', price: 140, xRatio: 0.18, desc: 'Bubbling gold chest that delights storefront customers (+5% offer).' },
+    { id: 'castle',  name: 'Coral Castle Keep',     price: 220, xRatio: 0.50, desc: 'Majestic reef fortress for fish to swim around (+8% offer).' },
+    { id: 'volcano', name: 'Bubble Volcano',        price: 180, xRatio: 0.80, desc: 'Erupts a continuous plume of oxygen bubbles.' },
+    { id: 'ship',    name: 'Pirate Galleon Wreck',  price: 320, xRatio: 0.34, desc: 'Classic Isola shipwreck centerpiece (+10% offer).' },
+    { id: 'anemone', name: 'Bioluminescent Reef',   price: 260, xRatio: 0.67, desc: 'Glowing coral cluster that brightens the seabed.' }
+  ];
+
+  /* =========================================================================
+     2. WEB AUDIO API PROCEDURAL SFX
+     ========================================================================= */
+  const AudioSFX = (() => {
+    let ctx = null;
+    let muted = false;
+
+    function ensureCtx() {
+      if (muted) return null;
+      if (!ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) ctx = new AudioCtx();
+      }
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return ctx;
+    }
+
+    function tone(freqStart, freqEnd, dur, type = 'sine', vol = 0.08, delay = 0) {
+      const c = ensureCtx();
+      if (!c) return;
+      const now = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqStart, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + dur);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    }
+
+    return {
+      isMuted: () => muted,
+      toggleMute: () => { muted = !muted; return muted; },
+      bubble: () => tone(340, 760, 0.11, 'sine', 0.06),
+      splash: () => tone(520, 190, 0.14, 'triangle', 0.07),
+      click: () => tone(620, 480, 0.05, 'sine', 0.04),
+      coin: () => { tone(987, 987, 0.08, 'triangle', 0.07, 0); tone(1318, 1318, 0.18, 'triangle', 0.08, 0.07); },
+      chime: () => { tone(523, 523, 0.12, 'sine', 0.07, 0); tone(659, 659, 0.14, 'sine', 0.07, 0.09); tone(784, 1046, 0.22, 'sine', 0.07, 0.18); },
+      magic: () => { [523, 659, 784, 1046, 1318].forEach((f, idx) => tone(f, f * 1.02, 0.22, 'triangle', 0.08, idx * 0.08)); },
+      heal: () => { tone(440, 880, 0.24, 'sine', 0.07); },
+      alert: () => { tone(240, 160, 0.22, 'sawtooth', 0.05); }
+    };
+  })();
+
+  /* =========================================================================
+     3. 2.5D PROCEDURAL SPRITE RENDERER (OFFSCREEN CANVAS CACHE)
+     ========================================================================= */
+  const SpriteCache = (() => {
+    const cache = new Map();
+    const W = 164;
+    const H = 124;
+    const CX = 82;
+    const CY = 62;
+
+    function getBodyPalette(finId, bodyId) {
+      const fin = FIN_TYPES[finId];
+      const body = BODY_SPECIES[bodyId];
+      const h = (fin.hue + body.hueShift + 360) % 360;
+      const s = Math.min(98, Math.max(40, fin.sat));
+      const l = Math.min(72, Math.max(38, fin.lum));
+      return {
+        main: `hsl(${h}, ${s}%, ${l}%)`,
+        top: `hsl(${h}, ${s}%, ${Math.min(82, l + 16)}%)`,
+        belly: `hsl(${(h + 18) % 360}, ${Math.max(30, s - 15)}%, ${Math.min(88, l + 22)}%)`,
+        dark: `hsl(${h}, ${s}%, ${Math.max(20, l - 22)}%)`,
+        accent: `hsl(${fin.secHue}, 88%, 54%)`,
+        finMain: `hsla(${fin.hue}, ${fin.sat}%, ${fin.lum}%, 0.82)`,
+        finTip: `hsla(${fin.secHue}, 90%, 62%, 0.72)`
+      };
+    }
+
+    function traceBodyPath(ctx, bodyId) {
+      const b = BODY_SPECIES[bodyId];
+      const rx = 34 * b.len;
+      const ry = 21 * b.hgt;
+
+      ctx.beginPath();
+      switch (b.shape) {
+        case 'stick': {
+          ctx.moveTo(CX + rx, CY);
+          ctx.bezierCurveTo(CX + rx * 0.5, CY - ry, CX - rx * 0.6, CY - ry * 0.85, CX - rx, CY);
+          ctx.bezierCurveTo(CX - rx * 0.6, CY + ry * 0.85, CX + rx * 0.5, CY + ry, CX + rx, CY);
+          break;
+        }
+        case 'shark': {
+          ctx.moveTo(CX + rx * 1.05, CY + 2);
+          ctx.bezierCurveTo(CX + rx * 0.75, CY - ry * 1.05, CX - rx * 0.4, CY - ry * 1.1, CX - rx, CY - 3);
+          ctx.lineTo(CX - rx, CY + 4);
+          ctx.bezierCurveTo(CX - rx * 0.3, CY + ry * 0.9, CX + rx * 0.65, CY + ry * 0.75, CX + rx * 1.05, CY + 2);
+          break;
+        }
+        case 'arrow': {
+          ctx.moveTo(CX + rx * 1.08, CY);
+          ctx.lineTo(CX - rx * 0.25, CY - ry * 1.08);
+          ctx.quadraticCurveTo(CX - rx * 0.85, CY - ry * 0.4, CX - rx, CY);
+          ctx.quadraticCurveTo(CX - rx * 0.85, CY + ry * 0.4, CX - rx * 0.25, CY + ry * 1.08);
+          ctx.closePath();
+          break;
+        }
+        case 'banana': {
+          ctx.moveTo(CX + rx, CY + 3);
+          ctx.bezierCurveTo(CX + rx * 0.45, CY - ry * 1.2, CX - rx * 0.45, CY - ry * 1.15, CX - rx, CY + 4);
+          ctx.bezierCurveTo(CX - rx * 0.4, CY + ry * 0.55, CX + rx * 0.4, CY + ry * 0.55, CX + rx, CY + 3);
+          break;
+        }
+        case 'angel': {
+          ctx.moveTo(CX + rx * 0.95, CY);
+          ctx.bezierCurveTo(CX + rx * 0.4, CY - ry * 0.5, CX + rx * 0.1, CY - ry * 1.25, CX - rx * 0.35, CY - ry * 1.05);
+          ctx.quadraticCurveTo(CX - rx * 0.95, CY - ry * 0.4, CX - rx * 0.95, CY);
+          ctx.quadraticCurveTo(CX - rx * 0.95, CY + ry * 0.4, CX - rx * 0.35, CY + ry * 1.05);
+          ctx.bezierCurveTo(CX + rx * 0.1, CY + ry * 1.25, CX + rx * 0.4, CY + ry * 0.5, CX + rx * 0.95, CY);
+          break;
+        }
+        case 'fat':
+        case 'bulb':
+        case 'grouper': {
+          ctx.moveTo(CX + rx * 0.95, CY + 2);
+          ctx.bezierCurveTo(CX + rx * 0.88, CY - ry * 1.18, CX - rx * 0.65, CY - ry * 1.18, CX - rx, CY);
+          ctx.bezierCurveTo(CX - rx * 0.65, CY + ry * 1.22, CX + rx * 0.88, CY + ry * 1.18, CX + rx * 0.95, CY + 2);
+          break;
+        }
+        case 'snooper':
+        case 'snout': {
+          ctx.moveTo(CX + rx * 1.18, CY + 1);
+          ctx.bezierCurveTo(CX + rx * 0.72, CY - ry * 0.28, CX + rx * 0.45, CY - ry * 1.05, CX - rx * 0.25, CY - ry);
+          ctx.quadraticCurveTo(CX - rx * 0.9, CY - ry * 0.6, CX - rx, CY);
+          ctx.quadraticCurveTo(CX - rx * 0.9, CY + ry * 0.6, CX - rx * 0.25, CY + ry);
+          ctx.bezierCurveTo(CX + rx * 0.45, CY + ry * 1.05, CX + rx * 0.72, CY + ry * 0.32, CX + rx * 1.18, CY + 1);
+          break;
+        }
+        case 'leaf':
+        case 'flash': {
+          ctx.moveTo(CX + rx, CY);
+          ctx.bezierCurveTo(CX + rx * 0.45, CY - ry * 1.15, CX - rx * 0.35, CY - ry * 1.1, CX - rx, CY);
+          ctx.bezierCurveTo(CX - rx * 0.35, CY + ry * 1.1, CX + rx * 0.45, CY + ry * 1.15, CX + rx, CY);
+          break;
+        }
+        default: {
+          // Spotanus, Beta, Fruitfish, Carp, Catfish, Blade
+          ctx.moveTo(CX + rx, CY);
+          ctx.bezierCurveTo(CX + rx * 0.72, CY - ry * 1.08, CX - rx * 0.55, CY - ry * 1.05, CX - rx, CY);
+          ctx.bezierCurveTo(CX - rx * 0.55, CY + ry * 1.05, CX + rx * 0.72, CY + ry * 1.08, CX + rx, CY);
+          break;
+        }
+      }
+      ctx.closePath();
+    }
+
+    function drawBodyPattern(ctx, finId, bodyId, pal) {
+      const fin = FIN_TYPES[finId];
+      const b = BODY_SPECIES[bodyId];
+      const rx = 36 * b.len;
+      const ry = 26 * b.hgt;
+
+      ctx.save();
+      traceBodyPath(ctx, bodyId);
+      ctx.clip();
+
+      switch (fin.pattern) {
+        case 'stripes': {
+          ctx.fillStyle = pal.accent;
+          ctx.globalAlpha = 0.42;
+          for (let x = CX - rx; x < CX + rx * 0.65; x += 11) {
+            ctx.beginPath();
+            ctx.ellipse(x, CY, 3.2, ry * 1.2, 0.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'tiger': {
+          ctx.fillStyle = '#111827';
+          ctx.globalAlpha = 0.75;
+          for (let x = CX - rx * 0.85; x < CX + rx * 0.58; x += 10) {
+            ctx.beginPath();
+            ctx.moveTo(x - 2.5, CY - ry * 1.2);
+            ctx.quadraticCurveTo(x + 3, CY, x - 2, CY + ry * 1.2);
+            ctx.lineTo(x + 2, CY + ry * 1.2);
+            ctx.quadraticCurveTo(x + 6, CY, x + 2, CY - ry * 1.2);
+            ctx.closePath();
+            ctx.fill();
+          }
+          break;
+        }
+        case 'wasp':
+        case 'hornet': {
+          ctx.fillStyle = fin.pattern === 'wasp' ? '#0f172a' : '#451a03';
+          ctx.globalAlpha = 0.7;
+          for (let x = CX - rx * 0.8; x < CX + rx * 0.5; x += 14) {
+            ctx.fillRect(x, CY - ry * 1.2, 5.5, ry * 2.4);
+          }
+          break;
+        }
+        case 'spots':
+        case 'speckles': {
+          const step = fin.pattern === 'spots' ? 11 : 7;
+          const rad = fin.pattern === 'spots' ? 3.5 : 1.9;
+          ctx.fillStyle = pal.accent;
+          ctx.globalAlpha = 0.68;
+          for (let x = CX - rx * 0.75; x < CX + rx * 0.5; x += step) {
+            for (let y = CY - ry * 0.65; y < CY + ry * 0.65; y += step) {
+              const jx = ((x * 7 + y * 13) % 5) - 2;
+              ctx.beginPath();
+              ctx.arc(x + jx, y, rad, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          break;
+        }
+        case 'blaze': {
+          const g = ctx.createLinearGradient(CX, CY - ry, CX, CY + ry);
+          g.addColorStop(0, 'rgba(255,255,255,0.2)');
+          g.addColorStop(0.55, 'rgba(255,255,255,0)');
+          g.addColorStop(1, pal.accent);
+          ctx.fillStyle = g;
+          ctx.globalAlpha = 0.6;
+          ctx.fillRect(CX - rx, CY - ry, rx * 2, ry * 2);
+          break;
+        }
+        case 'iridescent':
+        case 'royal': {
+          const g = ctx.createLinearGradient(CX - rx, CY - ry, CX + rx, CY + ry);
+          g.addColorStop(0, 'rgba(255,255,255,0.35)');
+          g.addColorStop(0.5, pal.accent);
+          g.addColorStop(1, 'rgba(56, 189, 248, 0.35)');
+          ctx.fillStyle = g;
+          ctx.globalAlpha = 0.45;
+          ctx.fillRect(CX - rx, CY - ry, rx * 2, ry * 2);
+          break;
+        }
+        default: {
+          // Subtle lateral stripe
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(CX - rx * 0.75, CY);
+          ctx.quadraticCurveTo(CX, CY - ry * 0.18, CX + rx * 0.5, CY + 1);
+          ctx.stroke();
+          break;
+        }
+      }
+
+      // 2.5D Belly & Specular Rim Shading
+      const shade = ctx.createRadialGradient(CX + rx * 0.15, CY - ry * 0.35, 3, CX, CY, rx * 1.15);
+      shade.addColorStop(0, 'rgba(255,255,255,0.42)');
+      shade.addColorStop(0.5, 'rgba(255,255,255,0)');
+      shade.addColorStop(1, 'rgba(0,10,25,0.42)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = shade;
+      ctx.fillRect(CX - rx - 4, CY - ry - 4, rx * 2 + 8, ry * 2 + 8);
+
+      // Gill curve
+      ctx.strokeStyle = pal.dark;
+      ctx.lineWidth = 1.6;
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath();
+      ctx.arc(CX + rx * 0.34, CY + 1, ry * 0.52, Math.PI * 0.65, Math.PI * 1.35);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function getCachedBody(finId, bodyId) {
+      const key = `${finId}_${bodyId}`;
+      if (cache.has(key)) return cache.get(key);
+
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const ctx = off.getContext('2d');
+      const pal = getBodyPalette(finId, bodyId);
+      const b = BODY_SPECIES[bodyId];
+
+      // Pass (b): Shaded Body Silhouette with Radial Specular Highlights
+      const grad = ctx.createLinearGradient(CX, CY - 26 * b.hgt, CX, CY + 26 * b.hgt);
+      grad.addColorStop(0, pal.top);
+      grad.addColorStop(0.55, pal.main);
+      grad.addColorStop(1, pal.belly);
+
+      traceBodyPath(ctx, bodyId);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = pal.dark;
+      ctx.stroke();
+
+      // Catfish whiskers
+      if (b.shape === 'catfish') {
+        ctx.strokeStyle = pal.dark;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(CX + 34 * b.len, CY + 3);
+        ctx.quadraticCurveTo(CX + 46 * b.len, CY + 12, CX + 40 * b.len, CY + 18);
+        ctx.moveTo(CX + 32 * b.len, CY + 5);
+        ctx.quadraticCurveTo(CX + 40 * b.len, CY + 15, CX + 34 * b.len, CY + 20);
+        ctx.stroke();
+      }
+
+      // Pass (c): Fin-ID Procedural Patterns
+      drawBodyPattern(ctx, finId, bodyId, pal);
+
+      cache.set(key, { canvas: off, pal, b });
+      return cache.get(key);
+    }
+
+    function drawAnimatedFins(ctx, fish, pal, time) {
+      const fin = FIN_TYPES[fish.finId];
+      const b = BODY_SPECIES[fish.bodyId];
+      const rx = 34 * b.len;
+      const ry = 21 * b.hgt;
+      const wave = Math.sin(time * (4.2 + fish.speed * 0.05) + fish.phase);
+      const wave2 = Math.cos(time * 5.2 + fish.phase);
+
+      // Tail Anchor
+      const tx = -rx * 0.92;
+
+      ctx.save();
+      // Pass (a): Sine-wave animated translucent tail/dorsal/pectoral fins
+      // 1. Dorsal Fin
+      if (fin.shape !== 'finless') {
+        ctx.fillStyle = pal.finMain;
+        ctx.strokeStyle = pal.finTip;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        if (fin.shape === 'greatsail' || fin.shape === 'oriental') {
+          ctx.moveTo(rx * 0.15, -ry * 0.78);
+          ctx.bezierCurveTo(-rx * 0.25, -ry * 2.25 + wave * 4, -rx * 0.85, -ry * 1.9 + wave * 5, -rx * 0.68, -ry * 0.55);
+        } else if (fin.shape === 'spined' || fin.shape === 'razorback') {
+          ctx.moveTo(rx * 0.28, -ry * 0.72);
+          const spikes = fin.shape === 'razorback' ? 6 : 4;
+          for (let s = 0; s < spikes; s++) {
+            const sx = rx * 0.2 - (s / spikes) * rx * 0.95;
+            ctx.lineTo(sx, -ry * (1.42 + (s % 2) * 0.2) + wave * 2);
+            ctx.lineTo(sx - 5, -ry * 0.95);
+          }
+          ctx.lineTo(-rx * 0.72, -ry * 0.52);
+        } else if (fin.shape === 'flagged') {
+          ctx.moveTo(rx * 0.12, -ry * 0.8);
+          ctx.lineTo(-rx * 0.15, -ry * 1.85 + wave * 4);
+          ctx.lineTo(-rx * 0.72, -ry * 1.45 + wave * 5);
+          ctx.lineTo(-rx * 0.62, -ry * 0.55);
+        } else {
+          ctx.moveTo(rx * 0.18, -ry * 0.75);
+          ctx.quadraticCurveTo(-rx * 0.25, -ry * 1.45 + wave * 3, -rx * 0.66, -ry * 0.56);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Ventral / Anal Fin
+        ctx.beginPath();
+        ctx.moveTo(-rx * 0.08, ry * 0.75);
+        ctx.quadraticCurveTo(-rx * 0.35, ry * 1.38 + wave * 2.5, -rx * 0.68, ry * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2. Caudal (Tail) Fin
+      const tailGrad = ctx.createLinearGradient(tx, 0, tx - 36, 0);
+      tailGrad.addColorStop(0, pal.finMain);
+      tailGrad.addColorStop(1, pal.finTip);
+      ctx.fillStyle = tailGrad;
+
+      ctx.beginPath();
+      if (fin.shape === 'finless') {
+        ctx.moveTo(tx, -3);
+        ctx.quadraticCurveTo(tx - 10, wave * 2, tx, 3);
+      } else if (fin.shape === 'twin' || fin.shape === 'greatsail') {
+        const span = fin.shape === 'greatsail' ? 28 : 22;
+        const tLen = fin.shape === 'greatsail' ? 38 : 29;
+        ctx.moveTo(tx, -4);
+        ctx.quadraticCurveTo(tx - tLen * 0.6, -span + wave * 5, tx - tLen, -span - 4 + wave * 7);
+        ctx.quadraticCurveTo(tx - tLen * 0.45, wave * 3, tx - tLen * 0.55, wave * 2);
+        ctx.quadraticCurveTo(tx - tLen * 0.45, wave * 3, tx - tLen, span + 4 + wave * 7);
+        ctx.quadraticCurveTo(tx - tLen * 0.6, span + wave * 5, tx, 4);
+      } else if (fin.shape === 'silky' || fin.shape === 'oriental') {
+        ctx.moveTo(tx, -6);
+        ctx.bezierCurveTo(tx - 24, -28 + wave * 6, tx - 44, -18 + wave * 9, tx - 38, wave * 7);
+        ctx.bezierCurveTo(tx - 44, 18 + wave * 9, tx - 24, 28 + wave * 6, tx, 6);
+      } else if (fin.shape === 'stubby' || fin.shape === 'snubbed') {
+        ctx.moveTo(tx, -6);
+        ctx.bezierCurveTo(tx - 18, -14 + wave * 3, tx - 18, 14 + wave * 3, tx, 6);
+      } else {
+        ctx.moveTo(tx, -5);
+        ctx.quadraticCurveTo(tx - 22, -20 + wave * 4, tx - 30, -14 + wave * 6);
+        ctx.quadraticCurveTo(tx - 24, wave * 4, tx - 30, 14 + wave * 6);
+        ctx.quadraticCurveTo(tx - 22, 20 + wave * 4, tx, 5);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 3. Pectoral Fin (drawn later on top too, or subtly here)
+      ctx.restore();
+      return { rx, ry, wave2 };
+    }
+
+    function renderFish(ctx, fish, time, isSelected, isBreedTarget) {
+      const entry = getCachedBody(fish.finId, fish.bodyId);
+      const { canvas, pal, b } = entry;
+
+      const stageScale = fish.stage === 0 ? 0.50 : (fish.stage === 1 ? 0.74 : 1.0);
+      const scale = stageScale * (fish.finId === 17 || fish.bodyId === 17 ? 0.85 : 1.0);
+
+      ctx.save();
+      ctx.translate(fish.x, fish.y);
+
+      // Selection / Breed Halo
+      if (isSelected || isBreedTarget) {
+        ctx.save();
+        ctx.strokeStyle = isBreedTarget ? '#f472b6' : '#38bdf8';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44 * scale * b.len, 30 * scale * b.hgt, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Magic Fish Aura
+      if (fish.magicId !== null) {
+        ctx.save();
+        const pulse = 0.32 + Math.sin(time * 3.5 + fish.phase) * 0.14;
+        const aura = ctx.createRadialGradient(0, 0, 6, 0, 0, 52 * scale);
+        aura.addColorStop(0, `rgba(251, 191, 36, ${pulse})`);
+        aura.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 52 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Pass (d-shadow): Soft depth drop shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 10, 22, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(0, 28 * scale * b.hgt, 26 * scale * b.len, 7 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.scale(fish.facing * scale, scale);
+      ctx.rotate(fish.tilt);
+
+      // Pass (a): Animated Fins
+      const { rx, ry, wave2 } = drawAnimatedFins(ctx, fish, pal, time);
+
+      // Pass (b+c): Cached Body + Procedural Pattern
+      ctx.drawImage(canvas, -CX, -CY);
+
+      // Sick overlay tint
+      if (fish.sick) {
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * 0.9, ry * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Pectoral Fin fluttering over flank
+      if (FIN_TYPES[fish.finId].shape !== 'finless') {
+        ctx.save();
+        ctx.translate(rx * 0.18, ry * 0.24);
+        ctx.rotate(-0.35 + wave2 * 0.25);
+        ctx.fillStyle = pal.finMain;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-14, -6, -18, 4);
+        ctx.quadraticCurveTo(-10, 10, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Pass (d): Expressive Blinking Eye
+      const eyeX = rx * 0.56;
+      const eyeY = -ry * 0.18;
+      const eyeR = Math.max(3.8, 5.4 * Math.min(1.15, b.hgt));
+      const blink = ((time + fish.phase) % 4.6) > 4.45;
+
+      if (blink) {
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(eyeX - eyeR, eyeY);
+        ctx.lineTo(eyeX + eyeR, eyeY);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(eyeX, eyeY, eyeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(eyeX + 1.2, eyeY, eyeR * 0.56, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(eyeX + 2.1, eyeY - 1.4, eyeR * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+
+      // Floating status icons above fish
+      if (fish.pregnant > 0 || fish.hunger > 70 || fish.hp < 55 || fish.priceTag) {
+        ctx.save();
+        ctx.font = 'bold 12px Segoe UI, sans-serif';
+        ctx.textAlign = 'center';
+        let label = '';
+        if (fish.pregnant > 0) label += '🥚';
+        if (fish.sick || fish.hp < 55) label += '🤒';
+        else if (fish.hunger > 70) label += '🍽️';
+        if (fish.tankIndex === 2 && fish.stage === 2) {
+          label += ` $${fish.salePrice}`;
+        }
+        if (label) {
+          ctx.fillStyle = 'rgba(4, 18, 34, 0.72)';
+          const tw = ctx.measureText(label).width + 10;
+          ctx.fillRect(fish.x - tw / 2, fish.y - 38 * scale - 12, tw, 17);
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText(label, fish.x, fish.y - 38 * scale);
+        }
+        ctx.restore();
+      }
+    }
+
+    return { renderFish, getCachedBody };
+  })();
+
+  /* =========================================================================
+     4. GAME STATE, SIMULATION & PERSISTENCE
+     ========================================================================= */
+  const SAVE_KEY = 'ft2_isola_virtual_aquarium_v1';
+  const MAX_TANK_CAP = 21;
+  const MAX_OFFLINE_SEC = 86400; // 24 hours
+
+  let nextFishUid = 1;
+
+  function createFish({ finId, bodyId, tankIndex = 0, stage = 2, age = 180, x, y, hp = 100, hunger = 15 }) {
+    const magic = getMagicInfo(finId, bodyId);
+    const w = tankCanvas ? tankCanvas.width : 1000;
+    const h = tankCanvas ? tankCanvas.height : 560;
+    const basePrice = getBasePrice(finId, bodyId);
+    return {
+      uid: nextFishUid++,
+      finId,
+      bodyId,
+      tankIndex,
+      stage, // 0=Baby, 1=Juvenile, 2=Adult
+      age,   // seconds
+      hp,
+      hunger, // 0=full, 100=starving
+      sick: false,
+      pregnant: 0, // 0=not pregnant, >0..100 progress
+      mateFinId: finId,
+      mateBodyId: bodyId,
+      breedCooldown: 0,
+      magicId: magic ? magic.id : null,
+      salePrice: basePrice,
+      priceTag: true,
+      x: x ?? (100 + Math.random() * Math.max(200, w - 200)),
+      y: y ?? (90 + Math.random() * Math.max(150, h - 220)),
+      vx: (Math.random() < 0.5 ? -1 : 1) * (28 + Math.random() * 24),
+      vy: (Math.random() - 0.5) * 14,
+      facing: 1,
+      tilt: 0,
+      speed: 38 + Math.random() * 22,
+      phase: Math.random() * Math.PI * 2,
+      targetX: null,
+      targetY: null,
+      wanderTimer: Math.random() * 2
+    };
+  }
+
+  const State = {
+    coins: 250,
+    envLevel: 1,
+    foodLevel: 1,
+    adLevel: 1,
+    autoFeeder: false,
+    autoFeederTimer: 0,
+    activeTank: 0, // 0: Tank 1, 1: Tank 2, 2: Sale Tank
+    tanks: [[], [], []],
+    decor: { 0: ['chest'], 1: [], 2: ['anemone'] },
+    ownedDecor: ['chest', 'anemone'],
+    discovered: {}, // "finId_bodyId": true
+    magicFound: {}, // magicId: true
+    victoryShown: false,
+    gameOverShown: false,
+    totalSold: 0,
+    totalBorn: 0,
+    lastSavedAt: Date.now()
+  };
+
+  function markDiscovered(finId, bodyId) {
+    const key = `${finId}_${bodyId}`;
+    const isNew = !State.discovered[key];
+    State.discovered[key] = true;
+    const magic = getMagicInfo(finId, bodyId);
+    if (magic && !State.magicFound[magic.id]) {
+      State.magicFound[magic.id] = true;
+      AudioSFX.magic();
+      UI.toast(`✨ DISCOVERED ${magic.title.toUpperCase()} (${magic.ft2Name})!`, 'gold');
+    } else if (isNew) {
+      UI.toast(`📖 New Species Discovered: ${getSpeciesDisplayName(finId, bodyId)}!`, 'good');
+    }
+    checkVictory();
+  }
+
+  function getTankBuffs(tankIndex) {
+    const buffs = {
+      nutrition: false,
+      recuperation: false,
+      vigor: false,
+      maturity: false,
+      spawning: false,
+      transformation: false,
+      goldenGuppy: false
+    };
+    for (const f of State.tanks[tankIndex]) {
+      if (f.hp <= 0) continue;
+      if (f.magicId === 6) {
+        buffs.goldenGuppy = true;
+        buffs.nutrition = buffs.recuperation = buffs.vigor = buffs.maturity = buffs.spawning = buffs.transformation = true;
+      } else if (f.magicId !== null) {
+        buffs[MAGIC_FISH[f.magicId].buffKey] = true;
+      }
+    }
+    return buffs;
+  }
+
+  function getTankFish(tankIndex) {
+    return State.tanks[tankIndex];
+  }
+
+  function initNewGame() {
+    State.coins = 250;
+    State.envLevel = 1;
+    State.foodLevel = 1;
+    State.adLevel = 1;
+    State.autoFeeder = false;
+    State.activeTank = 0;
+    State.tanks = [[], [], []];
+    State.decor = { 0: ['chest'], 1: [], 2: ['anemone'] };
+    State.ownedDecor = ['chest', 'anemone'];
+    State.discovered = {};
+    State.magicFound = {};
+    State.victoryShown = false;
+    State.gameOverShown = false;
+    State.totalSold = 0;
+    State.totalBorn = 0;
+    nextFishUid = 1;
+
+    // Give 4 starter Tier 1 fish so player can reach all 21 traits
+    const starters = [
+      { finId: 0, bodyId: 0, tankIndex: 0 },
+      { finId: 1, bodyId: 2, tankIndex: 0 },
+      { finId: 3, bodyId: 4, tankIndex: 0 },
+      { finId: 5, bodyId: 1, tankIndex: 1 }
+    ];
+    for (const s of starters) {
+      const fish = createFish({ ...s, stage: 2, age: 180 });
+      State.tanks[s.tankIndex].push(fish);
+      markDiscovered(fish.finId, fish.bodyId);
+    }
+    saveGame();
+  }
+
+  function simulateTankStep(dt, offlineReport = null) {
+    for (let t = 0; t < 3; t++) {
+      const buffs = getTankBuffs(t);
+      const list = State.tanks[t];
+
+      for (let i = list.length - 1; i >= 0; i--) {
+        const f = list[i];
+        f.age += dt;
+        if (f.breedCooldown > 0) f.breedCooldown = Math.max(0, f.breedCooldown - dt);
+
+        // Growth (Baby -> Juvenile at 60s, Juvenile -> Adult at 150s)
+        const growthMult = buffs.maturity ? 2.0 : 1.0;
+        const prevStage = f.stage;
+        if (f.stage < 2) {
+          f.age += dt * (growthMult - 1); // bonus age when Maturity active
+          if (f.age >= 150) f.stage = 2;
+          else if (f.age >= 60) f.stage = 1;
+          if (f.stage === 2 && prevStage < 2 && offlineReport) offlineReport.matured++;
+        }
+
+        // Hunger increases over time
+        const hungerRate = 0.24 * (buffs.vigor ? 0.85 : 1.0);
+        f.hunger = Math.min(100, f.hunger + hungerRate * dt);
+
+        // Environment Mismatch Decay
+        const reqEnv = getRequiredEnv(f.finId, f.bodyId);
+        let hpDelta = 0;
+
+        if (reqEnv > State.envLevel) {
+          const mismatch = reqEnv - State.envLevel;
+          hpDelta -= (0.45 * mismatch) * (buffs.vigor ? 0.5 : 1.0);
+        }
+
+        // Hunger HP Drain (stopped by Magic Fish of Nutrition)
+        if (f.hunger >= 78 && !buffs.nutrition) {
+          hpDelta -= 0.35 * (buffs.vigor ? 0.5 : 1.0);
+        } else if (f.hunger < 45 && f.hp < 100) {
+          hpDelta += 0.12;
+        }
+
+        // Disease random chance & decay
+        const diseaseChance = (0.00018 * dt) * (buffs.vigor ? 0.5 : 1.0);
+        if (!f.sick && f.hunger > 65 && Math.random() < diseaseChance) {
+          f.sick = true;
+        }
+        if (f.sick) {
+          hpDelta -= 0.38 * (buffs.vigor ? 0.5 : 1.0);
+        }
+
+        // Magic Fish of Recuperation passive tank healing
+        if (buffs.recuperation) {
+          hpDelta += 0.55;
+        }
+
+        f.hp = Math.max(0, Math.min(100, f.hp + hpDelta * dt));
+
+        // Pregnancy progression & birth
+        if (f.pregnant > 0) {
+          f.pregnant = Math.min(100, f.pregnant + dt * 3.8);
+          if (f.pregnant >= 100 && list.length < MAX_TANK_CAP) {
+            const count = 1 + (buffs.spawning ? 1 : 0);
+            let spawned = 0;
+            for (let k = 0; k < count && list.length < MAX_TANK_CAP; k++) {
+              const genes = breedGenetics(
+                { finId: f.finId, bodyId: f.bodyId },
+                { finId: f.mateFinId, bodyId: f.mateBodyId },
+                buffs.transformation
+              );
+              const baby = createFish({
+                finId: genes.finId,
+                bodyId: genes.bodyId,
+                tankIndex: t,
+                stage: 0,
+                age: 0,
+                x: f.x + (Math.random() - 0.5) * 30,
+                y: f.y + (Math.random() - 0.5) * 20
+              });
+              list.push(baby);
+              markDiscovered(baby.finId, baby.bodyId);
+              State.totalBorn++;
+              spawned++;
+            }
+            f.pregnant = 0;
+            f.breedCooldown = 20;
+            if (offlineReport) offlineReport.born += spawned;
+            else {
+              AudioSFX.chime();
+              UI.toast(`🐣 ${spawned} baby fish born in Tank ${t + 1}!`, 'good');
+            }
+          }
+        }
+
+        // Death check
+        if (f.hp <= 0) {
+          const deadName = getSpeciesDisplayName(f.finId, f.bodyId);
+          list.splice(i, 1);
+          if (offlineReport) offlineReport.died++;
+          else {
+            AudioSFX.alert();
+            UI.toast(`💀 ${deadName} perished in ${t === 2 ? 'Sale Tank' : 'Tank ' + (t + 1)}.`, 'warn');
+          }
+        }
+      }
+
+      // Sale Tank auto-price refresh for Golden Guppy 3x multiplier
+      if (t === 2) {
+        const mult = buffs.goldenGuppy ? 3 : 1;
+        for (const f of list) {
+          f.salePrice = Math.round(getBasePrice(f.finId, f.bodyId) * mult);
+        }
+      }
+    }
+  }
+
+  function simulateOfflineElapsed(elapsedSec) {
+    if (elapsedSec < 5) return null;
+    const capped = Math.min(MAX_OFFLINE_SEC, elapsedSec);
+    const report = { elapsedSec: capped, born: 0, matured: 0, died: 0, sold: 0, earned: 0 };
+
+    const step = 30;
+    let rem = capped;
+    while (rem > 0) {
+      const dt = Math.min(step, rem);
+      // Auto-feeder feeds tanks offline if owned
+      if (State.autoFeeder) {
+        for (let t = 0; t < 3; t++) {
+          for (const f of State.tanks[t]) f.hunger = Math.max(10, f.hunger - 12);
+        }
+      }
+      simulateTankStep(dt, report);
+
+      // Offline Sale Tank purchases
+      const saleList = State.tanks[2];
+      const saleBuffs = getTankBuffs(2);
+      const buyProb = (0.04 + State.adLevel * 0.025) * (dt / 30);
+      if (saleList.length > 0 && Math.random() < buyProb) {
+        const adultIdx = saleList.findIndex(f => f.stage === 2 && f.hp > 40);
+        if (adultIdx !== -1) {
+          const soldFish = saleList.splice(adultIdx, 1)[0];
+          const decorBonus = 1 + State.decor[2].length * 0.06;
+          const earn = Math.round(soldFish.salePrice * decorBonus * (saleBuffs.goldenGuppy ? 1 : 1));
+          State.coins += earn;
+          State.totalSold++;
+          report.sold++;
+          report.earned += earn;
+        }
+      }
+      rem -= dt;
+    }
+    return report;
+  }
+
+  function saveGame() {
+    try {
+      State.lastSavedAt = Date.now();
+      const payload = {
+        coins: State.coins,
+        envLevel: State.envLevel,
+        foodLevel: State.foodLevel,
+        adLevel: State.adLevel,
+        autoFeeder: State.autoFeeder,
+        activeTank: State.activeTank,
+        tanks: State.tanks,
+        decor: State.decor,
+        ownedDecor: State.ownedDecor,
+        discovered: State.discovered,
+        magicFound: State.magicFound,
+        victoryShown: State.victoryShown,
+        totalSold: State.totalSold,
+        totalBorn: State.totalBorn,
+        nextFishUid,
+        lastSavedAt: State.lastSavedAt
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      const el = document.getElementById('saveStatus');
+      if (el) el.textContent = `Saved ${new Date().toLocaleTimeString()}`;
+    } catch (_) {}
+  }
+
+  function hasSavedGame() {
+    try {
+      return !!localStorage.getItem(SAVE_KEY);
+    } catch (_) { return false; }
+  }
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      State.coins = data.coins ?? 250;
+      State.envLevel = data.envLevel ?? 1;
+      State.foodLevel = data.foodLevel ?? 1;
+      State.adLevel = data.adLevel ?? 1;
+      State.autoFeeder = !!data.autoFeeder;
+      State.activeTank = data.activeTank ?? 0;
+      State.tanks = data.tanks ?? [[], [], []];
+      State.decor = data.decor ?? { 0: [], 1: [], 2: [] };
+      State.ownedDecor = data.ownedDecor ?? [];
+      State.discovered = data.discovered ?? {};
+      State.magicFound = data.magicFound ?? {};
+      State.victoryShown = !!data.victoryShown;
+      State.totalSold = data.totalSold ?? 0;
+      State.totalBorn = data.totalBorn ?? 0;
+      nextFishUid = data.nextFishUid ?? 100;
+      const elapsedSec = Math.max(0, (Date.now() - (data.lastSavedAt || Date.now())) / 1000);
+      const report = simulateOfflineElapsed(elapsedSec);
+      saveGame();
+      return report;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /* =========================================================================
+     5. TANK ENVIRONMENT, PARTICLES & STOREFRONT CUSTOMER AI
+     ========================================================================= */
+  const tankCanvas = document.getElementById('tankCanvas');
+  const ctx = tankCanvas.getContext('2d');
+
+  const pellets = [];   // { tank, x, y, vy, nutrition }
+  const bubbles = [];   // { tank, x, y, r, vy, phase }
+  const particles = []; // { tank, x, y, vx, vy, life, maxLife, color, glyph }
+  const customers = []; // Storefront AI customers
+
+  function spawnBubble(tank, x, y, r = 2 + Math.random() * 4) {
+    bubbles.push({ tank, x, y, r, vy: 28 + Math.random() * 26, phase: Math.random() * 6 });
+  }
+
+  function spawnParticle(tank, x, y, glyph, color = '#fef08a') {
+    particles.push({
+      tank, x, y,
+      vx: (Math.random() - 0.5) * 32,
+      vy: -28 - Math.random() * 25,
+      life: 1.3,
+      maxLife: 1.3,
+      glyph,
+      color
+    });
+  }
+
+  function dropFood(tank, x, y) {
+    if (pellets.filter(p => p.tank === tank).length >= 18) return;
+    const nutrition = 24 + State.foodLevel * 12;
+    pellets.push({
+      tank,
+      x: x ?? (80 + Math.random() * (tankCanvas.width - 160)),
+      y: y ?? 24,
+      vy: 36 + Math.random() * 14,
+      nutrition
+    });
+    AudioSFX.splash();
+  }
+
+  // Storefront Customer AI (for Tank 2 / Sale Tank)
+  let customerSpawnTimer = 2;
+
+  function updateStorefront(dt) {
+    const saleList = State.tanks[2];
+    const maxCust = 1 + State.adLevel;
+    customerSpawnTimer -= dt;
+    if (customerSpawnTimer <= 0 && customers.length < maxCust && saleList.length > 0) {
+      customerSpawnTimer = Math.max(3.5, 9 - State.adLevel * 2);
+      const names = ['Maya', 'Capt. Leo', 'Koa', 'Sora', 'Elena', 'Julian', 'Nani'];
+      const colors = ['#f472b6', '#38bdf8', '#fbbf24', '#34d399', '#a78bfa'];
+      customers.push({
+        id: Math.random(),
+        name: names[Math.floor(Math.random() * names.length)],
+        shirt: colors[Math.floor(Math.random() * colors.length)],
+        x: -60,
+        targetX: 160 + Math.random() * Math.max(200, tankCanvas.width - 320),
+        state: 'entering', // entering -> browsing -> leaving
+        timer: 4 + Math.random() * 4,
+        bubbleText: 'Looking around...',
+        targetFishUid: null
+      });
+    }
+
+    const autoAccept = document.getElementById('chkAutoSell')?.checked ?? true;
+    const saleBuffs = getTankBuffs(2);
+    const decorBonus = 1 + State.decor[2].length * 0.06;
+
+    for (let i = customers.length - 1; i >= 0; i--) {
+      const c = customers[i];
+      if (c.state === 'entering') {
+        c.x += 120 * dt;
+        if (c.x >= c.targetX) {
+          c.state = 'browsing';
+          const adults = saleList.filter(f => f.stage === 2 && f.hp >= 35);
+          if (adults.length > 0) {
+            const pick = adults[Math.floor(Math.random() * adults.length)];
+            c.targetFishUid = pick.uid;
+            const offer = Math.round(pick.salePrice * decorBonus * (0.95 + Math.random() * 0.2));
+            c.bubbleText = `Ooh! ${getSpeciesDisplayName(pick.finId, pick.bodyId)} ($${offer})`;
+            c.offer = offer;
+          } else {
+            c.bubbleText = 'Waiting for Adults...';
+          }
+        }
+      } else if (c.state === 'browsing') {
+        c.timer -= dt;
+        if (c.timer <= 0) {
+          if (c.targetFishUid && autoAccept) {
+            const idx = saleList.findIndex(f => f.uid === c.targetFishUid);
+            if (idx !== -1) {
+              const sold = saleList.splice(idx, 1)[0];
+              const finalEarn = Math.round(sold.salePrice * decorBonus * (saleBuffs.goldenGuppy ? 1 : 1));
+              State.coins += finalEarn;
+              State.totalSold++;
+              AudioSFX.coin();
+              spawnParticle(2, sold.x, sold.y, `+$${finalEarn}`, '#4ade80');
+              UI.toast(`💰 ${c.name} bought ${getSpeciesDisplayName(sold.finId, sold.bodyId)} for $${finalEarn}!`, 'gold');
+              if (selectedFishUid === sold.uid) selectFish(null);
+            }
+          }
+          c.state = 'leaving';
+          c.bubbleText = c.targetFishUid ? 'Thanks!' : 'See ya!';
+        }
+      } else {
+        c.x += 140 * dt;
+        if (c.x > tankCanvas.width + 80) {
+          customers.splice(i, 1);
+        }
+      }
+    }
+
+    const custLabel = document.getElementById('storeCustomerCount');
+    if (custLabel) custLabel.textContent = `Customers: ${customers.length}`;
+  }
+
+  function renderDecor(ctx, tankIdx, w, h, time) {
+    const placed = State.decor[tankIdx] || [];
+    const floorY = h - 46;
+
+    for (const id of placed) {
+      const def = DECOR_CATALOG.find(d => d.id === id);
+      if (!def) continue;
+      const dx = w * def.xRatio;
+
+      ctx.save();
+      if (id === 'chest') {
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(dx - 28, floorY - 30, 56, 30);
+        ctx.fillStyle = '#b45309';
+        ctx.beginPath();
+        ctx.arc(dx, floorY - 30, 28, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(dx - 28, floorY - 30, 56, 30);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(dx - 6, floorY - 33, 12, 10);
+        if (Math.random() < 0.035) spawnBubble(tankIdx, dx, floorY - 38, 3);
+      } else if (id === 'castle') {
+        ctx.fillStyle = '#9d4edd';
+        ctx.fillRect(dx - 34, floorY - 70, 68, 70);
+        ctx.fillStyle = '#7b2cbf';
+        ctx.fillRect(dx - 42, floorY - 92, 22, 92);
+        ctx.fillRect(dx + 20, floorY - 92, 22, 92);
+        ctx.fillStyle = '#f472b6';
+        ctx.beginPath();
+        ctx.moveTo(dx - 45, floorY - 92); ctx.lineTo(dx - 31, floorY - 118); ctx.lineTo(dx - 17, floorY - 92);
+        ctx.moveTo(dx + 17, floorY - 92); ctx.lineTo(dx + 31, floorY - 118); ctx.lineTo(dx + 45, floorY - 92);
+        ctx.fill();
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.arc(dx, floorY, 15, Math.PI, 0);
+        ctx.fill();
+      } else if (id === 'volcano') {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(dx - 48, floorY);
+        ctx.lineTo(dx - 16, floorY - 76);
+        ctx.lineTo(dx + 16, floorY - 76);
+        ctx.lineTo(dx + 48, floorY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(dx - 12, floorY - 78, 24, 6);
+        if (Math.random() < 0.14) spawnBubble(tankIdx, dx + (Math.random() - 0.5) * 14, floorY - 80, 2.5 + Math.random() * 4);
+      } else if (id === 'ship') {
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.moveTo(dx - 64, floorY - 24);
+        ctx.lineTo(dx + 58, floorY - 16);
+        ctx.lineTo(dx + 42, floorY);
+        ctx.lineTo(dx - 48, floorY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(dx - 6, floorY - 20); ctx.lineTo(dx - 6, floorY - 95);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+        ctx.beginPath();
+        ctx.moveTo(dx - 4, floorY - 90);
+        ctx.quadraticCurveTo(dx + 28, floorY - 70, dx - 4, floorY - 45);
+        ctx.fill();
+      } else if (id === 'anemone') {
+        for (let t = -3; t <= 3; t++) {
+          const sway = Math.sin(time * 2.4 + t) * 7;
+          ctx.strokeStyle = t % 2 === 0 ? '#2dd4bf' : '#f472b6';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(dx + t * 8, floorY);
+          ctx.quadraticCurveTo(dx + t * 11 + sway, floorY - 26, dx + t * 13 + sway * 1.4, floorY - 48);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function renderTankEnvironment(ctx, w, h, time) {
+    // 1. Water Gradient (varies slightly per tank)
+    const waterGrad = ctx.createLinearGradient(0, 0, 0, h);
+    if (State.activeTank === 0) {
+      waterGrad.addColorStop(0, '#0ea5e9');
+      waterGrad.addColorStop(0.25, '#0369a1');
+      waterGrad.addColorStop(1, '#082038');
+    } else if (State.activeTank === 1) {
+      waterGrad.addColorStop(0, '#14b8a6');
+      waterGrad.addColorStop(0.28, '#0f766e');
+      waterGrad.addColorStop(1, '#07222b');
+    } else {
+      waterGrad.addColorStop(0, '#38bdf8');
+      waterGrad.addColorStop(0.26, '#1d4ed8');
+      waterGrad.addColorStop(1, '#0b183a');
+    }
+    ctx.fillStyle = waterGrad;
+    ctx.fillRect(0, 0, w, h);
+
+    // 2. Animated Sunbeams / Water Caustics
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const bx = ((i * 210 + Math.sin(time * 0.4 + i) * 45) % (w + 180)) - 90;
+      const beamGrad = ctx.createLinearGradient(bx, 0, bx + 90, h * 0.85);
+      beamGrad.addColorStop(0, 'rgba(224, 242, 254, 0.16)');
+      beamGrad.addColorStop(1, 'rgba(224, 242, 254, 0)');
+      ctx.fillStyle = beamGrad;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      ctx.lineTo(bx + 75, 0);
+      ctx.lineTo(bx + 180, h * 0.88);
+      ctx.lineTo(bx + 45, h * 0.88);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Surface ripple shimmer
+    ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    for (let x = 0; x <= w; x += 28) {
+      ctx.lineTo(x, 12 + Math.sin(time * 2.2 + x * 0.025) * 4);
+    }
+    ctx.lineTo(w, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 3. Background swaying seaweeds
+    ctx.save();
+    for (let s = 0; s < 10; s++) {
+      const sx = (s + 0.5) * (w / 10);
+      const sh = 65 + (s * 29) % 70;
+      const sway = Math.sin(time * 1.5 + s) * 12;
+      ctx.strokeStyle = s % 2 === 0 ? 'rgba(16, 185, 129, 0.35)' : 'rgba(20, 184, 166, 0.3)';
+      ctx.lineWidth = 9;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(sx, h - 42);
+      ctx.quadraticCurveTo(sx + sway, h - 42 - sh * 0.5, sx + sway * 1.3, h - 42 - sh);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4. Placed Tank Ornaments
+    renderDecor(ctx, State.activeTank, w, h, time);
+
+    // 5. 2.5D Shaded Gravel Bed
+    const gravelGrad = ctx.createLinearGradient(0, h - 54, 0, h);
+    gravelGrad.addColorStop(0, '#c29b61');
+    gravelGrad.addColorStop(0.35, '#9a7140');
+    gravelGrad.addColorStop(1, '#5c3d1e');
+    ctx.fillStyle = gravelGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, h - 42);
+    for (let x = 0; x <= w; x += 40) {
+      ctx.lineTo(x, h - 44 + Math.sin(x * 0.03 + State.activeTank) * 5);
+    }
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Pebbles
+    ctx.fillStyle = 'rgba(255, 240, 210, 0.2)';
+    for (let p = 0; p < 34; p++) {
+      const px = ((p * 97 + State.activeTank * 43) % w);
+      const py = h - 34 + ((p * 23) % 24);
+      ctx.beginPath();
+      ctx.ellipse(px, py, 6 + (p % 5), 3.5, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  /* =========================================================================
+     6. INTERACTION, BREEDING, SELECTION & UI CONTROLLERS
+     ========================================================================= */
+  let selectedFishUid = null;
+  let dragFish = null;
+  let dragOffset = { x: 0, y: 0 };
+  let hoverBreedTarget = null;
+  let feedMode = false;
+  let breedSelectMode = false;
+
+  function selectFish(uid) {
+    selectedFishUid = uid;
+    UI.refreshInspector();
+  }
+
+  function attemptBreed(fishA, fishB) {
+    if (!fishA || !fishB || fishA.uid === fishB.uid) return false;
+    if (fishA.tankIndex !== fishB.tankIndex) return false;
+    if (fishA.stage < 2 || fishB.stage < 2) {
+      UI.toast('Both fish must be Adults to breed!', 'warn');
+      return false;
+    }
+    if (fishA.pregnant > 0 || fishB.pregnant > 0) {
+      UI.toast('One of these fish is already pregnant!', 'warn');
+      return false;
+    }
+    if (fishA.breedCooldown > 0 || fishB.breedCooldown > 0) {
+      UI.toast('Fish need a brief moment to rest before breeding again.', 'warn');
+      return false;
+    }
+
+    // Mother is fishA
+    fishA.pregnant = 1;
+    fishA.mateFinId = fishB.finId;
+    fishA.mateBodyId = fishB.bodyId;
+    fishB.breedCooldown = 14;
+
+    AudioSFX.chime();
+    for (let i = 0; i < 6; i++) {
+      spawnParticle(fishA.tankIndex, (fishA.x + fishB.x) / 2, (fishA.y + fishB.y) / 2, '💞', '#f472b6');
+    }
+
+    const previewFin = BREEDING_MATRIX[fishA.finId][fishB.finId];
+    const previewBody = BREEDING_MATRIX[fishA.bodyId][fishB.bodyId];
+    const reqEnv = getRequiredEnv(previewFin, previewBody);
+    UI.toast(`💞 Bred! Expected offspring: ${getSpeciesDisplayName(previewFin, previewBody)} (Needs Env Lv${reqEnv})`, 'good');
+    UI.refreshInspector();
+    saveGame();
+    return true;
+  }
+
+  function moveFishToTank(fishUid, targetTank) {
+    if (targetTank < 0 || targetTank > 2) return false;
+    for (let t = 0; t < 3; t++) {
+      const idx = State.tanks[t].findIndex(f => f.uid === fishUid);
+      if (idx !== -1) {
+        if (t === targetTank) return false;
+        if (State.tanks[targetTank].length >= MAX_TANK_CAP) {
+          UI.toast(`Tank ${targetTank === 2 ? 'Sale' : targetTank + 1} is at max 21-fish capacity!`, 'warn');
+          return false;
+        }
+        const [fish] = State.tanks[t].splice(idx, 1);
+        fish.tankIndex = targetTank;
+        fish.x = Math.min(Math.max(100, fish.x), tankCanvas.width - 100);
+        fish.y = Math.min(Math.max(80, fish.y), tankCanvas.height - 100);
+        State.tanks[targetTank].push(fish);
+        AudioSFX.bubble();
+        UI.toast(`Moved ${getSpeciesDisplayName(fish.finId, fish.bodyId)} to ${targetTank === 2 ? 'Sale Tank' : 'Tank ' + (targetTank + 1)}.`);
+        UI.refreshAll();
+        saveGame();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findFishAt(x, y) {
+    const list = getTankFish(State.activeTank);
+    for (let i = list.length - 1; i >= 0; i--) {
+      const f = list[i];
+      const scale = f.stage === 0 ? 0.55 : (f.stage === 1 ? 0.8 : 1.05);
+      const rx = 44 * scale * BODY_SPECIES[f.bodyId].len;
+      const ry = 30 * scale * BODY_SPECIES[f.bodyId].hgt;
+      if (Math.abs(x - f.x) <= rx && Math.abs(y - f.y) <= ry) {
+        return f;
+      }
+    }
+    return null;
+  }
+
+  function getCanvasCoords(e) {
+    const rect = tankCanvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (tankCanvas.width / rect.width),
+      y: (e.clientY - rect.top) * (tankCanvas.height / rect.height)
+    };
+  }
+
+  tankCanvas.addEventListener('pointerdown', e => {
+    const pos = getCanvasCoords(e);
+    const hit = findFishAt(pos.x, pos.y);
+
+    if (breedSelectMode && selectedFishUid && hit && hit.uid !== selectedFishUid) {
+      const p1 = getTankFish(State.activeTank).find(f => f.uid === selectedFishUid);
+      attemptBreed(p1, hit);
+      breedSelectMode = false;
+      UI.toast('Breeding pair matched!');
+      return;
+    }
+
+    if (hit && !feedMode) {
+      selectFish(hit.uid);
+      dragFish = hit;
+      dragOffset.x = hit.x - pos.x;
+      dragOffset.y = hit.y - pos.y;
+      tankCanvas.classList.add('dragging-cursor');
+      AudioSFX.click();
+    } else {
+      if (feedMode || !hit) {
+        dropFood(State.activeTank, pos.x, pos.y);
+      }
+      if (!hit) selectFish(null);
+    }
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!dragFish) return;
+    const pos = getCanvasCoords(e);
+    dragFish.x = Math.max(40, Math.min(tankCanvas.width - 40, pos.x + dragOffset.x));
+    dragFish.y = Math.max(40, Math.min(tankCanvas.height - 65, pos.y + dragOffset.y));
+
+    // Highlight tank tabs if hovering over them
+    document.querySelectorAll('.tank-tab').forEach(tab => {
+      const r = tab.getBoundingClientRect();
+      const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      tab.classList.toggle('drag-target', inside);
+    });
+
+    // Check breed hover target inside tank
+    const list = getTankFish(State.activeTank);
+    hoverBreedTarget = null;
+    for (const f of list) {
+      if (f.uid !== dragFish.uid && Math.hypot(f.x - dragFish.x, f.y - dragFish.y) < 48) {
+        hoverBreedTarget = f;
+        break;
+      }
+    }
+  });
+
+  window.addEventListener('pointerup', e => {
+    if (!dragFish) return;
+    const movingFish = dragFish;
+    dragFish = null;
+    tankCanvas.classList.remove('dragging-cursor');
+
+    let droppedOnTab = false;
+    document.querySelectorAll('.tank-tab').forEach(tab => {
+      const r = tab.getBoundingClientRect();
+      tab.classList.remove('drag-target');
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        const targetTank = Number(tab.dataset.tank);
+        moveFishToTank(movingFish.uid, targetTank);
+        droppedOnTab = true;
+      }
+    });
+
+    if (!droppedOnTab && hoverBreedTarget) {
+      attemptBreed(movingFish, hoverBreedTarget);
+    }
+    hoverBreedTarget = null;
+  });
+
+  /* =========================================================================
+     7. UI RENDERERS (HUD, INSPECTOR, SHOP, 441 MATRIX, DEBUG, MODALS)
+     ========================================================================= */
+  const UI = {
+    activeShopTab: 'research',
+
+    toast(msg, kind = '') {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = `toast ${kind}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.3s';
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    },
+
+    openModal(id) {
+      document.getElementById(id).classList.add('open');
+    },
+    closeModal(id) {
+      document.getElementById(id).classList.remove('open');
+    },
+    hideMainMenu() {
+      document.getElementById('mainMenu').classList.add('hidden');
+    },
+    showMainMenu() {
+      document.getElementById('menuContinueBtn').style.display = hasSavedGame() ? 'inline-flex' : 'none';
+      document.getElementById('menuResumeBtn').style.display = 'inline-flex';
+      document.getElementById('mainMenu').classList.remove('hidden');
+    },
+    toggleDebug() {
+      document.getElementById('debugDrawer').classList.toggle('open');
+    },
+
+    switchTank(idx) {
+      State.activeTank = idx;
+      selectFish(null);
+      document.querySelectorAll('.tank-tab').forEach(b => {
+        b.classList.toggle('active', Number(b.dataset.tank) === idx);
+      });
+      document.getElementById('storefrontBanner').classList.toggle('open', idx === 2);
+      UI.refreshBuffBar();
+      UI.refreshHUD();
+    },
+
+    refreshHUD() {
+      document.getElementById('hudCoins').textContent = State.coins.toLocaleString();
+      document.getElementById('hudMagic').textContent = Object.keys(State.magicFound).length;
+      document.getElementById('hudEnv').textContent = State.envLevel;
+      document.getElementById('hudFood').textContent = State.foodLevel;
+      document.getElementById('hudDex').textContent = Object.keys(State.discovered).length;
+      for (let t = 0; t < 3; t++) {
+        document.getElementById(`cnt${t}`).textContent = `(${State.tanks[t].length}/21)`;
+      }
+    },
+
+    refreshBuffBar() {
+      const buffs = getTankBuffs(State.activeTank);
+      const bar = document.getElementById('buffBar');
+      bar.innerHTML = '';
+      if (buffs.goldenGuppy) {
+        bar.innerHTML += `<div class="buff-badge">👑 Golden Guppy: ALL Buffs + 3× Sale Price!</div>`;
+        return;
+      }
+      for (const m of MAGIC_FISH) {
+        if (m.id < 6 && buffs[m.buffKey]) {
+          bar.innerHTML += `<div class="buff-badge" title="${m.desc}">${m.icon} ${m.title.replace('Magic Fish of ', '')}</div>`;
+        }
+      }
+    },
+
+    refreshInspector() {
+      const panel = document.getElementById('inspectorPanel');
+      const fish = getTankFish(State.activeTank).find(f => f.uid === selectedFishUid);
+      if (!fish) {
+        panel.classList.remove('open');
+        return;
+      }
+      panel.classList.add('open');
+
+      const fin = FIN_TYPES[fish.finId];
+      const body = BODY_SPECIES[fish.bodyId];
+      const magic = getMagicInfo(fish.finId, fish.bodyId);
+      const stageNames = ['Baby', 'Juvenile', 'Adult'];
+      const reqEnv = getRequiredEnv(fish.finId, fish.bodyId);
+
+      document.getElementById('inspName').textContent = getSpeciesDisplayName(fish.finId, fish.bodyId);
+      const alias = getCosmeticAliasNote(fish.finId, fish.bodyId);
+      document.getElementById('inspSub').textContent = `${stageNames[fish.stage]} • ${Math.floor(fish.age)}s${alias ? ' • ' + alias : ''}`;
+
+      const badges = document.getElementById('inspBadges');
+      badges.innerHTML = `
+        <span class="mini-badge tier${fin.tier}">Fin #${fin.id}: ${fin.name} (T${fin.tier})</span>
+        <span class="mini-badge tier${body.tier}">Body #${body.id}: ${body.name} (T${body.tier})</span>
+        <span class="mini-badge">Needs Env Lv${reqEnv}</span>
+        ${magic ? `<span class="mini-badge magic">${magic.icon} ${magic.title}</span>` : ''}
+      `;
+
+      const hpPct = Math.round(fish.hp);
+      const fullPct = Math.round(100 - fish.hunger);
+      document.getElementById('inspHpTxt').textContent = `${hpPct}%${fish.sick ? ' (Sick)' : ''}`;
+      document.getElementById('inspHpBar').style.width = `${hpPct}%`;
+      document.getElementById('inspHpBar').style.background = hpPct > 55 ? '#4ade80' : (hpPct > 25 ? '#fbbf24' : '#fb7185');
+
+      document.getElementById('inspFullTxt').textContent = `${fullPct}%`;
+      document.getElementById('inspFullBar').style.width = `${fullPct}%`;
+
+      const pregGroup = document.getElementById('inspPregGroup');
+      if (fish.pregnant > 0) {
+        pregGroup.style.display = 'block';
+        document.getElementById('inspPregTxt').textContent = `${Math.round(fish.pregnant)}%`;
+        document.getElementById('inspPregBar').style.width = `${fish.pregnant}%`;
+      } else {
+        pregGroup.style.display = 'none';
+      }
+
+      const sellVal = Math.round(fish.salePrice * (fish.stage === 2 ? 1 : 0.45));
+      document.getElementById('inspValue').textContent = `Est. Value: $${sellVal}`;
+      document.getElementById('inspTraitInfo').textContent = reqEnv > State.envLevel
+        ? `⚠️ Warning: Needs Environment Lv${reqEnv} (Current Lv${State.envLevel})!`
+        : `✅ Thriving in Environment Lv${State.envLevel}.`;
+    },
+
+    renderShop() {
+      const cont = document.getElementById('shopContent');
+      cont.innerHTML = '';
+      const tab = UI.activeShopTab;
+
+      if (tab === 'research') {
+        const envCost = State.envLevel === 1 ? 350 : (State.envLevel === 2 ? 900 : 0);
+        const foodCost = State.foodLevel === 1 ? 200 : (State.foodLevel === 2 ? 600 : 0);
+        const adCost = State.adLevel === 1 ? 250 : (State.adLevel === 2 ? 700 : 0);
+
+        cont.innerHTML += `
+          <div class="shop-card">
+            <div>
+              <h4>🧪 Tank Environment Research (Lv ${State.envLevel}/3)</h4>
+              <p>Allows Uncommon Tier 2 (6–10) at Lv2 and Rare Tier 3 (11–20) species at Lv3 to survive without HP drain.</p>
+            </div>
+            <button class="ui-btn primary" ${envCost === 0 ? 'disabled' : ''} onclick="Shop.buyResearch('env', ${envCost})">
+              ${envCost === 0 ? 'MAXED OUT (Lv3)' : `Upgrade to Lv${State.envLevel + 1} — $${envCost}`}
+            </button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h4>🍤 Fish Food Quality (Lv ${State.foodLevel}/3)</h4>
+              <p>Increases nutrition per pellet so fish stay full longer and heal faster.</p>
+            </div>
+            <button class="ui-btn primary" ${foodCost === 0 ? 'disabled' : ''} onclick="Shop.buyResearch('food', ${foodCost})">
+              ${foodCost === 0 ? 'MAXED OUT (Lv3)' : `Upgrade to Lv${State.foodLevel + 1} — $${foodCost}`}
+            </button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h4>📣 Storefront Advertising (Lv ${State.adLevel}/3)</h4>
+              <p>Brings more customers faster to your Sale Tank.</p>
+            </div>
+            <button class="ui-btn primary" ${adCost === 0 ? 'disabled' : ''} onclick="Shop.buyResearch('ad', ${adCost})">
+              ${adCost === 0 ? 'MAXED OUT (Lv3)' : `Upgrade to Lv${State.adLevel + 1} — $${adCost}`}
+            </button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h4>🤖 Automatic Pellet Feeder</h4>
+              <p>Drops nourishing food automatically every 18 seconds in all 3 tanks (works offline too!).</p>
+            </div>
+            <button class="ui-btn gold" ${State.autoFeeder ? 'disabled' : ''} onclick="Shop.buyAutoFeeder()">
+              ${State.autoFeeder ? 'ACTIVE IN ALL TANKS' : 'Install Auto-Feeder — $400'}
+            </button>
+          </div>
+        `;
+      } else if (tab === 'supplies') {
+        cont.innerHTML += `
+          <div class="shop-card">
+            <div>
+              <h4>💊 Bio-Cleanse Tank Medicine</h4>
+              <p>Cures all sick fish in the active tank and restores +45 HP to every fish.</p>
+            </div>
+            <button class="ui-btn primary" onclick="Shop.buySupply('medTank', 60)">Use on Active Tank — $60</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h4>⚡ Instant Growth Formula</h4>
+              <p>Ages all Babies &amp; Juveniles in the active tank by +75 seconds toward Adulthood.</p>
+            </div>
+            <button class="ui-btn primary" onclick="Shop.buySupply('growth', 75)">Use on Active Tank — $75</button>
+          </div>
+          <div class="shop-card">
+            <div>
+              <h4>🥚 Spawning Inducer Drops</h4>
+              <p>Completes all active pregnancies in the current tank immediately (if tank has room).</p>
+            </div>
+            <button class="ui-btn primary" onclick="Shop.buySupply('birth', 85)">Use on Active Tank — $85</button>
+          </div>
+        `;
+      } else if (tab === 'fish') {
+        // Common Tier 1 Starter Pairs so players can never get softlocked
+        const stock = [
+          { finId: 0, bodyId: 0, price: 25 },
+          { finId: 1, bodyId: 1, price: 30 },
+          { finId: 2, bodyId: 2, price: 35 },
+          { finId: 3, bodyId: 3, price: 35 },
+          { finId: 4, bodyId: 4, price: 40 },
+          { finId: 5, bodyId: 5, price: 40 }
+        ];
+        for (const s of stock) {
+          const name = getSpeciesDisplayName(s.finId, s.bodyId);
+          cont.innerHTML += `
+            <div class="shop-card">
+              <div>
+                <h4>🐠 ${name} (Adult)</h4>
+                <p>Tier 1 Common • Fin #${s.finId} (${FIN_TYPES[s.finId].name}) × Body #${s.bodyId} (${BODY_SPECIES[s.bodyId].name})</p>
+              </div>
+              <button class="ui-btn gold" onclick="Shop.buyFish(${s.finId}, ${s.bodyId}, ${s.price})">Buy for Active Tank — $${s.price}</button>
+            </div>
+          `;
+        }
+      } else if (tab === 'decor') {
+        for (const d of DECOR_CATALOG) {
+          const owned = State.ownedDecor.includes(d.id);
+          const placedHere = (State.decor[State.activeTank] || []).includes(d.id);
+          cont.innerHTML += `
+            <div class="shop-card">
+              <div>
+                <h4>🏰 ${d.name}</h4>
+                <p>${d.desc}</p>
+              </div>
+              ${owned
+                ? `<button class="ui-btn ${placedHere ? 'active-mode' : 'primary'}" onclick="Shop.toggleDecor('${d.id}')">${placedHere ? '✓ Placed Here (Remove)' : 'Place in Active Tank'}</button>`
+                : `<button class="ui-btn gold" onclick="Shop.buyDecor('${d.id}', ${d.price})">Buy Ornament — $${d.price}</button>`
+              }
+            </div>
+          `;
+        }
+      }
+    },
+
+    renderMatrix() {
+      const wrap = document.getElementById('matrixWrap');
+      let html = '<table class="matrix-table"><thead><tr><th class="row-hdr">Fin \\ Body</th>';
+      for (let b = 0; b < 21; b++) {
+        html += `<th title="Body #${b}: ${BODY_SPECIES[b].name} (T${getTier(b)})">${b}<br/>${BODY_SPECIES[b].name.slice(0, 4)}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+
+      for (let f = 0; f < 21; f++) {
+        html += `<tr><th class="row-hdr" title="Fin #${f}: ${FIN_TYPES[f].name} (T${getTier(f)})">${f}: ${FIN_TYPES[f].name}</th>`;
+        for (let b = 0; b < 21; b++) {
+          const disc = !!State.discovered[`${f}_${b}`];
+          const magic = getMagicInfo(f, b);
+          const cls = `matrix-cell ${disc ? 'discovered' : 'undiscovered'} ${magic ? 'magic-slot' : ''}`;
+          html += `<td class="${cls}" onclick="UI.inspectMatrixCell(${f},${b})">${magic ? magic.icon : (disc ? '✓' : '·')}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</tbody></table>';
+      wrap.innerHTML = html;
+    },
+
+    inspectMatrixCell(f, b) {
+      const box = document.getElementById('matrixDetailBox');
+      const disc = !!State.discovered[`${f}_${b}`];
+      const magic = getMagicInfo(f, b);
+      const reqEnv = getRequiredEnv(f, b);
+
+      // Find parent pairs that produce Fin f and Body b
+      const finParents = [];
+      const bodyParents = [];
+      for (let i = 0; i < 21; i++) {
+        for (let j = i; j < 21; j++) {
+          if (BREEDING_MATRIX[i][j] === f && i !== j) finParents.push(`${i}+${j}`);
+          if (BREEDING_MATRIX[i][j] === b && i !== j) bodyParents.push(`${i}+${j}`);
+        }
+      }
+
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <strong>${disc ? '✅' : '🔒'} ${getSpeciesDisplayName(f, b)} ${magic ? '— ' + magic.title : ''}</strong>
+          <span>Env Needed: Lv${reqEnv} • Base Value: $${getBasePrice(f, b)}</span>
+        </div>
+        <div style="color:var(--text-muted); margin-top:4px;">
+          Fin #${f} (${FIN_TYPES[f].name}, T${FIN_TYPES[f].tier}) • Body #${b} (${BODY_SPECIES[b].name}, T${BODY_SPECIES[b].tier})<br/>
+          ${magic ? `<span style="color:#fde68a;">Magic Buff: ${magic.desc}</span><br/>` : ''}
+          Fin Crosses → #${f}: ${finParents.slice(0, 5).join(', ') || `${f}+${f}`}<br/>
+          Body Crosses → #${b}: ${bodyParents.slice(0, 5).join(', ') || `${b}+${b}`}
+        </div>
+      `;
+    },
+
+    refreshAll() {
+      UI.refreshHUD();
+      UI.refreshBuffBar();
+      UI.refreshInspector();
+    }
+  };
+
+  /* =========================================================================
+     8. SHOP ACTIONS, DEBUG TOOLS & VICTORY / LOSS CONDITIONS
+     ========================================================================= */
+  const Shop = {
+    buyResearch(type, cost) {
+      if (State.coins < cost) return UI.toast('Not enough coins!', 'warn');
+      State.coins -= cost;
+      if (type === 'env') State.envLevel = Math.min(3, State.envLevel + 1);
+      if (type === 'food') State.foodLevel = Math.min(3, State.foodLevel + 1);
+      if (type === 'ad') State.adLevel = Math.min(3, State.adLevel + 1);
+      AudioSFX.coin();
+      UI.toast(`🧪 Research upgraded!`, 'good');
+      UI.renderShop();
+      UI.refreshAll();
+      saveGame();
+    },
+
+    buyAutoFeeder() {
+      if (State.coins < 400 || State.autoFeeder) return UI.toast('Not enough coins!', 'warn');
+      State.coins -= 400;
+      State.autoFeeder = true;
+      AudioSFX.coin();
+      UI.toast('🤖 Auto-Feeder installed in all 3 tanks!', 'good');
+      UI.renderShop();
+      UI.refreshAll();
+      saveGame();
+    },
+
+    buySupply(kind, cost) {
+      if (State.coins < cost) return UI.toast('Not enough coins!', 'warn');
+      const list = getTankFish(State.activeTank);
+      if (!list.length) return UI.toast('No fish in active tank!', 'warn');
+      State.coins -= cost;
+      if (kind === 'medTank') {
+        for (const f of list) {
+          f.sick = false;
+          f.hp = Math.min(100, f.hp + 45);
+          spawnParticle(State.activeTank, f.x, f.y, '💚', '#4ade80');
+        }
+        AudioSFX.heal();
+        UI.toast('💊 Bio-Cleanse healed the active tank!', 'good');
+      } else if (kind === 'growth') {
+        for (const f of list) {
+          if (f.stage < 2) {
+            f.age += 75;
+            if (f.age >= 150) f.stage = 2;
+            else if (f.age >= 60) f.stage = 1;
+            spawnParticle(State.activeTank, f.x, f.y, '⏩', '#38bdf8');
+          }
+        }
+        AudioSFX.chime();
+        UI.toast('⚡ Growth Formula applied!', 'good');
+      } else if (kind === 'birth') {
+        for (const f of list) {
+          if (f.pregnant > 0) f.pregnant = 99.5;
+        }
+        AudioSFX.chime();
+        UI.toast('🥚 Spawning Inducer applied!', 'good');
+      }
+      UI.refreshAll();
+      saveGame();
+    },
+
+    buyFish(finId, bodyId, price) {
+      if (State.coins < price) return UI.toast('Not enough coins!', 'warn');
+      const list = getTankFish(State.activeTank);
+      if (list.length >= MAX_TANK_CAP) return UI.toast('Active tank is full (21/21)!', 'warn');
+      State.coins -= price;
+      const f = createFish({ finId, bodyId, tankIndex: State.activeTank, stage: 2, age: 180 });
+      list.push(f);
+      markDiscovered(finId, bodyId);
+      AudioSFX.coin();
+      UI.toast(`🐠 Purchased ${getSpeciesDisplayName(finId, bodyId)}!`, 'good');
+      UI.refreshAll();
+      saveGame();
+    },
+
+    buyDecor(id, price) {
+      if (State.coins < price) return UI.toast('Not enough coins!', 'warn');
+      State.coins -= price;
+      State.ownedDecor.push(id);
+      if (!State.decor[State.activeTank].includes(id)) {
+        State.decor[State.activeTank].push(id);
+      }
+      AudioSFX.coin();
+      UI.toast('🏰 Ornament purchased and placed!', 'good');
+      UI.renderShop();
+      UI.refreshAll();
+      saveGame();
+    },
+
+    toggleDecor(id) {
+      const arr = State.decor[State.activeTank];
+      const idx = arr.indexOf(id);
+      if (idx === -1) arr.push(id);
+      else arr.splice(idx, 1);
+      AudioSFX.click();
+      UI.renderShop();
+      saveGame();
+    }
+  };
+
+  const DebugTools = {
+    init() {
+      const df = document.getElementById('dbgFin');
+      const db = document.getElementById('dbgBody');
+      const dm = document.getElementById('dbgMagic');
+      FIN_TYPES.forEach(f => { df.innerHTML += `<option value="${f.id}">${f.id}: ${f.name}</option>`; });
+      BODY_SPECIES.forEach(b => { db.innerHTML += `<option value="${b.id}">${b.id}: ${b.name}</option>`; });
+      MAGIC_FISH.forEach(m => { dm.innerHTML += `<option value="${m.id}">${m.icon} ${m.ft2Name}</option>`; });
+    },
+    addCash(amt) {
+      State.coins += amt;
+      AudioSFX.coin();
+      UI.refreshAll();
+      saveGame();
+    },
+    maxResearch() {
+      State.envLevel = 3; State.foodLevel = 3; State.adLevel = 3;
+      AudioSFX.chime();
+      UI.toast('🛠️ All Research set to Level 3!', 'good');
+      UI.refreshAll();
+      saveGame();
+    },
+    matureAll() {
+      for (const f of getTankFish(State.activeTank)) {
+        f.stage = 2; f.age = Math.max(160, f.age);
+      }
+      UI.toast('🛠️ Active tank fish matured to Adult!');
+      UI.refreshAll();
+      saveGame();
+    },
+    healAll() {
+      for (const f of getTankFish(State.activeTank)) {
+        f.hp = 100; f.hunger = 0; f.sick = false;
+      }
+      UI.toast('🛠️ Active tank healed & fed!');
+      UI.refreshAll();
+      saveGame();
+    },
+    simTime(sec) {
+      const rep = simulateOfflineElapsed(sec);
+      UI.toast(`🛠️ Simulated +${Math.round(sec / 3600)}h (Born: ${rep.born}, Sold: ${rep.sold}, +$${rep.earned})`, 'gold');
+      UI.refreshAll();
+      saveGame();
+    },
+    spawnSelected() {
+      const finId = Number(document.getElementById('dbgFin').value);
+      const bodyId = Number(document.getElementById('dbgBody').value);
+      const list = getTankFish(State.activeTank);
+      if (list.length >= MAX_TANK_CAP) return UI.toast('Tank full (21/21)!', 'warn');
+      const f = createFish({ finId, bodyId, tankIndex: State.activeTank, stage: 2, age: 180 });
+      list.push(f);
+      markDiscovered(finId, bodyId);
+      UI.refreshAll();
+      saveGame();
+    },
+    spawnMagic() {
+      const id = Number(document.getElementById('dbgMagic').value);
+      const m = MAGIC_FISH[id];
+      const list = getTankFish(State.activeTank);
+      if (list.length >= MAX_TANK_CAP) return UI.toast('Tank full (21/21)!', 'warn');
+      const f = createFish({ finId: m.finId, bodyId: m.bodyId, tankIndex: State.activeTank, stage: 2, age: 180 });
+      list.push(f);
+      markDiscovered(m.finId, m.bodyId);
+      UI.refreshAll();
+      saveGame();
+    },
+    unlockAllDex() {
+      for (let f = 0; f < 21; f++) {
+        for (let b = 0; b < 21; b++) State.discovered[`${f}_${b}`] = true;
+      }
+      MAGIC_FISH.forEach(m => { State.magicFound[m.id] = true; });
+      UI.refreshAll();
+      UI.renderMatrix();
+      saveGame();
+    }
+  };
+
+  function checkVictory() {
+    if (!State.victoryShown && Object.keys(State.magicFound).length >= 7) {
+      State.victoryShown = true;
+      saveGame();
+      AudioSFX.magic();
+      document.getElementById('reportTitle').textContent = '👑 Victory! Master Aquarist of Isola!';
+      document.getElementById('reportBody').innerHTML = `
+        <p>You have discovered all <strong>7 Magic Fish of Isola</strong>!</p>
+        <ul>
+          <li>Species Discovered: <strong>${Object.keys(State.discovered).length} / 441</strong></li>
+          <li>Total Fish Bred: <strong>${State.totalBorn}</strong></li>
+          <li>Total Fish Sold: <strong>${State.totalSold}</strong></li>
+        </ul>
+        <p>You can continue playing in Endless Mode to complete all 441 species in the 21×21 Genetic Matrix!</p>
+      `;
+      UI.openModal('reportModal');
+    }
+  }
+
+  function checkGameOver() {
+    const totalFish = State.tanks[0].length + State.tanks[1].length + State.tanks[2].length;
+    if (totalFish === 0 && State.coins < 25 && !State.gameOverShown) {
+      State.gameOverShown = true;
+      document.getElementById('reportTitle').textContent = '💀 Aquarium Empty — Game Over';
+      document.getElementById('reportBody').innerHTML = `
+        <p>All of your fish have perished and you do not have enough Isola Dollars ($25) to restock.</p>
+        <div style="display:flex; gap:10px; margin-top:14px;">
+          <button class="ui-btn primary" onclick="Game.rescueGrant()">🆘 Emergency Grant ($100)</button>
+          <button class="ui-btn active-mode" onclick="Game.restartFresh()">🔄 Start New Aquarium</button>
+        </div>
+      `;
+      UI.openModal('reportModal');
+    }
+  }
+
+  /* =========================================================================
+     9. MAIN SIMULATION & RENDER LOOP (60 FPS)
+     ========================================================================= */
+  let lastTime = performance.now();
+  let simAccum = 0;
+  let saveAccum = 0;
+
+  function resizeCanvas() {
+    const wrap = tankCanvas.parentElement;
+    tankCanvas.width = Math.max(600, wrap.clientWidth);
+    tankCanvas.height = Math.max(360, wrap.clientHeight);
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function updateSwimming(dt, w, h) {
+    // Update Fish Physics & Steering across active tank (and light motion in others)
+    for (let t = 0; t < 3; t++) {
+      const list = State.tanks[t];
+      const tankPellets = pellets.filter(p => p.tank === t);
+
+      for (const f of list) {
+        if (dragFish && dragFish.uid === f.uid) continue;
+
+        f.wanderTimer -= dt;
+
+        // Seek food if hungry and pellets exist
+        let targetPellet = null;
+        if (tankPellets.length > 0 && f.hunger > 12) {
+          let bestDist = Infinity;
+          for (const p of tankPellets) {
+            const d = Math.hypot(p.x - f.x, p.y - f.y);
+            if (d < bestDist) { bestDist = d; targetPellet = p; }
+          }
+        }
+
+        if (targetPellet) {
+          const dx = targetPellet.x - f.x;
+          const dy = targetPellet.y - f.y;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const boost = f.speed * 1.65;
+          f.vx += ((dx / dist) * boost - f.vx) * Math.min(1, dt * 4);
+          f.vy += ((dy / dist) * boost - f.vy) * Math.min(1, dt * 4);
+
+          if (dist < 22) {
+            const pIdx = pellets.indexOf(targetPellet);
+            if (pIdx !== -1) pellets.splice(pIdx, 1);
+            f.hunger = Math.max(0, f.hunger - targetPellet.nutrition);
+            f.hp = Math.min(100, f.hp + 4);
+            AudioSFX.bubble();
+            spawnBubble(t, f.x, f.y - 8, 2.5);
+          }
+        } else if (f.wanderTimer <= 0) {
+          f.wanderTimer = 1.8 + Math.random() * 3.0;
+          const dir = Math.random() < 0.72 ? Math.sign(f.vx || 1) : -Math.sign(f.vx || 1);
+          f.vx = dir * (f.speed * (0.7 + Math.random() * 0.6));
+          f.vy = (Math.random() - 0.5) * 26;
+        }
+
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+
+        // Tank bounds bounce
+        const marginX = 56;
+        const minY = 54;
+        const maxY = h - 68;
+        if (f.x < marginX) { f.x = marginX; f.vx = Math.abs(f.vx); }
+        if (f.x > w - marginX) { f.x = w - marginX; f.vx = -Math.abs(f.vx); }
+        if (f.y < minY) { f.y = minY; f.vy = Math.abs(f.vy); }
+        if (f.y > maxY) { f.y = maxY; f.vy = -Math.abs(f.vy); }
+
+        if (Math.abs(f.vx) > 2) f.facing = f.vx >= 0 ? 1 : -1;
+        const targetTilt = Math.max(-0.28, Math.min(0.28, (f.vy / Math.max(20, Math.abs(f.vx))) * 0.3));
+        f.tilt += (targetTilt - f.tilt) * Math.min(1, dt * 6);
+      }
+    }
+
+    // Update pellets
+    for (let i = pellets.length - 1; i >= 0; i--) {
+      const p = pellets[i];
+      p.y += p.vy * dt;
+      if (p.y > h - 46) pellets.splice(i, 1);
+    }
+
+    // Update bubbles
+    if (Math.random() < 0.08) {
+      spawnBubble(State.activeTank, 50 + Math.random() * (w - 100), h - 48);
+    }
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const b = bubbles[i];
+      b.y -= b.vy * dt;
+      b.x += Math.sin(b.y * 0.05 + b.phase) * 14 * dt;
+      if (b.y < 14) bubbles.splice(i, 1);
+    }
+
+    // Update floating particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  function renderFrame(now) {
+    const dt = Math.min(0.08, (now - lastTime) / 1000);
+    lastTime = now;
+    const timeSec = now / 1000;
+
+    const w = tankCanvas.width;
+    const h = tankCanvas.height;
+
+    updateSwimming(dt, w, h);
+
+    // Real-time biological simulation tick every 0.5s
+    simAccum += dt;
+    if (simAccum >= 0.5) {
+      simulateTankStep(simAccum);
+      if (State.autoFeeder) {
+        State.autoFeederTimer += simAccum;
+        if (State.autoFeederTimer >= 18) {
+          State.autoFeederTimer = 0;
+          for (let t = 0; t < 3; t++) {
+            if (State.tanks[t].length > 0) dropFood(t);
+          }
+        }
+      }
+      simAccum = 0;
+      UI.refreshHUD();
+      UI.refreshBuffBar();
+      UI.refreshInspector();
+      checkGameOver();
+    }
+
+    // Storefront AI when viewing Sale Tank (or background ticks)
+    if (State.activeTank === 2 || State.tanks[2].length > 0) {
+      updateStorefront(dt);
+    }
+
+    // Auto-save every 8 seconds
+    saveAccum += dt;
+    if (saveAccum >= 8) {
+      saveAccum = 0;
+      saveGame();
+    }
+
+    // RENDER PASS
+    renderTankEnvironment(ctx, w, h, timeSec);
+
+    // Draw pellets in active tank
+    for (const p of pellets) {
+      if (p.tank !== State.activeTank) continue;
+      ctx.fillStyle = State.foodLevel >= 3 ? '#fbbf24' : (State.foodLevel === 2 ? '#fb923c' : '#a16207');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    // Draw Fish sorted by Y for 2.5D depth
+    const activeFish = [...getTankFish(State.activeTank)].sort((a, b) => a.y - b.y);
+    for (const f of activeFish) {
+      SpriteCache.renderFish(
+        ctx,
+        f,
+        timeSec,
+        f.uid === selectedFishUid,
+        hoverBreedTarget && hoverBreedTarget.uid === f.uid
+      );
+    }
+
+    // Draw Bubbles
+    for (const b of bubbles) {
+      if (b.tank !== State.activeTank) continue;
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.55)';
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.16)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Draw Floating Particles
+    for (const pt of particles) {
+      if (pt.tank !== State.activeTank) continue;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.font = 'bold 15px Segoe UI, sans-serif';
+      ctx.fillStyle = pt.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(pt.glyph, pt.x, pt.y);
+      ctx.restore();
+    }
+
+    // Storefront Customers Silhouette outside glass (Sale Tank only)
+    if (State.activeTank === 2) {
+      for (const c of customers) {
+        ctx.save();
+        ctx.globalAlpha = 0.85;
+        // Customer shoulders & head at bottom foreground
+        ctx.fillStyle = c.shirt;
+        ctx.beginPath();
+        ctx.arc(c.x, h - 10, 22, Math.PI, 0);
+        ctx.fill();
+        ctx.fillStyle = '#fde68a';
+        ctx.beginPath();
+        ctx.arc(c.x, h - 38, 13, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Speech bubble
+        ctx.font = 'bold 11px Segoe UI, sans-serif';
+        const tw = ctx.measureText(c.bubbleText).width + 16;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.beginPath();
+        ctx.roundRect(c.x - tw / 2, h - 82, tw, 24, 8);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'center';
+        ctx.fillText(c.bubbleText, c.x, h - 66);
+        ctx.restore();
+      }
+    }
+
+    requestAnimationFrame(renderFrame);
+  }
+
+  /* =========================================================================
+     10. WIRE CONTROLS, KEYBOARD & BOOTSTRAP
+     ========================================================================= */
+  const Game = {
+    startFromMenu(loadSaved) {
+      if (loadSaved && hasSavedGame()) {
+        const report = loadGame();
+        UI.hideMainMenu();
+        UI.switchTank(State.activeTank);
+        UI.refreshAll();
+        if (report && report.elapsedSec > 10) {
+          const hrs = (report.elapsedSec / 3600).toFixed(1);
+          document.getElementById('reportTitle').textContent = `⏱️ Welcome Back! (${hrs}h Simulated)`;
+          document.getElementById('reportBody').innerHTML = `
+            <p>While you were away from Isola (capped at 24h max):</p>
+            <ul>
+              <li>🐣 Babies Born: <strong>${report.born}</strong></li>
+              <li>🐟 Fish Matured to Adult: <strong>${report.matured}</strong></li>
+              <li>💰 Storefront Sales: <strong>${report.sold}</strong> (+$${report.earned})</li>
+              <li>💀 Fish Lost: <strong>${report.died}</strong></li>
+            </ul>
+          `;
+          UI.openModal('reportModal');
+        }
+      } else {
+        initNewGame();
+        UI.hideMainMenu();
+        UI.switchTank(0);
+        UI.refreshAll();
+        UI.toast('🌊 Welcome to Isola! Breed your starter fish & watch out for Environment tiers!', 'good');
+      }
+    },
+    rescueGrant() {
+      State.coins += 100;
+      State.gameOverShown = false;
+      UI.closeModal('reportModal');
+      UI.openModal('shopModal');
+      UI.activeShopTab = 'fish';
+      UI.renderShop();
+      UI.refreshAll();
+    },
+    restartFresh() {
+      UI.closeModal('reportModal');
+      initNewGame();
+      UI.switchTank(0);
+      UI.refreshAll();
+    }
+  };
+
+  // Expose minimal globals for inline onclick handlers
+  window.UI = UI;
+  window.Shop = Shop;
+  window.DebugTools = DebugTools;
+  window.Game = Game;
+
+  // Bind Top HUD & Inspector Buttons
+  document.querySelectorAll('.tank-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      AudioSFX.click();
+      UI.switchTank(Number(btn.dataset.tank));
+    });
+  });
+
+  document.getElementById('btnFeedMode').addEventListener('click', () => {
+    feedMode = !feedMode;
+    document.getElementById('btnFeedMode').classList.toggle('active-mode', feedMode);
+    tankCanvas.classList.toggle('feed-cursor', feedMode);
+    AudioSFX.click();
+  });
+
+  document.getElementById('btnShop').addEventListener('click', () => {
+    AudioSFX.click();
+    UI.renderShop();
+    UI.openModal('shopModal');
+  });
+
+  document.querySelectorAll('[data-shoptab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-shoptab]').forEach(b => b.classList.remove('primary'));
+      btn.classList.add('primary');
+      UI.activeShopTab = btn.dataset.shoptab;
+      UI.renderShop();
+      AudioSFX.click();
+    });
+  });
+
+  document.getElementById('btnMatrix').addEventListener('click', () => {
+    AudioSFX.click();
+    UI.renderMatrix();
+    UI.openModal('matrixModal');
+  });
+
+  document.getElementById('btnMute').addEventListener('click', () => {
+    const m = AudioSFX.toggleMute();
+    document.getElementById('btnMute').textContent = m ? '🔇' : '🔊';
+  });
+
+  document.getElementById('btnDebug').addEventListener('click', () => UI.toggleDebug());
+  document.getElementById('btnMenu').addEventListener('click', () => UI.showMainMenu());
+  document.getElementById('inspClose').addEventListener('click', () => selectFish(null));
+
+  document.getElementById('inspBreedBtn').addEventListener('click', () => {
+    breedSelectMode = true;
+    UI.toast('💞 Click any other Adult fish in this tank to breed!');
+  });
+
+  document.getElementById('inspHealBtn').addEventListener('click', () => {
+    const fish = getTankFish(State.activeTank).find(f => f.uid === selectedFishUid);
+    if (!fish) return;
+    if (State.coins < 45) return UI.toast('Need $45 for medicine!', 'warn');
+    State.coins -= 45;
+    fish.sick = false;
+    fish.hp = Math.min(100, fish.hp + 55);
+    AudioSFX.heal();
+    spawnParticle(State.activeTank, fish.x, fish.y, '💊', '#4ade80');
+    UI.refreshAll();
+    saveGame();
+  });
+
+  document.getElementById('inspMove1').addEventListener('click', () => moveFishToTank(selectedFishUid, 0));
+  document.getElementById('inspMove2').addEventListener('click', () => moveFishToTank(selectedFishUid, 1));
+  document.getElementById('inspMoveSale').addEventListener('click', () => moveFishToTank(selectedFishUid, 2));
+
+  document.getElementById('inspQuickSell').addEventListener('click', () => {
+    const list = getTankFish(State.activeTank);
+    const idx = list.findIndex(f => f.uid === selectedFishUid);
+    if (idx === -1) return;
+    const f = list.splice(idx, 1)[0];
+    const val = Math.round(f.salePrice * (f.stage === 2 ? 0.85 : 0.4));
+    State.coins += val;
+    State.totalSold++;
+    AudioSFX.coin();
+    spawnParticle(State.activeTank, f.x, f.y, `+$${val}`, '#4ade80');
+    selectFish(null);
+    UI.refreshAll();
+    saveGame();
+  });
+
+  // Keyboard Controls (preventing scroll on Space & Arrow keys)
+  window.addEventListener('keydown', e => {
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+      e.preventDefault();
+    }
+    if (e.code === 'Space') {
+      dropFood(State.activeTank);
+    } else if (e.key === '1') {
+      UI.switchTank(0);
+    } else if (e.key === '2') {
+      UI.switchTank(1);
+    } else if (e.key === '3') {
+      UI.switchTank(2);
+    } else if (e.key.toLowerCase() === 's') {
+      UI.renderShop(); UI.openModal('shopModal');
+    } else if (e.key.toLowerCase() === 'm') {
+      UI.renderMatrix(); UI.openModal('matrixModal');
+    } else if (e.key.toLowerCase() === 'd') {
+      UI.toggleDebug();
+    } else if (e.key === 'Escape') {
+      UI.closeModal('shopModal');
+      UI.closeModal('matrixModal');
+      UI.closeModal('reportModal');
+      selectFish(null);
+    }
+  });
+
+  window.addEventListener('beforeunload', saveGame);
+
+  // Boot
+  resizeCanvas();
+  DebugTools.init();
+  if (hasSavedGame()) {
+    document.getElementById('menuContinueBtn').style.display = 'inline-flex';
+  }
+  initNewGame(); // Background aquarium live preview behind Main Menu
+  UI.refreshAll();
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>

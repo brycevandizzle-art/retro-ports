@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EyeToy: Window Wash — HTML5 Edition</title>
+  <style>
+    :root {
+      --suds-cyan: #3ee8ff;
+      --suds-blue: #0090e6;
+      --suds-gold: #ffe047;
+      --suds-dark: #07192b;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0e2c4a 0%, #030b14 100%);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 0 60px rgba(62, 232, 255, 0.25), 0 0 0 2px rgba(62, 232, 255, 0.4);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #081e33;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    video#webcamVideo {
+      display: none;
+    }
+
+    #topControls {
+      position: absolute;
+      top: 74px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .mini-btn {
+      background: rgba(6, 26, 46, 0.84);
+      border: 1.5px solid rgba(62, 232, 255, 0.7);
+      color: #e6fbff;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(16, 86, 145, 0.92);
+      box-shadow: 0 0 12px rgba(62, 232, 255, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .mini-btn.active {
+      background: rgba(62, 232, 255, 0.92);
+      color: #031526;
+    }
+
+    .overlay-panel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, rgba(10, 44, 78, 0.86), rgba(4, 14, 28, 0.95));
+      z-index: 30;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .eyetoy-logo-badge {
+      display: inline-block;
+      padding: 5px 16px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #6ef2ff 0%, #0082d9 100%);
+      color: #02182b;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      box-shadow: 0 0 18px rgba(62, 232, 255, 0.6);
+      margin-bottom: 10px;
+    }
+
+    h1.game-title {
+      margin: 0 0 6px;
+      font-size: clamp(32px, 5.2vw, 62px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 10%, #8ff4ff 52%, #ffe047 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(0, 175, 255, 0.45));
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      color: #cbe8ff;
+      font-size: clamp(13px, 1.5vw, 16px);
+      max-width: 680px;
+      line-height: 1.45;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 315px));
+      gap: 14px;
+      margin-bottom: 18px;
+      width: 100%;
+      max-width: 650px;
+    }
+
+    @media (max-width: 640px) {
+      .card-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      background: rgba(8, 32, 58, 0.82);
+      border: 1.5px solid rgba(62, 232, 255, 0.42);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: inset 0 0 22px rgba(0, 140, 230, 0.18);
+    }
+
+    .panel-card h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--suds-cyan);
+    }
+
+    .panel-card p, .panel-card li {
+      margin: 4px 0;
+      font-size: 12.5px;
+      color: #e0f3ff;
+      line-height: 1.4;
+    }
+
+    .panel-card ul {
+      margin: 0;
+      padding-left: 16px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: 12.5px;
+      color: #dff4ff;
+    }
+
+    select, input[type="range"] {
+      accent-color: var(--suds-cyan);
+      background: #061c33;
+      color: #fff;
+      border: 1px solid rgba(62, 232, 255, 0.5);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .primary-btn {
+      background: linear-gradient(180deg, #6ef2ff 0%, #008ae6 100%);
+      color: #021424;
+      border: 2px solid #c9f9ff;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(62, 232, 255, 0.55);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .primary-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 34px rgba(110, 242, 255, 0.85);
+    }
+
+    .secondary-btn {
+      background: rgba(9, 34, 62, 0.92);
+      color: #d9f5ff;
+      border: 1.5px solid rgba(62, 232, 255, 0.55);
+      border-radius: 999px;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(18, 66, 118, 0.95);
+      transform: scale(1.03);
+    }
+
+    #camStatusText {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #8eeeff;
+      min-height: 18px;
+    }
+
+    #bgCalibBanner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(5, 22, 42, 0.94);
+      border: 2px solid var(--suds-cyan);
+      border-radius: 16px;
+      padding: 24px 36px;
+      text-align: center;
+      z-index: 40;
+      box-shadow: 0 0 40px rgba(62, 232, 255, 0.5);
+    }
+
+    #bgCalibCount {
+      font-size: 54px;
+      font-weight: 900;
+      color: var(--suds-cyan);
+      line-height: 1.1;
+      margin: 6px 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(150px, 210px));
+      gap: 12px;
+      margin: 14px 0 20px;
+    }
+
+    .stat-box {
+      background: rgba(8, 30, 56, 0.85);
+      border: 1.5px solid rgba(62, 232, 255, 0.45);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #8bc8f0;
+    }
+
+    .stat-val {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .rank-badge {
+      font-size: 56px;
+      font-weight: 900;
+      background: linear-gradient(180deg, #fff59e 0%, #ffb700 60%, #ff6a00 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 18px rgba(255, 195, 40, 0.7));
+      line-height: 1;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <video id="webcamVideo" playsinline autoplay muted></video>
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <div id="topControls" class="hidden">
+        <button id="btnVisionMode" class="mini-btn" title="Cycle Camera Blend Mode">Mode: Glass Blend</button>
+        <button id="btnRecalibBg" class="mini-btn" title="Capture Empty Room for Cutout">Snap Room</button>
+        <button id="btnDebugMotion" class="mini-btn" title="Toggle Motion Heatmap">Motion View</button>
+        <button id="btnMute" class="mini-btn" title="Toggle Audio">SFX: ON</button>
+        <button id="btnPause" class="mini-btn" title="Pause / Menu">Menu</button>
+      </div>
+
+      <div id="bgCalibBanner" class="hidden">
+        <div style="font-size:14px; letter-spacing:1.5px; text-transform:uppercase; color:#96f0ff;">Step Out of Frame</div>
+        <div id="bgCalibCount">3</div>
+        <div style="font-size:13px; color:#d8f4ff;">Capturing empty room for green-screen cutout...</div>
+      </div>
+
+      <!-- MAIN MENU / CALIBRATION -->
+      <div id="menuOverlay" class="overlay-panel">
+        <div class="eyetoy-logo-badge">EyeToy Core Engine • WebCam Arcade</div>
+        <h1 class="game-title">Window Wash</h1>
+        <p class="subtitle">
+          Wave your hands wildly to <strong>scrub thick soap suds and city grime</strong> off the skyscraper glass!
+          Reach <strong>95% clean</strong> to climb higher floors, swat mud-splatting seagulls, and grab Golden Mega-Squeegees!
+        </p>
+
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>How To Play</h3>
+            <ul>
+              <li><strong>Scrub Fast:</strong> Any hand/arm movement wipes away foam &amp; mud directly under your silhouette.</li>
+              <li><strong>Reach 95% Clean:</strong> Finishing a window awards a Floor Bonus + extra seconds on the clock!</li>
+              <li><strong>Swat Seagulls:</strong> Cheeky birds swoop in to splat fresh mud—swat them mid-flight for <strong>+300</strong>!</li>
+              <li><strong>Golden Bubbles:</strong> Pop floating golden bubbles to trigger <strong>Mega-Squeegee</strong> wide-wipe radius!</li>
+            </ul>
+          </div>
+
+          <div class="panel-card">
+            <h3>Vision &amp; Shift Setup</h3>
+            <div class="control-row">
+              <label for="selectVisionMode">Camera Layer</label>
+              <select id="selectVisionMode">
+                <option value="ps2">PS2 Glass Blend (Best)</option>
+                <option value="cutout">Room Cutout (Green-Screen)</option>
+                <option value="mirror">Bright Mirror</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label for="rangeSensitivity">Scrub Sensitivity</label>
+              <input id="rangeSensitivity" type="range" min="10" max="60" value="30" />
+            </div>
+            <div class="control-row">
+              <label for="selectStartTime">Starting Shift</label>
+              <select id="selectStartTime">
+                <option value="45">45s (Sprint)</option>
+                <option value="60" selected>60s (Classic)</option>
+                <option value="90">90s (Endurance)</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <span>High Score:</span>
+              <strong id="menuHighScore" style="color:#6ef2ff;">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStartCam" class="primary-btn">Enable Webcam &amp; Scrub</button>
+          <button id="btnStartMouse" class="secondary-btn">Play Mouse / Touch Only</button>
+        </div>
+        <div id="camStatusText">Tip: Big sweeping arm motions clear huge patches fast. Mouse/Touch &amp; Arrow keys also work!</div>
+      </div>
+
+      <!-- GAME OVER / RESULTS -->
+      <div id="gameOverOverlay" class="overlay-panel hidden">
+        <div class="eyetoy-logo-badge">Shift Complete</div>
+        <h1 class="game-title" style="font-size: clamp(28px, 4.5vw, 52px);">Skyscraper Sparkle</h1>
+        <div class="rank-badge" id="finalRank">S</div>
+        <div style="font-size:13px; color:#8eeeff; margin-bottom:6px;" id="newRecordTag"></div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Final Score</div>
+            <div class="stat-val" id="statScore">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Floors Cleaned</div>
+            <div class="stat-val" id="statFloors">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Seagulls Swatted</div>
+            <div class="stat-val" id="statBirds">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">High Score</div>
+            <div class="stat-val" id="statHighScore">0</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnPlayAgain" class="primary-btn">Wash Again</button>
+          <button id="btnBackToMenu" class="secondary-btn">Main Setup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================================
+       * 1. GLOBAL CONFIGURATION
+       * ========================================================================= */
+      const CONFIG = {
+        WIDTH: 1280,
+        HEIGHT: 720,
+        ANALYSIS_W: 160,
+        ANALYSIS_H: 90,
+        DIRT_W: 320,            // Interactive soapy glass mask resolution (exact 2x analysis grid)
+        DIRT_H: 180,
+        CUTOUT_W: 320,
+        CUTOUT_H: 180,
+        CLEAR_THRESHOLD: 95,    // % clean required to advance floor
+        STORAGE_KEY: "eyetoy_window_wash_highscore_v1"
+      };
+
+      /* =========================================================================
+       * 2. PROCEDURAL WEB AUDIO ENGINE (Squeaks, Bubbles, Squawks, Elevator Bell)
+       * ========================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.noiseBuffer = null;
+          this.lastScrubTime = 0;
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+              this.noiseBuffer = this._createNoiseBuffer(1.0);
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        _createNoiseBuffer(seconds) {
+          const sr = this.ctx.sampleRate;
+          const buf = this.ctx.createBuffer(1, sr * seconds, sr);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          return buf;
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        // Crisp sponge-wipe & glass squeak pitched up as window gets cleaner
+        playScrubSqueak(cleanPct) {
+          if (this.muted || !this.ctx || !this.noiseBuffer) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastScrubTime < 0.09) return;
+          this.lastScrubTime = now;
+
+          // Sponge swish
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(1400 + cleanPct * 12, now);
+          bp.Q.value = 1.8;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          src.connect(bp);
+          bp.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.09);
+
+          // Occasional cheeky glass squeak when > 45% clean
+          if (cleanPct > 45 && Math.random() < 0.35) {
+            const sq = this.ctx.createOscillator();
+            const sg = this.ctx.createGain();
+            sq.type = "sine";
+            const base = 1850 + cleanPct * 10 + Math.random() * 350;
+            sq.frequency.setValueAtTime(base, now);
+            sq.frequency.exponentialRampToValueAtTime(base * 1.25, now + 0.055);
+            sg.gain.setValueAtTime(0.045, now);
+            sg.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+            sq.connect(sg);
+            sg.connect(this.ctx.destination);
+            sq.start(now);
+            sq.stop(now + 0.065);
+          }
+        }
+
+        playBubblePop(golden = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(golden ? 620 : 440, now);
+          osc.frequency.exponentialRampToValueAtTime(golden ? 1480 : 960, now + 0.09);
+          gain.gain.setValueAtTime(golden ? 0.18 : 0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        }
+
+        playBirdSwat() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(680, now);
+          osc.frequency.exponentialRampToValueAtTime(210, now + 0.22);
+          gain.gain.setValueAtTime(0.2, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        playMudSplat() {
+          if (this.muted || !this.ctx || !this.noiseBuffer) return;
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(620, now);
+          lp.frequency.exponentialRampToValueAtTime(160, now + 0.18);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          src.connect(lp);
+          lp.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.21);
+        }
+
+        playFloorClear() {
+          if (this.muted || !this.ctx) return;
+          const notes = [587.33, 739.99, 880.0, 1174.66];
+          notes.forEach((f, idx) => {
+            const now = this.ctx.currentTime + idx * 0.065;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.18, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.36);
+          });
+        }
+
+        playTick(urgent = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(urgent ? 940 : 660, now);
+          gain.gain.setValueAtTime(urgent ? 0.11 : 0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+      }
+
+      /* =========================================================================
+       * 3. SHARED EYETOY VISION ENGINE
+       * ========================================================================= */
+      class VisionEngine {
+        constructor(videoEl) {
+          this.video = videoEl;
+          this.hasCamera = false;
+          this.visionMode = "ps2";
+          this.sensitivity = 26;
+          this.debugMotion = false;
+
+          this.aCanvas = document.createElement("canvas");
+          this.aCanvas.width = CONFIG.ANALYSIS_W;
+          this.aCanvas.height = CONFIG.ANALYSIS_H;
+          this.aCtx = this.aCanvas.getContext("2d", { willReadFrequently: true });
+          this.prevLuma = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.motionGrid = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.hasPrevFrame = false;
+
+          this.cCanvas = document.createElement("canvas");
+          this.cCanvas.width = CONFIG.CUTOUT_W;
+          this.cCanvas.height = CONFIG.CUTOUT_H;
+          this.cCtx = this.cCanvas.getContext("2d", { willReadFrequently: true });
+          this.bgFrame = null;
+
+          this.pointerX = -100;
+          this.pointerY = -100;
+          this.prevPointerX = -100;
+          this.prevPointerY = -100;
+          this.pointerActive = false;
+          this.pointerSpeed = 0;
+        }
+
+        async startCamera() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Webcam API not supported in this browser.");
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+            audio: false
+          });
+          this.video.srcObject = stream;
+          await this.video.play();
+          this.hasCamera = true;
+          this.hasPrevFrame = false;
+          return true;
+        }
+
+        setPointer(x, y, active) {
+          this.prevPointerX = this.pointerX < 0 ? x : this.pointerX;
+          this.prevPointerY = this.pointerY < 0 ? y : this.pointerY;
+          this.pointerX = x;
+          this.pointerY = y;
+          if (active) this.pointerActive = true;
+        }
+
+        injectSweepZone(cx, cy, radius = 160) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = radius * sx;
+          for (let y = Math.max(0, Math.floor(gy - gr)); y <= Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr)); y++) {
+            for (let x = Math.max(0, Math.floor(gx - gr)); x <= Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr)); x++) {
+              if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= gr * gr) {
+                this.motionGrid[y * CONFIG.ANALYSIS_W + x] = 1.0;
+              }
+            }
+          }
+        }
+
+        captureBackgroundReference() {
+          if (!this.hasCamera || this.video.readyState < 2) return false;
+          const w = CONFIG.CUTOUT_W;
+          const h = CONFIG.CUTOUT_H;
+          this.cCtx.save();
+          this.cCtx.translate(w, 0);
+          this.cCtx.scale(-1, 1);
+          this.cCtx.drawImage(this.video, 0, 0, w, h);
+          this.cCtx.restore();
+
+          const img = this.cCtx.getImageData(0, 0, w, h).data;
+          this.bgFrame = new Float32Array(w * h * 3);
+          for (let i = 0, j = 0; i < img.length; i += 4, j += 3) {
+            this.bgFrame[j] = img[i];
+            this.bgFrame[j + 1] = img[i + 1];
+            this.bgFrame[j + 2] = img[i + 2];
+          }
+          return true;
+        }
+
+        update() {
+          const aw = CONFIG.ANALYSIS_W;
+          const ah = CONFIG.ANALYSIS_H;
+
+          for (let i = 0; i < this.motionGrid.length; i++) {
+            this.motionGrid[i] *= 0.42;
+          }
+
+          if (this.hasCamera && this.video.readyState >= 2) {
+            this.aCtx.save();
+            this.aCtx.translate(aw, 0);
+            this.aCtx.scale(-1, 1);
+            this.aCtx.drawImage(this.video, 0, 0, aw, ah);
+            this.aCtx.restore();
+
+            const data = this.aCtx.getImageData(0, 0, aw, ah).data;
+            const thresh = this.sensitivity;
+
+            if (this.hasPrevFrame) {
+              for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                const diff = Math.abs(luma - this.prevLuma[p]);
+                if (diff > thresh) {
+                  this.motionGrid[p] = Math.min(1, (diff - thresh) / 38 + 0.42);
+                }
+                this.prevLuma[p] = luma;
+              }
+            } else {
+              for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                this.prevLuma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              }
+              this.hasPrevFrame = true;
+            }
+          }
+
+          const dx = this.pointerX - this.prevPointerX;
+          const dy = this.pointerY - this.prevPointerY;
+          this.pointerSpeed = Math.hypot(dx, dy);
+          if (this.pointerActive && this.pointerX >= 0 && this.pointerSpeed > 1.8) {
+            this._injectPointerMotion(this.prevPointerX, this.prevPointerY, this.pointerX, this.pointerY);
+          }
+          this.prevPointerX = this.pointerX;
+          this.prevPointerY = this.pointerY;
+        }
+
+        _injectPointerMotion(x0, y0, x1, y1) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 12));
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const gx = Math.round((x0 + (x1 - x0) * t) * sx);
+            const gy = Math.round((y0 + (y1 - y0) * t) * sy);
+            for (let oy = -3; oy <= 3; oy++) {
+              for (let ox = -3; ox <= 3; ox++) {
+                const nx = gx + ox;
+                const ny = gy + oy;
+                if (nx >= 0 && nx < CONFIG.ANALYSIS_W && ny >= 0 && ny < CONFIG.ANALYSIS_H) {
+                  this.motionGrid[ny * CONFIG.ANALYSIS_W + nx] = 1.0;
+                }
+              }
+            }
+          }
+        }
+
+        sampleCircleMotion(cx, cy, radius) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = Math.max(1, radius * sx);
+
+          const minX = Math.max(0, Math.floor(gx - gr));
+          const maxX = Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr));
+          const minY = Math.max(0, Math.floor(gy - gr));
+          const maxY = Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr));
+
+          let total = 0;
+          let count = 0;
+          const r2 = gr * gr;
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= r2) {
+                total += this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+                count++;
+              }
+            }
+          }
+          return count > 0 ? total / count : 0;
+        }
+
+        renderCameraLayer(ctx) {
+          if (!this.hasCamera || this.video.readyState < 2) return;
+
+          if (this.visionMode === "cutout" && this.bgFrame) {
+            const w = CONFIG.CUTOUT_W;
+            const h = CONFIG.CUTOUT_H;
+            this.cCtx.save();
+            this.cCtx.translate(w, 0);
+            this.cCtx.scale(-1, 1);
+            this.cCtx.drawImage(this.video, 0, 0, w, h);
+            this.cCtx.restore();
+
+            const frame = this.cCtx.getImageData(0, 0, w, h);
+            const px = frame.data;
+            const bg = this.bgFrame;
+            const lowT = 26;
+            const highT = 56;
+
+            for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+              const dist = (Math.abs(px[i] - bg[j]) + Math.abs(px[i + 1] - bg[j + 1]) + Math.abs(px[i + 2] - bg[j + 2])) * 0.3333;
+              if (dist <= lowT) px[i + 3] = 0;
+              else if (dist < highT) px[i + 3] = Math.round(((dist - lowT) / (highT - lowT)) * 255);
+              else px[i + 3] = 255;
+            }
+            this.cCtx.putImageData(frame, 0, 0);
+
+            ctx.save();
+            ctx.globalAlpha = 0.95;
+            ctx.drawImage(this.cCanvas, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+            return;
+          }
+
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH, 0);
+          ctx.scale(-1, 1);
+          if (this.visionMode === "ps2") {
+            ctx.filter = "contrast(1.06) brightness(0.92) saturate(1.08)";
+            ctx.globalAlpha = 0.86;
+          } else {
+            ctx.globalAlpha = 0.94;
+          }
+          ctx.drawImage(this.video, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          ctx.restore();
+          ctx.filter = "none";
+
+          if (this.visionMode === "ps2") {
+            const skyTint = ctx.createRadialGradient(
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, CONFIG.HEIGHT * 0.18,
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, CONFIG.WIDTH * 0.68
+            );
+            skyTint.addColorStop(0, "rgba(180, 235, 255, 0.05)");
+            skyTint.addColorStop(0.7, "rgba(25, 115, 195, 0.25)");
+            skyTint.addColorStop(1, "rgba(8, 38, 72, 0.65)");
+            ctx.fillStyle = skyTint;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          }
+        }
+
+        renderDebugMotion(ctx) {
+          if (!this.debugMotion) return;
+          const cellW = CONFIG.WIDTH / CONFIG.ANALYSIS_W;
+          const cellH = CONFIG.HEIGHT / CONFIG.ANALYSIS_H;
+          ctx.save();
+          for (let y = 0; y < CONFIG.ANALYSIS_H; y++) {
+            for (let x = 0; x < CONFIG.ANALYSIS_W; x++) {
+              const v = this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+              if (v > 0.12) {
+                ctx.fillStyle = `rgba(62, 232, 255, ${v * 0.55})`;
+                ctx.fillRect(x * cellW, y * cellH, cellW + 0.5, cellH + 0.5);
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 4. SPARKLES, SUDS & FLOATING POPUPS
+       * ========================================================================= */
+      class EffectsSystem {
+        constructor() {
+          this.particles = [];
+          this.popups = [];
+          this.flashAlpha = 0;
+        }
+
+        clear() {
+          this.particles.length = 0;
+          this.popups.length = 0;
+          this.flashAlpha = 0;
+        }
+
+        spawnSudsBurst(x, y, count = 6, golden = false) {
+          for (let i = 0; i < count; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 55 + Math.random() * 140;
+            this.particles.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp - 40,
+              life: 0.45 + Math.random() * 0.35,
+              maxLife: 0.8,
+              size: 4 + Math.random() * 7,
+              color: golden ? "#ffe866" : (Math.random() < 0.5 ? "#ffffff" : "#8ef2ff"),
+              isBubble: true,
+              gravity: -35
+            });
+          }
+        }
+
+        spawnFeathers(x, y) {
+          for (let i = 0; i < 14; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 90 + Math.random() * 210;
+            this.particles.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp - 70,
+              life: 0.65 + Math.random() * 0.35,
+              maxLife: 1.0,
+              size: 5 + Math.random() * 5,
+              color: i % 3 === 0 ? "#d9e6f2" : "#ffffff",
+              isBubble: false,
+              gravity: 240
+            });
+          }
+        }
+
+        spawnSparkleRing(x, y) {
+          for (let i = 0; i < 16; i++) {
+            const a = (i * Math.PI * 2) / 16;
+            const sp = 140 + Math.random() * 90;
+            this.particles.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp,
+              life: 0.5,
+              maxLife: 0.5,
+              size: 4,
+              color: "#fff8a8",
+              isBubble: false,
+              gravity: 0
+            });
+          }
+        }
+
+        spawnPopup(x, y, text, color = "#ffffff", scale = 1) {
+          this.popups.push({
+            x, y,
+            vy: -72,
+            text,
+            color,
+            scale,
+            life: 1.0,
+            maxLife: 1.0
+          });
+        }
+
+        update(dt) {
+          this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.8);
+
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.life -= dt;
+            if (p.life <= 0) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+            p.vy += p.gravity * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+          }
+
+          for (let i = this.popups.length - 1; i >= 0; i--) {
+            const pop = this.popups[i];
+            pop.life -= dt;
+            if (pop.life <= 0) {
+              this.popups.splice(i, 1);
+              continue;
+            }
+            pop.y += pop.vy * dt;
+            pop.vy *= Math.pow(0.94, dt * 60);
+          }
+        }
+
+        render(ctx) {
+          if (this.flashAlpha > 0.01) {
+            ctx.save();
+            ctx.fillStyle = `rgba(210, 252, 255, ${this.flashAlpha * 0.55})`;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+          }
+
+          for (const p of this.particles) {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            if (p.isBubble) {
+              ctx.strokeStyle = p.color;
+              ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (const pop of this.popups) {
+            const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+            ctx.globalAlpha = alpha;
+            ctx.font = `900 ${Math.round(28 * pop.scale)}px 'Segoe UI', Arial, sans-serif`;
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = "rgba(4, 20, 38, 0.9)";
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 5. WINDOW WASH GAMEPLAY ENGINE (Interactive Soapy Glass Mask + Birds)
+       * ========================================================================= */
+      class WindowWashGame {
+        constructor() {
+          this.canvas = document.getElementById("gameCanvas");
+          this.ctx = this.canvas.getContext("2d");
+          this.video = document.getElementById("webcamVideo");
+
+          this.audio = new SoundEngine();
+          this.vision = new VisionEngine(this.video);
+          this.fx = new EffectsSystem();
+
+          // Persistent Dirt/Soap Foam Glass Canvas (320x180 -> smoothed to 1280x720)
+          this.dirtCanvas = document.createElement("canvas");
+          this.dirtCanvas.width = CONFIG.DIRT_W;
+          this.dirtCanvas.height = CONFIG.DIRT_H;
+          this.dirtCtx = this.dirtCanvas.getContext("2d", { willReadFrequently: true });
+
+          this.state = "MENU"; // MENU | PLAYING | GAMEOVER
+          this.startTime = 60;
+          this.timeLeft = 60;
+          this.lastWholeSecond = 60;
+
+          this.score = 0;
+          this.displayScore = 0;
+          this.highScore = Number(localStorage.getItem(CONFIG.STORAGE_KEY) || 0);
+          this.floor = 1;
+          this.floorsCleaned = 0;
+          this.birdsSwatted = 0;
+
+          this.cleanPct = 0;
+          this.measureTimer = 0;
+          this.megaSqueegeeTimer = 0;
+          this.floorTransitionTimer = 0;
+
+          this.bubbles = [];
+          this.birds = [];
+          this.bubbleSpawnTimer = 2.5;
+          this.birdSpawnTimer = 5.5;
+
+          // Skyscraper background clouds & skyline buildings
+          this.clouds = Array.from({ length: 9 }, (_, i) => ({
+            x: Math.random() * CONFIG.WIDTH,
+            y: 70 + (i % 4) * 115 + Math.random() * 40,
+            w: 150 + Math.random() * 140,
+            speed: 12 + Math.random() * 18
+          }));
+
+          this.skyline = Array.from({ length: 18 }, (_, i) => ({
+            x: i * 76 - 10,
+            w: 62 + Math.random() * 28,
+            h: 130 + Math.random() * 240,
+            shade: 16 + Math.floor(Math.random() * 16)
+          }));
+
+          this.lastTime = performance.now();
+          this._bindUI();
+          this._loop(this.lastTime);
+        }
+
+        _bindUI() {
+          const menuOverlay = document.getElementById("menuOverlay");
+          const gameOverOverlay = document.getElementById("gameOverOverlay");
+          const topControls = document.getElementById("topControls");
+          const selectVisionMode = document.getElementById("selectVisionMode");
+          const rangeSensitivity = document.getElementById("rangeSensitivity");
+          const selectStartTime = document.getElementById("selectStartTime");
+          const camStatus = document.getElementById("camStatusText");
+          const btnVisionMode = document.getElementById("btnVisionMode");
+          const btnRecalibBg = document.getElementById("btnRecalibBg");
+          const btnDebugMotion = document.getElementById("btnDebugMotion");
+          const btnMute = document.getElementById("btnMute");
+
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+
+          const syncVisionLabels = () => {
+            const names = { ps2: "Mode: Glass Blend", cutout: "Mode: Cutout", mirror: "Mode: Mirror" };
+            btnVisionMode.textContent = names[this.vision.visionMode];
+            selectVisionMode.value = this.vision.visionMode;
+          };
+
+          selectVisionMode.addEventListener("change", () => {
+            this.vision.visionMode = selectVisionMode.value;
+            syncVisionLabels();
+          });
+
+          rangeSensitivity.addEventListener("input", () => {
+            this.vision.sensitivity = 68 - Number(rangeSensitivity.value);
+          });
+
+          btnVisionMode.addEventListener("click", () => {
+            const order = ["ps2", "cutout", "mirror"];
+            const next = order[(order.indexOf(this.vision.visionMode) + 1) % order.length];
+            this.vision.visionMode = next;
+            syncVisionLabels();
+            if (next === "cutout" && !this.vision.bgFrame && this.vision.hasCamera) {
+              this._runBgCalibrationCountdown();
+            }
+          });
+
+          btnRecalibBg.addEventListener("click", () => {
+            if (!this.vision.hasCamera) {
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 160, "ENABLE WEBCAM FIRST", "#ff9482", 0.9);
+              return;
+            }
+            this.vision.visionMode = "cutout";
+            syncVisionLabels();
+            this._runBgCalibrationCountdown();
+          });
+
+          btnDebugMotion.addEventListener("click", () => {
+            this.vision.debugMotion = !this.vision.debugMotion;
+            btnDebugMotion.classList.toggle("active", this.vision.debugMotion);
+          });
+
+          btnMute.addEventListener("click", () => {
+            const muted = this.audio.toggleMute();
+            btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+          });
+
+          document.getElementById("btnPause").addEventListener("click", () => {
+            this.state = "MENU";
+            menuOverlay.classList.remove("hidden");
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.add("hidden");
+          });
+
+          document.getElementById("btnStartCam").addEventListener("click", async () => {
+            this.audio.init();
+            this.startTime = Number(selectStartTime.value);
+            camStatus.textContent = "Requesting webcam access...";
+            try {
+              if (!this.vision.hasCamera) {
+                await this.vision.startCamera();
+              }
+              camStatus.textContent = "Camera ready! Grab your sponge...";
+              menuOverlay.classList.add("hidden");
+              topControls.classList.remove("hidden");
+              this.startGame();
+              if (this.vision.visionMode === "cutout" && !this.vision.bgFrame) {
+                this._runBgCalibrationCountdown();
+              }
+            } catch (err) {
+              camStatus.textContent = "Camera unavailable (" + err.message + "). Switching to Mouse/Touch mode!";
+              setTimeout(() => {
+                menuOverlay.classList.add("hidden");
+                topControls.classList.remove("hidden");
+                this.startGame();
+              }, 900);
+            }
+          });
+
+          document.getElementById("btnStartMouse").addEventListener("click", () => {
+            this.audio.init();
+            this.startTime = Number(selectStartTime.value);
+            menuOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnPlayAgain").addEventListener("click", () => {
+            this.audio.init();
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnBackToMenu").addEventListener("click", () => {
+            gameOverOverlay.classList.add("hidden");
+            menuOverlay.classList.remove("hidden");
+            topControls.classList.add("hidden");
+            this.state = "MENU";
+          });
+
+          const mapPointer = (clientX, clientY) => {
+            const rect = this.canvas.getBoundingClientRect();
+            return {
+              x: ((clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+              y: ((clientY - rect.top) / rect.height) * CONFIG.HEIGHT
+            };
+          };
+
+          this.canvas.addEventListener("pointermove", (e) => {
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+          });
+
+          this.canvas.addEventListener("pointerdown", (e) => {
+            this.audio.init();
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+            this.vision.injectSweepZone(p.x, p.y, 90);
+          });
+
+          this.canvas.addEventListener("pointerleave", () => {
+            this.vision.pointerActive = false;
+          });
+
+          window.addEventListener("keydown", (e) => {
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+              e.preventDefault();
+            }
+            if (this.state !== "PLAYING") return;
+            if (e.code === "ArrowLeft") this.vision.injectSweepZone(320, 360, 200);
+            else if (e.code === "ArrowRight") this.vision.injectSweepZone(960, 360, 200);
+            else if (e.code === "ArrowUp") this.vision.injectSweepZone(640, 200, 200);
+            else if (e.code === "ArrowDown" || e.code === "Space") this.vision.injectSweepZone(640, 500, 210);
+          });
+        }
+
+        _runBgCalibrationCountdown() {
+          const banner = document.getElementById("bgCalibBanner");
+          const countEl = document.getElementById("bgCalibCount");
+          banner.classList.remove("hidden");
+          let count = 3;
+          countEl.textContent = count;
+
+          const timer = setInterval(() => {
+            count--;
+            if (count > 0) {
+              countEl.textContent = count;
+              this.audio.playTick(false);
+            } else {
+              clearInterval(timer);
+              this.vision.captureBackgroundReference();
+              banner.classList.add("hidden");
+              this.audio.playBubblePop(true);
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 165, "ROOM LOCKED!", "#6ef2ff", 1.1);
+            }
+          }, 800);
+        }
+
+        startGame() {
+          this.state = "PLAYING";
+          this.timeLeft = this.startTime;
+          this.lastWholeSecond = this.startTime;
+          this.score = 0;
+          this.displayScore = 0;
+          this.floor = 1;
+          this.floorsCleaned = 0;
+          this.birdsSwatted = 0;
+          this.megaSqueegeeTimer = 0;
+          this.floorTransitionTimer = 0;
+
+          this.bubbles = [];
+          this.birds = [];
+          this.bubbleSpawnTimer = 2.0;
+          this.birdSpawnTimer = 4.5;
+          this.fx.clear();
+
+          this._coatGlassForFloor(1);
+          this.fx.spawnPopup(CONFIG.WIDTH / 2, 220, "FLOOR 1 — SCRUB!", "#8ff4ff", 1.35);
+        }
+
+        // Generates rich layered soap suds, frost film & city grime across the glass mask
+        _coatGlassForFloor(floorNum) {
+          const dctx = this.dirtCtx;
+          const dw = CONFIG.DIRT_W;
+          const dh = CONFIG.DIRT_H;
+
+          dctx.globalCompositeOperation = "source-over";
+          dctx.clearRect(0, 0, dw, dh);
+
+          // Frosted soapy glass haze base (leaves safe margin inside edges so 95% is easy to reach)
+          const hazeAlpha = Math.min(0.88, 0.72 + floorNum * 0.03);
+          dctx.fillStyle = `rgba(225, 244, 255, ${hazeAlpha})`;
+          dctx.fillRect(10, 14, dw - 20, dh - 24);
+
+          // Organic white soap suds clusters
+          const sudsCount = 55 + Math.min(45, floorNum * 8);
+          for (let i = 0; i < sudsCount; i++) {
+            const sx = 18 + Math.random() * (dw - 36);
+            const sy = 20 + Math.random() * (dh - 34);
+            const sr = 12 + Math.random() * 24;
+            const g = dctx.createRadialGradient(sx, sy, 2, sx, sy, sr);
+            g.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+            g.addColorStop(0.65, "rgba(215, 245, 255, 0.82)");
+            g.addColorStop(1, "rgba(215, 245, 255, 0)");
+            dctx.fillStyle = g;
+            dctx.beginPath();
+            dctx.arc(sx, sy, sr, 0, Math.PI * 2);
+            dctx.fill();
+          }
+
+          // Grime / mud streaks scaled with floor difficulty
+          const grimeCount = 10 + Math.min(24, floorNum * 4);
+          for (let i = 0; i < grimeCount; i++) {
+            const gx = 24 + Math.random() * (dw - 48);
+            const gy = 22 + Math.random() * (dh - 44);
+            const gr = 10 + Math.random() * 18;
+            dctx.fillStyle = i % 2 === 0 ? "rgba(138, 108, 72, 0.85)" : "rgba(105, 128, 138, 0.82)";
+            dctx.beginPath();
+            dctx.ellipse(gx, gy, gr, gr * (0.45 + Math.random() * 0.5), Math.random() * Math.PI, 0, Math.PI * 2);
+            dctx.fill();
+          }
+
+          this.cleanPct = 0;
+        }
+
+        // Stamps mud splatter onto the glass when a seagull lands
+        _splatMud(x, y) {
+          const dx = (x / CONFIG.WIDTH) * CONFIG.DIRT_W;
+          const dy = (y / CONFIG.HEIGHT) * CONFIG.DIRT_H;
+          const dctx = this.dirtCtx;
+          dctx.save();
+          dctx.globalCompositeOperation = "source-over";
+          dctx.fillStyle = "rgba(116, 82, 46, 0.94)";
+          dctx.beginPath();
+          dctx.arc(dx, dy, 18, 0, Math.PI * 2);
+          dctx.fill();
+          for (let i = 0; i < 7; i++) {
+            const a = (i * Math.PI * 2) / 7 + Math.random() * 0.4;
+            const dist = 16 + Math.random() * 14;
+            dctx.beginPath();
+            dctx.arc(dx + Math.cos(a) * dist, dy + Math.sin(a) * dist, 5 + Math.random() * 5, 0, Math.PI * 2);
+            dctx.fill();
+          }
+          dctx.restore();
+          this.audio.playMudSplat();
+          this.fx.spawnPopup(x, y - 28, "SPLAT!", "#d99d5b", 0.9);
+        }
+
+        // Applies live optical flow motion cells to wipe dirtCanvas clean
+        _applyMotionWipe() {
+          const dctx = this.dirtCtx;
+          const aw = CONFIG.ANALYSIS_W;
+          const ah = CONFIG.ANALYSIS_H;
+          const scaleX = CONFIG.DIRT_W / aw; // 2
+          const scaleY = CONFIG.DIRT_H / ah; // 2
+          const brushR = this.megaSqueegeeTimer > 0 ? 22 : 12;
+
+          let wipedCells = 0;
+          dctx.save();
+          dctx.globalCompositeOperation = "destination-out";
+
+          for (let y = 0; y < ah; y++) {
+            for (let x = 0; x < aw; x++) {
+              const v = this.vision.motionGrid[y * aw + x];
+              if (v > 0.24) {
+                const cx = (x + 0.5) * scaleX;
+                const cy = (y + 0.5) * scaleY;
+                const r = brushR * (0.7 + v * 0.5);
+
+                const g = dctx.createRadialGradient(cx, cy, r * 0.25, cx, cy, r);
+                g.addColorStop(0, "rgba(0, 0, 0, 1)");
+                g.addColorStop(1, "rgba(0, 0, 0, 0)");
+                dctx.fillStyle = g;
+                dctx.beginPath();
+                dctx.arc(cx, cy, r, 0, Math.PI * 2);
+                dctx.fill();
+
+                wipedCells++;
+                if (Math.random() < 0.045) {
+                  this.fx.spawnSudsBurst(
+                    (cx / CONFIG.DIRT_W) * CONFIG.WIDTH,
+                    (cy / CONFIG.DIRT_H) * CONFIG.HEIGHT,
+                    1,
+                    this.megaSqueegeeTimer > 0
+                  );
+                }
+              }
+            }
+          }
+          dctx.restore();
+
+          if (wipedCells > 2) {
+            this.audio.playScrubSqueak(this.cleanPct);
+          }
+        }
+
+        // Fast strided alpha sample to calculate glass cleanliness %
+        _measureCleanliness() {
+          const data = this.dirtCtx.getImageData(12, 16, CONFIG.DIRT_W - 24, CONFIG.DIRT_H - 28).data;
+          let dirtyCount = 0;
+          let totalSamples = 0;
+          for (let i = 3; i < data.length; i += 16) { // every 4th pixel
+            totalSamples++;
+            if (data[i] > 38) dirtyCount++;
+          }
+          const prevPct = this.cleanPct;
+          this.cleanPct = totalSamples > 0 ? Math.min(100, Math.round(((totalSamples - dirtyCount) / totalSamples) * 100)) : 100;
+
+          if (this.cleanPct > prevPct) {
+            this.score += (this.cleanPct - prevPct) * 25;
+          }
+
+          if (this.cleanPct >= CONFIG.CLEAR_THRESHOLD && this.floorTransitionTimer <= 0) {
+            this._completeFloor();
+          }
+        }
+
+        _completeFloor() {
+          this.floorsCleaned++;
+          const floorBonus = 1000 + this.floor * 350;
+          const timeBonus = Math.max(8, 15 - this.floor);
+          this.score += floorBonus;
+          this.timeLeft = Math.min(99, this.timeLeft + timeBonus);
+
+          // Auto-sparkle clear remaining edge specks
+          this.dirtCtx.clearRect(0, 0, CONFIG.DIRT_W, CONFIG.DIRT_H);
+          this.cleanPct = 100;
+          this.fx.flashAlpha = 1.0;
+          this.audio.playFloorClear();
+          this.fx.spawnSparkleRing(CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2);
+          this.fx.spawnPopup(CONFIG.WIDTH / 2, 230, `FLOOR ${this.floor} SPARKLING! +${floorBonus}`, "#ffe855", 1.35);
+          this.fx.spawnPopup(CONFIG.WIDTH / 2, 290, `+${timeBonus} SECONDS!`, "#6eff9c", 1.15);
+
+          this.floorTransitionTimer = 1.35;
+        }
+
+        _spawnBubble() {
+          const isGolden = Math.random() < 0.34;
+          this.bubbles.push({
+            x: 160 + Math.random() * (CONFIG.WIDTH - 320),
+            y: CONFIG.HEIGHT + 30,
+            vy: -(95 + Math.random() * 65),
+            swayPhase: Math.random() * Math.PI * 2,
+            r: isGolden ? 36 : 28,
+            isGolden
+          });
+        }
+
+        _spawnBird() {
+          const fromLeft = Math.random() < 0.5;
+          this.birds.push({
+            x: fromLeft ? -45 : CONFIG.WIDTH + 45,
+            y: 120 + Math.random() * 240,
+            targetX: 250 + Math.random() * (CONFIG.WIDTH - 500),
+            targetY: 160 + Math.random() * (CONFIG.HEIGHT - 300),
+            state: "SWOOP", // SWOOP | FLEE
+            wingPhase: 0,
+            vx: 0,
+            vy: 0
+          });
+        }
+
+        _endGame() {
+          this.state = "GAMEOVER";
+          const isNewHigh = this.score > this.highScore;
+          if (isNewHigh) {
+            this.highScore = this.score;
+            localStorage.setItem(CONFIG.STORAGE_KEY, String(this.highScore));
+          }
+
+          let rank = "C";
+          if (this.floorsCleaned >= 5 || this.score >= 18000) rank = "S";
+          else if (this.floorsCleaned >= 3 || this.score >= 11000) rank = "A";
+          else if (this.floorsCleaned >= 1 || this.score >= 5000) rank = "B";
+
+          document.getElementById("finalRank").textContent = rank;
+          document.getElementById("statScore").textContent = this.score.toLocaleString();
+          document.getElementById("statFloors").textContent = this.floorsCleaned;
+          document.getElementById("statBirds").textContent = this.birdsSwatted;
+          document.getElementById("statHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("newRecordTag").textContent = isNewHigh && this.score > 0 ? "★ NEW HIGH SCORE! ★" : "";
+
+          document.getElementById("topControls").classList.add("hidden");
+          document.getElementById("gameOverOverlay").classList.remove("hidden");
+        }
+
+        _update(dt) {
+          this.vision.update();
+          this.fx.update(dt);
+
+          for (const c of this.clouds) {
+            c.x += c.speed * dt;
+            if (c.x - c.w > CONFIG.WIDTH) c.x = -c.w;
+          }
+
+          if (this.displayScore < this.score) {
+            this.displayScore = Math.min(this.score, this.displayScore + Math.ceil((this.score - this.displayScore) * 0.2 + 20));
+          }
+
+          if (this.state !== "PLAYING") return;
+
+          // Countdown Clock
+          this.timeLeft = Math.max(0, this.timeLeft - dt);
+          const whole = Math.ceil(this.timeLeft);
+          if (whole !== this.lastWholeSecond) {
+            this.lastWholeSecond = whole;
+            if (whole <= 10 && whole > 0) this.audio.playTick(true);
+          }
+          if (this.timeLeft <= 0) {
+            this._endGame();
+            return;
+          }
+
+          this.megaSqueegeeTimer = Math.max(0, this.megaSqueegeeTimer - dt);
+
+          // Floor Transition Pause
+          if (this.floorTransitionTimer > 0) {
+            this.floorTransitionTimer -= dt;
+            if (this.floorTransitionTimer <= 0) {
+              this.floor++;
+              this._coatGlassForFloor(this.floor);
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 220, `FLOOR ${this.floor} — GO!`, "#8ff4ff", 1.25);
+            }
+            return;
+          }
+
+          // Wipe Dirty Glass using live optical flow
+          this._applyMotionWipe();
+
+          // Measure cleanliness every ~110ms
+          this.measureTimer -= dt;
+          if (this.measureTimer <= 0) {
+            this.measureTimer = 0.11;
+            this._measureCleanliness();
+          }
+
+          // Bubbles Spawner & Pop Check
+          this.bubbleSpawnTimer -= dt;
+          if (this.bubbleSpawnTimer <= 0) {
+            this._spawnBubble();
+            this.bubbleSpawnTimer = 2.4 + Math.random() * 1.8;
+          }
+          for (let i = this.bubbles.length - 1; i >= 0; i--) {
+            const b = this.bubbles[i];
+            b.swayPhase += dt * 3;
+            b.y += b.vy * dt;
+            b.x += Math.sin(b.swayPhase) * 38 * dt;
+
+            if (this.vision.sampleCircleMotion(b.x, b.y, b.r + 16) > 0.15) {
+              this.audio.playBubblePop(b.isGolden);
+              this.fx.spawnSudsBurst(b.x, b.y, 12, b.isGolden);
+              if (b.isGolden) {
+                this.megaSqueegeeTimer = 6.0;
+                this.score += 350;
+                this.fx.spawnPopup(b.x, b.y - 24, "MEGA SQUEEGEE! +350", "#ffe855", 1.15);
+              } else {
+                this.score += 150;
+                this.fx.spawnPopup(b.x, b.y - 20, "+150", "#96f2ff", 0.9);
+              }
+              this.bubbles.splice(i, 1);
+              continue;
+            }
+            if (b.y < -50) this.bubbles.splice(i, 1);
+          }
+
+          // Seagulls Spawner & Swat Check
+          this.birdSpawnTimer -= dt;
+          if (this.birdSpawnTimer <= 0 && this.birds.length < 2) {
+            this._spawnBird();
+            this.birdSpawnTimer = Math.max(3.2, 6.2 - this.floor * 0.45);
+          }
+          for (let i = this.birds.length - 1; i >= 0; i--) {
+            const bird = this.birds[i];
+            bird.wingPhase += dt * 15;
+
+            if (bird.state === "SWOOP") {
+              const dx = bird.targetX - bird.x;
+              const dy = bird.targetY - bird.y;
+              const dist = Math.hypot(dx, dy);
+              const speed = 225 + this.floor * 16;
+
+              if (dist < 14) {
+                this._splatMud(bird.targetX, bird.targetY);
+                bird.state = "FLEE";
+                bird.vx = (bird.x < CONFIG.WIDTH / 2 ? -1 : 1) * 420;
+                bird.vy = -260;
+              } else {
+                bird.vx = (dx / dist) * speed;
+                bird.vy = (dy / dist) * speed;
+                bird.x += bird.vx * dt;
+                bird.y += bird.vy * dt;
+
+                // Swat check!
+                if (this.vision.sampleCircleMotion(bird.x, bird.y, 54) > 0.14) {
+                  this.birdsSwatted++;
+                  this.score += 300;
+                  this.audio.playBirdSwat();
+                  this.fx.spawnFeathers(bird.x, bird.y);
+                  this.fx.spawnPopup(bird.x, bird.y - 30, "SWATTED! +300", "#ffe855", 1.05);
+                  bird.state = "FLEE";
+                  bird.vx = (bird.x < CONFIG.WIDTH / 2 ? -1 : 1) * 560;
+                  bird.vy = -340;
+                }
+              }
+            } else {
+              bird.x += bird.vx * dt;
+              bird.y += bird.vy * dt;
+              if (bird.x < -90 || bird.x > CONFIG.WIDTH + 90 || bird.y < -90) {
+                this.birds.splice(i, 1);
+              }
+            }
+          }
+        }
+
+        _render(now) {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // 1. Bright Daytime Skyscraper Horizon Backdrop
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+          skyGrad.addColorStop(0, "#1c7ad6");
+          skyGrad.addColorStop(0.55, "#67c3f7");
+          skyGrad.addColorStop(1, "#bfe9ff");
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // Drifting Fluffy Clouds
+          ctx.save();
+          ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
+          for (const c of this.clouds) {
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, c.w * 0.24, 0, Math.PI * 2);
+            ctx.arc(c.x + c.w * 0.22, c.y - 14, c.w * 0.3, 0, Math.PI * 2);
+            ctx.arc(c.x + c.w * 0.48, c.y, c.w * 0.23, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Distant City Skyline Silhouette
+          ctx.save();
+          for (const b of this.skyline) {
+            ctx.fillStyle = `rgba(38, 72, 112, 0.${b.shade})`;
+            ctx.fillRect(b.x, CONFIG.HEIGHT - b.h, b.w, b.h);
+          }
+          ctx.restore();
+
+          // 2. Player Camera Layer (Behind the soapy window pane!)
+          this.vision.renderCameraLayer(ctx);
+
+          // 3. Persistent Soapy/Dirty Window Mask Layer!
+          ctx.save();
+          ctx.imageSmoothingEnabled = true;
+          ctx.drawImage(this.dirtCanvas, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // Subtle diagonal glass glare sheen
+          const sheen = ctx.createLinearGradient(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          sheen.addColorStop(0, "rgba(255, 255, 255, 0.08)");
+          sheen.addColorStop(0.45, "rgba(255, 255, 255, 0.0)");
+          sheen.addColorStop(0.52, "rgba(255, 255, 255, 0.1)");
+          sheen.addColorStop(1, "rgba(255, 255, 255, 0.0)");
+          ctx.fillStyle = sheen;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          ctx.restore();
+
+          // Motion Debug Heatmap
+          this.vision.renderDebugMotion(ctx);
+
+          // 4. Floating Soap & Golden Bubbles
+          for (const b of this.bubbles) {
+            ctx.save();
+            ctx.translate(b.x, b.y);
+            const g = ctx.createRadialGradient(-b.r * 0.3, -b.r * 0.3, 3, 0, 0, b.r);
+            if (b.isGolden) {
+              g.addColorStop(0, "rgba(255, 255, 220, 0.92)");
+              g.addColorStop(0.65, "rgba(255, 215, 50, 0.55)");
+              g.addColorStop(1, "rgba(255, 165, 0, 0.9)");
+            } else {
+              g.addColorStop(0, "rgba(255, 255, 255, 0.8)");
+              g.addColorStop(0.7, "rgba(110, 238, 255, 0.35)");
+              g.addColorStop(1, "rgba(200, 250, 255, 0.85)");
+            }
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = b.isGolden ? "#fff6a8" : "#d9fbff";
+            ctx.stroke();
+
+            if (b.isGolden) {
+              ctx.fillStyle = "#5c3600";
+              ctx.font = "900 11px 'Segoe UI', Arial, sans-serif";
+              ctx.textAlign = "center";
+              ctx.textBaseline = "middle";
+              ctx.fillText("2X", 0, 1);
+            }
+            ctx.restore();
+          }
+
+          // 5. Swooping Seagulls
+          for (const bird of this.birds) {
+            this._drawSeagull(ctx, bird);
+          }
+
+          // 6. Skyscraper Metallic Window Frame + Scaffold Ropes
+          this._drawWindowFrame(ctx);
+
+          // 7. Particles & Callouts
+          this.fx.render(ctx);
+
+          // 8. EyeToy HUD
+          if (this.state === "PLAYING" || this.state === "GAMEOVER") {
+            this._drawHUD(ctx, now);
+          }
+
+          // 9. Virtual Sponge Cursor Halo
+          if (this.vision.pointerActive && this.state === "PLAYING") {
+            ctx.save();
+            ctx.strokeStyle = this.megaSqueegeeTimer > 0 ? "rgba(255, 232, 75, 0.9)" : "rgba(110, 242, 255, 0.75)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(this.vision.pointerX, this.vision.pointerY, this.megaSqueegeeTimer > 0 ? 36 : 22, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        _drawSeagull(ctx, bird) {
+          ctx.save();
+          ctx.translate(bird.x, bird.y);
+          if (bird.vx < 0) ctx.scale(-1, 1);
+
+          const flap = Math.sin(bird.wingPhase) * 20;
+
+          // Body
+          ctx.fillStyle = "#ffffff";
+          ctx.strokeStyle = "#8aa2b8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 24, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Flapping Wings
+          ctx.fillStyle = "#e6f0fa";
+          ctx.beginPath();
+          ctx.moveTo(-8, -4);
+          ctx.quadraticCurveTo(-18, -28 + flap, 6, -12 + flap * 0.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Orange Beak & Eye
+          ctx.fillStyle = "#ff961c";
+          ctx.beginPath();
+          ctx.moveTo(20, -4);
+          ctx.lineTo(35, 1);
+          ctx.lineTo(20, 6);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#121a24";
+          ctx.beginPath();
+          ctx.arc(14, -4, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        _drawWindowFrame(ctx) {
+          ctx.save();
+          // Outer steel window mullions
+          ctx.strokeStyle = "#1c334a";
+          ctx.lineWidth = 24;
+          ctx.strokeRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          ctx.strokeStyle = "#4d78a3";
+          ctx.lineWidth = 4;
+          ctx.strokeRect(12, 12, CONFIG.WIDTH - 24, CONFIG.HEIGHT - 24);
+
+          // Window-washer steel cables on left & right sides
+          ctx.strokeStyle = "rgba(180, 210, 235, 0.55)";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(42, 0); ctx.lineTo(42, CONFIG.HEIGHT);
+          ctx.moveTo(CONFIG.WIDTH - 42, 0); ctx.lineTo(CONFIG.WIDTH - 42, CONFIG.HEIGHT);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        _drawHUD(ctx, now) {
+          // --- 1. TOP LEFT: FLOOR & CLEANLINESS METER ---
+          ctx.save();
+          ctx.translate(24, 18);
+
+          ctx.fillStyle = "rgba(7, 26, 48, 0.88)";
+          ctx.strokeStyle = "#4ae4ff";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 290, 56, 14);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = "900 15px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = "#8ff4ff";
+          ctx.textAlign = "left";
+          ctx.fillText(`FLOOR ${this.floor}`, 16, 20);
+
+          ctx.textAlign = "right";
+          ctx.fillStyle = this.cleanPct >= 82 ? "#ffe855" : "#ffffff";
+          ctx.fillText(`${this.cleanPct}% / ${CONFIG.CLEAR_THRESHOLD}%`, 274, 20);
+
+          // Clean progress bar track
+          ctx.fillStyle = "#04101f";
+          ctx.beginPath();
+          ctx.roundRect(14, 30, 262, 15, 7);
+          ctx.fill();
+
+          const ratio = Math.min(1, this.cleanPct / CONFIG.CLEAR_THRESHOLD);
+          if (ratio > 0) {
+            const fillGrad = ctx.createLinearGradient(14, 0, 276, 0);
+            fillGrad.addColorStop(0, "#00b8ff");
+            fillGrad.addColorStop(1, ratio > 0.85 ? "#ffe047" : "#6effa8");
+            ctx.fillStyle = fillGrad;
+            ctx.beginPath();
+            ctx.roundRect(14, 30, 262 * ratio, 15, 7);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // --- 2. TOP CENTER: COUNTDOWN TIMER ---
+          const secLeft = Math.ceil(this.timeLeft);
+          const urgent = secLeft <= 10;
+
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH / 2, 0);
+
+          const topGrad = ctx.createLinearGradient(0, 6, 0, 68);
+          topGrad.addColorStop(0, "#102844");
+          topGrad.addColorStop(1, "#061221");
+          ctx.fillStyle = topGrad;
+          ctx.strokeStyle = "#8fd4f7";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 12, 58, 0, Math.PI);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+          capGrad.addColorStop(0, "#70edff");
+          capGrad.addColorStop(1, "#007bc4");
+          ctx.fillStyle = capGrad;
+          ctx.beginPath();
+          ctx.roundRect(-64, -2, 128, 22, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#c8f7ff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 30px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = urgent && Math.floor(now / 250) % 2 === 0 ? "#ff4d5a" : "#ffffff";
+          ctx.fillText(String(secLeft), 0, 42);
+          ctx.restore();
+
+          // --- 3. TOP RIGHT: SCORE PLATE ---
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH - 20, 8);
+          const scGrad = ctx.createLinearGradient(0, 0, 0, 54);
+          scGrad.addColorStop(0, "#122c4a");
+          scGrad.addColorStop(1, "#071526");
+          ctx.fillStyle = scGrad;
+          ctx.strokeStyle = "#85c7ed";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-250, 4);
+          ctx.lineTo(0, 4);
+          ctx.lineTo(0, 48);
+          ctx.quadraticCurveTo(-180, 56, -250, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#19b2ff";
+          ctx.beginPath();
+          ctx.roundRect(-254, -2, 256, 12, 6);
+          ctx.fill();
+
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 30px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(this.displayScore.toLocaleString(), -18, 28);
+          ctx.restore();
+
+          // Mega-Squeegee Banner
+          if (this.megaSqueegeeTimer > 0) {
+            ctx.save();
+            ctx.translate(CONFIG.WIDTH / 2, 92);
+            ctx.fillStyle = "rgba(8, 30, 54, 0.86)";
+            ctx.strokeStyle = "#ffe047";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-125, -14, 250, 28, 14);
+            ctx.fill();
+            ctx.stroke();
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.font = "900 13px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = "#ffe047";
+            ctx.fillText(`MEGA SQUEEGEE! (${Math.ceil(this.megaSqueegeeTimer)}s)`, 0, 0);
+            ctx.restore();
+          }
+        }
+
+        _loop(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+          this.lastTime = now;
+
+          this._update(dt);
+          this._render(now);
+
+          requestAnimationFrame((t) => this._loop(t));
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        new WindowWashGame();
+      });
+    })();
+  </script>
+</body>
+</html>

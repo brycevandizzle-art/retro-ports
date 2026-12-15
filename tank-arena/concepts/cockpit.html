@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Arena // Angle 2: Live Arcade Cockpit</title>
+    <script src="../builds.js"></script>
+    <style>
+        :root {
+            --bg: #07090e;
+            --panel: #0e121c;
+            --panel-alt: #141927;
+            --border: #1f263c;
+            --cyan: #00e5ff;
+            --green: #00ff66;
+            --gold: #ffb600;
+            --red: #ff4455;
+            --text: #eef2f7;
+            --muted: #7f8aa6;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            --sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html, body {
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--sans);
+            overflow: hidden;
+        }
+
+        body.crt-active::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 999;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.28) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.015), rgba(0, 0, 255, 0.04));
+            background-size: 100% 4px, 6px 100%;
+        }
+
+        .cockpit-shell {
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Top Bar */
+        .hud-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.6rem 1rem;
+            background: var(--panel);
+            border-bottom: 1px solid var(--border);
+            font-family: var(--mono);
+            font-size: 0.78rem;
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            flex-wrap: wrap;
+        }
+
+        .hud-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.38rem 0.7rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--panel-alt);
+            color: var(--text);
+            text-decoration: none;
+            font-family: var(--mono);
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: border-color 0.15s, color 0.15s;
+        }
+
+        .hud-btn:hover { border-color: var(--cyan); color: var(--cyan); }
+        .hud-btn.active { border-color: var(--green); color: var(--green); background: rgba(0, 255, 102, 0.08); }
+        .hud-btn.halt { border-color: rgba(255, 68, 85, 0.6); color: #ff7a86; }
+        .hud-btn.halt:hover { background: var(--red); color: #fff; border-color: var(--red); }
+
+        .lab-strip {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            overflow: hidden;
+            background: #090c14;
+        }
+
+        .lab-strip a {
+            padding: 0.35rem 0.6rem;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 0.72rem;
+            border-right: 1px solid var(--border);
+        }
+        .lab-strip a:last-child { border-right: none; }
+        .lab-strip a:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+        .lab-strip a.current { color: var(--cyan); background: rgba(0, 229, 255, 0.12); font-weight: 700; }
+
+        /* Main Split Workspace */
+        .workspace {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            flex: 1;
+            min-height: 0;
+        }
+
+        /* Left Rail */
+        .rail {
+            display: flex;
+            flex-direction: column;
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            min-height: 0;
+        }
+
+        .rail-head {
+            padding: 0.9rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 0.65rem;
+        }
+
+        .rail-title {
+            font-family: var(--mono);
+            font-size: 0.92rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: var(--cyan);
+        }
+
+        .rail-search {
+            width: 100%;
+            padding: 0.45rem 0.7rem;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: #080b11;
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 0.78rem;
+            outline: none;
+        }
+
+        .rail-search:focus { border-color: var(--cyan); }
+
+        .rail-tabs {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.35rem;
+        }
+
+        .rail-tab {
+            padding: 0.35rem 0.25rem;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            background: #0a0d15;
+            color: var(--muted);
+            font-family: var(--mono);
+            font-size: 0.7rem;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .rail-tab.active {
+            border-color: var(--cyan);
+            color: var(--cyan);
+            background: rgba(0, 229, 255, 0.1);
+        }
+
+        .roster {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.7rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+
+        .roster-item {
+            padding: 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--border);
+            background: var(--panel-alt);
+            cursor: pointer;
+            transition: border-color 0.15s, transform 0.12s, background 0.15s;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+
+        .roster-item:hover { border-color: #3a466b; transform: translateX(2px); }
+        .roster-item.running { border-color: var(--green); background: rgba(0, 255, 102, 0.07); }
+        .roster-item.accent-cyan { border-left: 3px solid var(--cyan); }
+        .roster-item.accent-green { border-left: 3px solid var(--green); }
+        .roster-item.accent-gold { border-left: 3px solid var(--gold); }
+
+        .roster-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: var(--mono);
+            font-size: 0.78rem;
+        }
+
+        .roster-ver { font-weight: 700; color: #fff; }
+        .roster-track { font-size: 0.68rem; color: var(--muted); }
+        .roster-name { font-size: 0.88rem; font-weight: 600; }
+        .roster-desc { font-size: 0.76rem; color: var(--muted); line-height: 1.4; }
+
+        /* Right Stage */
+        .stage-wrap {
+            display: flex;
+            flex-direction: column;
+            background: #040508;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .stage-bezel-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: #0b0e16;
+            border-bottom: 1px solid var(--border);
+            font-family: var(--mono);
+            font-size: 0.76rem;
+        }
+
+        .stage-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .led {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--muted);
+        }
+
+        .led.live {
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+        }
+
+        .stage-viewport {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #101522 0%, #040508 75%);
+        }
+
+        .stage-frame-shell {
+            width: 100%;
+            height: 100%;
+            display: none;
+            background: #000;
+            border: 1px solid var(--border);
+        }
+
+        .stage-frame-shell.active { display: block; }
+        .stage-frame-shell.aspect-43 {
+            width: min(100%, calc((100vh - 110px) * 4 / 3));
+            height: min(100%, calc(100vw * 3 / 4));
+            box-shadow: 0 0 50px rgba(0, 229, 255, 0.14);
+        }
+        .stage-frame-shell.aspect-169 {
+            width: min(100%, calc((100vh - 110px) * 16 / 9));
+            height: min(100%, calc(100vw * 9 / 16));
+            box-shadow: 0 0 50px rgba(0, 255, 102, 0.14);
+        }
+
+        #stageFrame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #000;
+        }
+
+        /* Standby Attract Overlay */
+        .attract-screen {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            text-align: center;
+        }
+
+        .attract-screen.hidden { display: none; }
+
+        #radarCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.35;
+            pointer-events: none;
+        }
+
+        .attract-card {
+            position: relative;
+            z-index: 2;
+            max-width: 620px;
+            background: rgba(14, 18, 28, 0.88);
+            backdrop-filter: blur(8px);
+            border: 1px solid #28314d;
+            border-radius: 14px;
+            padding: 1.8rem;
+        }
+
+        .attract-card h2 {
+            font-family: var(--mono);
+            font-size: 1.5rem;
+            letter-spacing: 2px;
+            color: var(--cyan);
+            margin-bottom: 0.6rem;
+        }
+
+        .attract-card p {
+            color: var(--muted);
+            font-size: 0.92rem;
+            line-height: 1.5;
+            margin-bottom: 1.35rem;
+        }
+
+        .quick-boot-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 0.65rem;
+        }
+
+        .quick-boot-btn {
+            padding: 0.65rem 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--cyan);
+            background: rgba(0, 229, 255, 0.1);
+            color: var(--cyan);
+            font-family: var(--mono);
+            font-size: 0.78rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .quick-boot-btn.green { border-color: var(--green); color: var(--green); background: rgba(0, 255, 102, 0.1); }
+        .quick-boot-btn.gold { border-color: var(--gold); color: var(--gold); background: rgba(255, 182, 0, 0.1); }
+        .quick-boot-btn:hover { filter: brightness(1.25); transform: translateY(-1px); }
+
+        @media (max-width: 900px) {
+            html, body { overflow: auto; height: auto; }
+            .cockpit-shell { height: auto; min-height: 100vh; }
+            .workspace { grid-template-columns: 1fr; }
+            .rail { max-height: 320px; border-right: none; border-bottom: 1px solid var(--border); }
+            .stage-viewport { min-height: 65vh; }
+        }
+    </style>
+</head>
+<body>
+    <div class="cockpit-shell">
+        <header class="hud-bar">
+            <div class="hud-group">
+                <a href="../../index.html" class="hud-btn">← Portal</a>
+                <div class="lab-strip" title="Switch UI Architecture">
+                    <a href="../index.html">1: Command Deck</a>
+                    <a href="./cockpit.html" class="current">2: Cockpit</a>
+                    <a href="./museum.html">3: Museum</a>
+                    <a href="./fusion.html">4: Fusion</a>
+                </div>
+            </div>
+            <div class="hud-group">
+                <button id="crtBtn" class="hud-btn">CRT: OFF</button>
+            </div>
+        </header>
+
+        <div class="workspace">
+            <aside class="rail">
+                <div class="rail-head">
+                    <div class="rail-title">MISSION CONTROL // BUILDS</div>
+                    <input id="railSearch" class="rail-search" type="search" placeholder="Filter builds...">
+                    <div class="rail-tabs" id="railTabs">
+                        <button class="rail-tab active" data-track="all">ALL</button>
+                        <button class="rail-tab" data-track="dosbox">DOS</button>
+                        <button class="rail-tab" data-track="port97">'97</button>
+                        <button class="rail-tab" data-track="mmo">MMO</button>
+                    </div>
+                </div>
+                <div class="roster" id="roster"></div>
+            </aside>
+
+            <section class="stage-wrap">
+                <div class="stage-bezel-bar">
+                    <div class="stage-status">
+                        <span class="led" id="stageLed"></span>
+                        <span id="stageLabel">STAGE STANDBY // SELECT A BUILD ON THE LEFT</span>
+                    </div>
+                    <div class="hud-group">
+                        <button class="hud-btn active" data-aspect="fill">Fill</button>
+                        <button class="hud-btn" data-aspect="43">4:3 CRT</button>
+                        <button class="hud-btn" data-aspect="169">16:9</button>
+                        <button id="reloadBtn" class="hud-btn" disabled>↻ Reload</button>
+                        <button id="fsBtn" class="hud-btn" disabled>⛶ Fullscreen</button>
+                        <a id="tabBtn" class="hud-btn" href="#" target="_blank" rel="noopener" style="display:none;">↗ Tab</a>
+                        <button id="haltBtn" class="hud-btn halt" disabled>■ Halt</button>
+                    </div>
+                </div>
+
+                <div class="stage-viewport" id="stageViewport">
+                    <div class="attract-screen" id="attractScreen">
+                        <canvas id="radarCanvas"></canvas>
+                        <div class="attract-card">
+                            <h2>ARCADE COCKPIT WORKSTATION</h2>
+                            <p>Hot-swap between the 1997 MS-DOS binary, the HTML5 Vector port, and every MMO build directly on this live stage without leaving the terminal.</p>
+                            <div class="quick-boot-row" id="quickBootRow"></div>
+                        </div>
+                    </div>
+                    <div class="stage-frame-shell" id="frameShell">
+                        <iframe id="stageFrame" src="about:blank" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const HUB_BASE = new URL("../", window.location.href);
+            const resolvePath = p => new URL(p, HUB_BASE).href;
+
+            const DATA = window.TANK_ARENA_BUILDS || { tracks: [], builds: [] };
+            const TRACKS = DATA.tracks || [];
+            const BUILDS = DATA.builds || [];
+            const trackMap = Object.fromEntries(TRACKS.map(t => [t.id, t]));
+            const buildMap = Object.fromEntries(BUILDS.map(b => [b.id, b]));
+
+            let filterTrack = "all";
+            let search = "";
+            let activeId = null;
+            let aspectMode = "fill";
+
+            const rosterEl = document.getElementById("roster");
+            const stageFrame = document.getElementById("stageFrame");
+            const frameShell = document.getElementById("frameShell");
+            const attractScreen = document.getElementById("attractScreen");
+            const stageLed = document.getElementById("stageLed");
+            const stageLabel = document.getElementById("stageLabel");
+            const reloadBtn = document.getElementById("reloadBtn");
+            const fsBtn = document.getElementById("fsBtn");
+            const tabBtn = document.getElementById("tabBtn");
+            const haltBtn = document.getElementById("haltBtn");
+            const crtBtn = document.getElementById("crtBtn");
+
+            function esc(s) {
+                return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+            }
+
+            function renderQuickBoot() {
+                const row = document.getElementById("quickBootRow");
+                row.innerHTML = "";
+                TRACKS.forEach(t => {
+                    const b = BUILDS.find(x => x.track === t.id && x.latest) || BUILDS.find(x => x.track === t.id);
+                    if (!b) return;
+                    const btn = document.createElement("button");
+                    btn.className = `quick-boot-btn ${t.accent}`;
+                    btn.textContent = `▶ ${t.shortName} (${b.version})`;
+                    btn.onclick = () => bootOnStage(b.id);
+                    row.appendChild(btn);
+                });
+            }
+
+            function renderRoster() {
+                const q = search.trim().toLowerCase();
+                const list = BUILDS.filter(b => {
+                    if (filterTrack !== "all" && b.track !== filterTrack) return false;
+                    if (!q) return true;
+                    return [b.version, b.title, b.desc, b.era].join(" ").toLowerCase().includes(q);
+                });
+
+                rosterEl.innerHTML = "";
+                list.forEach(b => {
+                    const t = trackMap[b.track] || { shortName: b.track, accent: "cyan" };
+                    const item = document.createElement("div");
+                    item.className = `roster-item accent-${t.accent} ${b.id === activeId ? "running" : ""}`;
+                    item.innerHTML = `
+                        <div class="roster-top">
+                            <span class="roster-ver">${esc(b.version)}</span>
+                            <span class="roster-track">${esc(t.shortName)} · ${esc(b.status.toUpperCase())}</span>
+                        </div>
+                        <div class="roster-name">${esc(b.title)}</div>
+                        <div class="roster-desc">${esc(b.desc)}</div>
+                    `;
+                    item.onclick = () => bootOnStage(b.id);
+                    rosterEl.appendChild(item);
+                });
+            }
+
+            function bootOnStage(id) {
+                const b = buildMap[id];
+                if (!b || b.status === "upcoming") return;
+                const url = resolvePath(b.path);
+                activeId = id;
+
+                attractScreen.classList.add("hidden");
+                frameShell.classList.add("active");
+                applyAspect();
+
+                stageFrame.src = "about:blank";
+                setTimeout(() => {
+                    stageFrame.src = url;
+                    stageFrame.onload = () => { try { stageFrame.contentWindow.focus(); } catch (_) {} };
+                }, 25);
+
+                stageLed.classList.add("live");
+                stageLabel.textContent = `ACTIVE // ${(trackMap[b.track]?.shortName || b.track).toUpperCase()} · ${b.version} — ${b.title}`;
+                reloadBtn.disabled = false;
+                fsBtn.disabled = false;
+                haltBtn.disabled = false;
+                tabBtn.style.display = "inline-flex";
+                tabBtn.href = url;
+                renderRoster();
+            }
+
+            function haltStage() {
+                if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+                stageFrame.src = "about:blank";
+                frameShell.classList.remove("active");
+                attractScreen.classList.remove("hidden");
+                activeId = null;
+                stageLed.classList.remove("live");
+                stageLabel.textContent = "STAGE STANDBY // SELECT A BUILD ON THE LEFT";
+                reloadBtn.disabled = true;
+                fsBtn.disabled = true;
+                haltBtn.disabled = true;
+                tabBtn.style.display = "none";
+                renderRoster();
+            }
+
+            function applyAspect() {
+                frameShell.classList.remove("aspect-43", "aspect-169");
+                if (aspectMode === "43") frameShell.classList.add("aspect-43");
+                if (aspectMode === "169") frameShell.classList.add("aspect-169");
+            }
+
+            document.getElementById("railTabs").addEventListener("click", e => {
+                const btn = e.target.closest("[data-track]");
+                if (!btn) return;
+                filterTrack = btn.dataset.track;
+                document.querySelectorAll(".rail-tab").forEach(x => x.classList.toggle("active", x === btn));
+                renderRoster();
+            });
+
+            document.getElementById("railSearch").addEventListener("input", e => {
+                search = e.target.value;
+                renderRoster();
+            });
+
+            document.querySelectorAll("[data-aspect]").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    aspectMode = btn.dataset.aspect;
+                    document.querySelectorAll("[data-aspect]").forEach(x => x.classList.toggle("active", x === btn));
+                    applyAspect();
+                });
+            });
+
+            reloadBtn.onclick = () => activeId && bootOnStage(activeId);
+            haltBtn.onclick = haltStage;
+            fsBtn.onclick = () => {
+                const el = document.getElementById("stageViewport");
+                document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : el.requestFullscreen?.().catch(() => {});
+            };
+
+            crtBtn.onclick = () => {
+                const on = !document.body.classList.contains("crt-active");
+                document.body.classList.toggle("crt-active", on);
+                crtBtn.classList.toggle("active", on);
+                crtBtn.textContent = `CRT: ${on ? "ON" : "OFF"}`;
+            };
+
+            // Tactical Radar Canvas Animation for Standby Attract Screen
+            const canvas = document.getElementById("radarCanvas");
+            const ctx = canvas.getContext("2d");
+            let angle = 0;
+            function drawRadar() {
+                const w = canvas.width = canvas.offsetWidth || 800;
+                const h = canvas.height = canvas.offsetHeight || 500;
+                const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.42;
+
+                ctx.clearRect(0, 0, w, h);
+                ctx.strokeStyle = "rgba(0, 229, 255, 0.25)";
+                ctx.lineWidth = 1;
+                [0.33, 0.66, 1].forEach(k => {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r * k, 0, Math.PI * 2);
+                    ctx.stroke();
+                });
+                ctx.beginPath();
+                ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+                ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+                ctx.stroke();
+
+                const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+                grad.addColorStop(0, "rgba(0, 255, 102, 0.28)");
+                grad.addColorStop(1, "rgba(0, 229, 255, 0.02)");
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.arc(cx, cy, r, angle - 0.45, angle);
+                ctx.closePath();
+                ctx.fill();
+
+                angle = (angle + 0.015) % (Math.PI * 2);
+                if (!attractScreen.classList.contains("hidden")) {
+                    requestAnimationFrame(drawRadar);
+                }
+            }
+
+            renderQuickBoot();
+            renderRoster();
+            drawRadar();
+        })();
+    </script>
+</body>
+</html>

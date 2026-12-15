@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Webcam-Toy // 5-Pack Arcade Hub</title>
+  <style>
+    :root {
+      --hub-cyan: #3ee8ff;
+      --hub-blue: #0077d6;
+      --hub-magenta: #e639ff;
+      --hub-gold: #ffe047;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0d1d42 0%, #030612 100%);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 0 70px rgba(62, 232, 255, 0.28), 0 0 0 2px rgba(62, 232, 255, 0.4);
+      border-radius: 12px;
+      overflow: hidden;
+      background: #040918;
+    }
+
+    canvas#hubCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      touch-action: none;
+    }
+
+    video#webcamVideo {
+      display: none;
+    }
+
+    #hubControls {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .hub-btn {
+      background: rgba(7, 20, 48, 0.85);
+      border: 1.5px solid rgba(62, 232, 255, 0.72);
+      color: #e6fbff;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      text-decoration: none;
+      backdrop-filter: blur(5px);
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .hub-btn:hover {
+      background: rgba(18, 72, 140, 0.95);
+      box-shadow: 0 0 14px rgba(62, 232, 255, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .hub-btn.primary {
+      background: linear-gradient(180deg, #62f0ff 0%, #0082e6 100%);
+      color: #031529;
+      border-color: #cefaff;
+    }
+
+    .hub-btn.active {
+      background: rgba(62, 232, 255, 0.92);
+      color: #031529;
+    }
+
+    #camToast {
+      position: absolute;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(6, 16, 40, 0.85);
+      border: 1px solid rgba(62, 232, 255, 0.45);
+      border-radius: 999px;
+      padding: 6px 16px;
+      font-size: 12px;
+      color: #b5efff;
+      z-index: 20;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <video id="webcamVideo" playsinline autoplay muted></video>
+      <canvas id="hubCanvas" width="1280" height="720"></canvas>
+
+      <div id="hubControls">
+        <a href="../index.html" class="hub-btn" title="Return to Retro Arcade Portal">&larr; Arcade Portal</a>
+        <button id="btnEnableCam" class="hub-btn primary">Enable Webcam Menu</button>
+        <button id="btnMotionView" class="hub-btn">Motion View</button>
+        <button id="btnMute" class="hub-btn">SFX: ON</button>
+      </div>
+
+      <div id="camToast">
+        Click any tile, press keys <strong>1–5</strong>, or enable webcam &amp; wave over a tile to launch!
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================================
+       * 1. 5-PACK CATALOG DEFINITION (Resolved relative to /webcam-toy/)
+       * ========================================================================= */
+      const CONFIG = {
+        WIDTH: 1280,
+        HEIGHT: 720,
+        ANALYSIS_W: 160,
+        ANALYSIS_H: 90,
+        DWELL_SECONDS: 1.05,
+        GAMES: [
+          {
+            id: "firework-frenzy",
+            key: "1",
+            title: "Firework Frenzy",
+            subtitle: "Chain & Detonate",
+            url: "../firework-frenzy/index.html",
+            storageKey: "eyetoy_rocket_rumble_highscore_v1",
+            accent: "#1be7ff",
+            accent2: "#ff38c7",
+            cx: 255,
+            cy: 265,
+            desc: "Mark matching rockets & slam corner TNT plungers!"
+          },
+          {
+            id: "martial-arts",
+            key: "2",
+            title: "Martial Arts",
+            subtitle: "Dojo Wave Defense",
+            url: "../martial-arts/index.html",
+            storageKey: "eyetoy_martial_arts_highscore_v1",
+            accent: "#ffcf33",
+            accent2: "#ff4726",
+            cx: 640,
+            cy: 265,
+            desc: "Chop pagoda ninjas, snap wood boards & fight the Warlord!"
+          },
+          {
+            id: "window-wash",
+            key: "3",
+            title: "Window Wash",
+            subtitle: "Skyscraper Scrub",
+            url: "../window-wash/index.html",
+            storageKey: "eyetoy_window_wash_highscore_v1",
+            accent: "#4ff2ff",
+            accent2: "#ffe047",
+            cx: 1025,
+            cy: 265,
+            desc: "Wipe away soap suds, swat seagulls & clear every floor!"
+          },
+          {
+            id: "fruit-slash",
+            key: "4",
+            title: "Fruit Slash",
+            subtitle: "Katana Blitz",
+            url: "../fruit-slash/index.html",
+            storageKey: "eyetoy_fruit_slash_highscore_v1",
+            accent: "#8eff47",
+            accent2: "#ff8c1a",
+            cx: 430,
+            cy: 505,
+            desc: "Slice flying fruit into halves, trigger Frenzy & dodge bombs!"
+          },
+          {
+            id: "beat-strike",
+            key: "5",
+            title: "Beat Strike",
+            subtitle: "Synth Rhythm Club",
+            url: "../beat-strike/index.html",
+            storageKey: "eyetoy_beat_strike_highscore_v1",
+            accent: "#ff38d4",
+            accent2: "#24f0ff",
+            cx: 850,
+            cy: 505,
+            desc: "Strike glowing peripheral rings in sync with the synth beat!"
+          }
+        ]
+      };
+
+      /* =========================================================================
+       * 2. PROCEDURAL MENU WEB AUDIO ENGINE
+       * ========================================================================= */
+      class MenuAudio {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.lastTickAt = 0;
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        playHoverBlip() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(660, now);
+          osc.frequency.exponentialRampToValueAtTime(920, now + 0.06);
+          g.gain.setValueAtTime(0.08, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        }
+
+        playChargeTick(progress) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastTickAt < 0.14) return;
+          this.lastTickAt = now;
+
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(480 + progress * 640, now);
+          g.gain.setValueAtTime(0.07, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+
+        playLaunchWarp() {
+          if (this.muted || !this.ctx) return;
+          const freqs = [523.25, 659.25, 783.99, 1046.5];
+          freqs.forEach((f, idx) => {
+            const now = this.ctx.currentTime + idx * 0.045;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.14, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          });
+        }
+      }
+
+      /* =========================================================================
+       * 3. LIGHTWEIGHT MIRROR & MOTION DETECTOR FOR HUB NAVIGATION
+       * ========================================================================= */
+      class HubVision {
+        constructor(videoEl) {
+          this.video = videoEl;
+          this.hasCamera = false;
+          this.debugMotion = false;
+
+          this.aCanvas = document.createElement("canvas");
+          this.aCanvas.width = CONFIG.ANALYSIS_W;
+          this.aCanvas.height = CONFIG.ANALYSIS_H;
+          this.aCtx = this.aCanvas.getContext("2d", { willReadFrequently: true });
+          this.prevLuma = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.motionGrid = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.hasPrev = false;
+        }
+
+        async startCamera() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Webcam API unavailable.");
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+            audio: false
+          });
+          this.video.srcObject = stream;
+          await this.video.play();
+          this.hasCamera = true;
+          this.hasPrev = false;
+        }
+
+        update() {
+          const aw = CONFIG.ANALYSIS_W;
+          const ah = CONFIG.ANALYSIS_H;
+          for (let i = 0; i < this.motionGrid.length; i++) {
+            this.motionGrid[i] *= 0.45;
+          }
+          if (!this.hasCamera || this.video.readyState < 2) return;
+
+          this.aCtx.save();
+          this.aCtx.translate(aw, 0);
+          this.aCtx.scale(-1, 1);
+          this.aCtx.drawImage(this.video, 0, 0, aw, ah);
+          this.aCtx.restore();
+
+          const data = this.aCtx.getImageData(0, 0, aw, ah).data;
+          const thresh = 25;
+          if (this.hasPrev) {
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+              const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              const diff = Math.abs(luma - this.prevLuma[p]);
+              if (diff > thresh) {
+                this.motionGrid[p] = Math.min(1, (diff - thresh) / 40 + 0.4);
+              }
+              this.prevLuma[p] = luma;
+            }
+          } else {
+            for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+              this.prevLuma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            }
+            this.hasPrev = true;
+          }
+        }
+
+        sampleCircleMotion(cx, cy, radius) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = Math.max(1, radius * sx);
+
+          const minX = Math.max(0, Math.floor(gx - gr));
+          const maxX = Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr));
+          const minY = Math.max(0, Math.floor(gy - gr));
+          const maxY = Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr));
+
+          let total = 0;
+          let count = 0;
+          const r2 = gr * gr;
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= r2) {
+                total += this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+                count++;
+              }
+            }
+          }
+          return count > 0 ? total / count : 0;
+        }
+
+        renderMirror(ctx) {
+          if (!this.hasCamera || this.video.readyState < 2) return;
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH, 0);
+          ctx.scale(-1, 1);
+          ctx.filter = "contrast(1.14) brightness(0.68) saturate(0.95)";
+          ctx.globalAlpha = 0.82;
+          ctx.drawImage(this.video, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          ctx.restore();
+          ctx.filter = "none";
+
+          const vig = ctx.createRadialGradient(
+            CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.52, CONFIG.HEIGHT * 0.18,
+            CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, CONFIG.WIDTH * 0.68
+          );
+          vig.addColorStop(0, "rgba(6, 14, 38, 0.2)");
+          vig.addColorStop(0.7, "rgba(6, 14, 38, 0.55)");
+          vig.addColorStop(1, "rgba(2, 6, 18, 0.88)");
+          ctx.fillStyle = vig;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+        }
+
+        renderDebug(ctx) {
+          if (!this.debugMotion) return;
+          const cw = CONFIG.WIDTH / CONFIG.ANALYSIS_W;
+          const ch = CONFIG.HEIGHT / CONFIG.ANALYSIS_H;
+          ctx.save();
+          for (let y = 0; y < CONFIG.ANALYSIS_H; y++) {
+            for (let x = 0; x < CONFIG.ANALYSIS_W; x++) {
+              const v = this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+              if (v > 0.12) {
+                ctx.fillStyle = `rgba(62, 232, 255, ${v * 0.55})`;
+                ctx.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 4. ARCADE HUB CONTROLLER
+       * ========================================================================= */
+      class ArcadeHub {
+        constructor() {
+          this.canvas = document.getElementById("hubCanvas");
+          this.ctx = this.canvas.getContext("2d");
+          this.video = document.getElementById("webcamVideo");
+          this.toast = document.getElementById("camToast");
+
+          this.audio = new MenuAudio();
+          this.vision = new HubVision(this.video);
+
+          this.games = CONFIG.GAMES.map((g) => ({
+            ...g,
+            highScore: Number(localStorage.getItem(g.storageKey) || 0),
+            charge: 0,
+            hoverScale: 1,
+            w: 310,
+            h: 175
+          }));
+          this.totalCareerScore = this.games.reduce((acc, g) => acc + g.highScore, 0);
+
+          this.hoveredIndex = -1;
+          this.selectedIndex = 0;
+          this.launchingGame = null;
+          this.launchFlash = 0;
+
+          this.orbs = Array.from({ length: 40 }, () => ({
+            x: Math.random() * CONFIG.WIDTH,
+            y: Math.random() * CONFIG.HEIGHT,
+            r: 1.5 + Math.random() * 4,
+            vy: -(12 + Math.random() * 22),
+            alpha: 0.15 + Math.random() * 0.4
+          }));
+
+          this.lastTime = performance.now();
+          this._bindEvents();
+          this._loop(this.lastTime);
+        }
+
+        _bindEvents() {
+          const btnEnableCam = document.getElementById("btnEnableCam");
+          const btnMotionView = document.getElementById("btnMotionView");
+          const btnMute = document.getElementById("btnMute");
+
+          btnEnableCam.addEventListener("click", async () => {
+            this.audio.init();
+            btnEnableCam.textContent = "Connecting Camera...";
+            try {
+              await this.vision.startCamera();
+              btnEnableCam.textContent = "Webcam Active";
+              btnEnableCam.classList.remove("primary");
+              btnEnableCam.classList.add("active");
+              this.toast.innerHTML = "Wave your hand over any game bubble for <strong>1 second</strong> to launch — or click directly!";
+              this.audio.playHoverBlip();
+            } catch (err) {
+              btnEnableCam.textContent = "Webcam Unavailable";
+              this.toast.textContent = "Camera blocked/unavailable (" + err.message + ") — click any tile or press 1–5!";
+            }
+          });
+
+          btnMotionView.addEventListener("click", () => {
+            this.vision.debugMotion = !this.vision.debugMotion;
+            btnMotionView.classList.toggle("active", this.vision.debugMotion);
+          });
+
+          btnMute.addEventListener("click", () => {
+            this.audio.init();
+            const m = this.audio.toggleMute();
+            btnMute.textContent = m ? "SFX: OFF" : "SFX: ON";
+          });
+
+          const mapPointer = (cx, cy) => {
+            const rect = this.canvas.getBoundingClientRect();
+            return {
+              x: ((cx - rect.left) / rect.width) * CONFIG.WIDTH,
+              y: ((cy - rect.top) / rect.height) * CONFIG.HEIGHT
+            };
+          };
+
+          const hitTestTile = (px, py) => {
+            for (let i = 0; i < this.games.length; i++) {
+              const g = this.games[i];
+              if (Math.abs(px - g.cx) <= g.w / 2 && Math.abs(py - g.cy) <= g.h / 2) {
+                return i;
+              }
+            }
+            return -1;
+          };
+
+          this.canvas.addEventListener("pointermove", (e) => {
+            const p = mapPointer(e.clientX, e.clientY);
+            const idx = hitTestTile(p.x, p.y);
+            if (idx !== this.hoveredIndex) {
+              this.hoveredIndex = idx;
+              if (idx !== -1) {
+                this.selectedIndex = idx;
+                this.audio.init();
+                this.audio.playHoverBlip();
+              }
+            }
+          });
+
+          this.canvas.addEventListener("pointerdown", (e) => {
+            this.audio.init();
+            const p = mapPointer(e.clientX, e.clientY);
+            const idx = hitTestTile(p.x, p.y);
+            if (idx !== -1) {
+              this._launchGame(this.games[idx]);
+            }
+          });
+
+          window.addEventListener("keydown", (e) => {
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+              e.preventDefault();
+            }
+            this.audio.init();
+            const num = Number(e.key);
+            if (num >= 1 && num <= 5) {
+              this._launchGame(this.games[num - 1]);
+              return;
+            }
+            if (e.code === "ArrowRight" || e.code === "ArrowDown") {
+              this.selectedIndex = (this.selectedIndex + 1) % this.games.length;
+              this.audio.playHoverBlip();
+            } else if (e.code === "ArrowLeft" || e.code === "ArrowUp") {
+              this.selectedIndex = (this.selectedIndex - 1 + this.games.length) % this.games.length;
+              this.audio.playHoverBlip();
+            } else if (e.code === "Enter" || e.code === "Space") {
+              this._launchGame(this.games[this.selectedIndex]);
+            }
+          });
+        }
+
+        _launchGame(game) {
+          if (this.launchingGame) return;
+          this.launchingGame = game;
+          this.launchFlash = 1.0;
+          this.audio.playLaunchWarp();
+          this.toast.textContent = `Launching ${game.title}...`;
+          setTimeout(() => {
+            window.location.href = game.url;
+          }, 260);
+        }
+
+        _update(dt) {
+          this.vision.update();
+
+          for (const o of this.orbs) {
+            o.y += o.vy * dt;
+            if (o.y < -15) {
+              o.y = CONFIG.HEIGHT + 15;
+              o.x = Math.random() * CONFIG.WIDTH;
+            }
+          }
+
+          if (this.launchingGame) {
+            this.launchFlash = Math.min(1, this.launchFlash + dt * 3);
+            return;
+          }
+
+          for (let i = 0; i < this.games.length; i++) {
+            const g = this.games[i];
+            const isMouseHover = this.hoveredIndex === i || this.selectedIndex === i;
+
+            const motion = this.vision.hasCamera ? this.vision.sampleCircleMotion(g.cx, g.cy, 88) : 0;
+            if (motion > 0.14) {
+              g.charge = Math.min(1, g.charge + dt / CONFIG.DWELL_SECONDS);
+              this.audio.playChargeTick(g.charge);
+              if (g.charge >= 1) {
+                this._launchGame(g);
+                return;
+              }
+            } else {
+              g.charge = Math.max(0, g.charge - dt * 0.9);
+            }
+
+            const targetScale = (isMouseHover || g.charge > 0.05) ? 1.055 : 1.0;
+            g.hoverScale += (targetScale - g.hoverScale) * Math.min(1, dt * 12);
+          }
+        }
+
+        _render(now) {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          const bg = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+          bg.addColorStop(0, "#050b21");
+          bg.addColorStop(0.55, "#0b1a42");
+          bg.addColorStop(1, "#071029");
+          ctx.fillStyle = bg;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          this.vision.renderMirror(ctx);
+
+          ctx.save();
+          for (const o of this.orbs) {
+            ctx.globalAlpha = o.alpha;
+            ctx.fillStyle = "#7beeff";
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          this.vision.renderDebug(ctx);
+          this._drawHeader(ctx);
+
+          for (let i = 0; i < this.games.length; i++) {
+            this._drawGameTile(ctx, this.games[i], i, now);
+          }
+
+          const activeGame = this.hoveredIndex !== -1 ? this.games[this.hoveredIndex] : this.games[this.selectedIndex];
+          if (activeGame) {
+            ctx.save();
+            ctx.font = "700 15px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = activeGame.accent;
+            ctx.fillText(`${activeGame.title}: ${activeGame.desc}`, CONFIG.WIDTH / 2, 650);
+            ctx.restore();
+          }
+
+          if (this.launchingGame) {
+            ctx.save();
+            ctx.fillStyle = `rgba(180, 248, 255, ${this.launchFlash * 0.75})`;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+          }
+        }
+
+        _drawHeader(ctx) {
+          ctx.save();
+          const barGrad = ctx.createLinearGradient(0, 0, 0, 86);
+          barGrad.addColorStop(0, "rgba(12, 28, 66, 0.94)");
+          barGrad.addColorStop(1, "rgba(6, 15, 38, 0.78)");
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, 88);
+
+          ctx.strokeStyle = "rgba(62, 232, 255, 0.6)";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 88);
+          ctx.lineTo(CONFIG.WIDTH, 88);
+          ctx.stroke();
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#52f0ff";
+          ctx.font = "900 13px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("WEBCAM-TOY CORE ENGINE • 5-PACK COLLECTION", 26, 28);
+
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "900 32px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("SELECT AN EXPERIENCE", 26, 66);
+
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#95c7f5";
+          ctx.font = "700 11px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("ARCADE CAREER TOTAL", CONFIG.WIDTH / 2, 26);
+
+          ctx.fillStyle = "#ffe047";
+          ctx.font = "900 28px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText(this.totalCareerScore.toLocaleString(), CONFIG.WIDTH / 2, 60);
+          ctx.restore();
+        }
+
+        _drawGameTile(ctx, g, idx, now) {
+          const isFocus = this.hoveredIndex === idx || this.selectedIndex === idx || g.charge > 0.05;
+
+          ctx.save();
+          ctx.translate(g.cx, g.cy);
+          ctx.scale(g.hoverScale, g.hoverScale);
+
+          const hw = g.w / 2;
+          const hh = g.h / 2;
+
+          if (isFocus) {
+            ctx.shadowColor = g.accent;
+            ctx.shadowBlur = 24;
+          }
+
+          const cardGrad = ctx.createLinearGradient(0, -hh, 0, hh);
+          cardGrad.addColorStop(0, "rgba(18, 36, 78, 0.9)");
+          cardGrad.addColorStop(1, "rgba(7, 15, 38, 0.94)");
+          ctx.fillStyle = cardGrad;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, g.w, g.h, 20);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.lineWidth = isFocus ? 3.5 : 2;
+          ctx.strokeStyle = isFocus ? g.accent : "rgba(130, 175, 225, 0.45)";
+          ctx.stroke();
+
+          const trimGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
+          trimGrad.addColorStop(0, g.accent);
+          trimGrad.addColorStop(1, g.accent2);
+          ctx.fillStyle = trimGrad;
+          ctx.beginPath();
+          ctx.roundRect(-hw + 10, -hh + 8, g.w - 20, 8, 4);
+          ctx.fill();
+
+          ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+          ctx.beginPath();
+          ctx.roundRect(-hw + 14, -hh + 24, 26, 24, 6);
+          ctx.fill();
+          ctx.fillStyle = g.accent;
+          ctx.font = "900 13px 'Segoe UI', Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(g.key, -hw + 27, -hh + 36);
+
+          this._drawTileIcon(ctx, g.id, -hw + 62, 6, g.accent, g.accent2, now);
+
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "900 21px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText(g.title, -hw + 108, -22);
+
+          ctx.fillStyle = g.accent;
+          ctx.font = "700 13px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText(g.subtitle.toUpperCase(), -hw + 108, 4);
+
+          ctx.fillStyle = "rgba(4, 10, 26, 0.78)";
+          ctx.beginPath();
+          ctx.roundRect(-hw + 108, 22, 182, 30, 8);
+          ctx.fill();
+          ctx.fillStyle = "#95b8e0";
+          ctx.font = "700 11px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("BEST:", -hw + 118, 37);
+
+          ctx.textAlign = "right";
+          ctx.fillStyle = g.highScore > 0 ? "#ffe047" : "#6f86a6";
+          ctx.font = "900 15px 'Segoe UI', Arial, sans-serif";
+          ctx.fillText(g.highScore > 0 ? g.highScore.toLocaleString() : "---", hw - 26, 37);
+
+          if (g.charge > 0.02) {
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.2)";
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(0, 0, 62, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = g.accent;
+            ctx.lineWidth = 7;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(0, 0, 62, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * g.charge);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        _drawTileIcon(ctx, id, x, y, c1, c2, now) {
+          ctx.save();
+          ctx.translate(x, y);
+
+          ctx.fillStyle = "rgba(4, 12, 32, 0.85)";
+          ctx.strokeStyle = c1;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (id === "firework-frenzy") {
+            ctx.strokeStyle = c2;
+            ctx.lineWidth = 2.5;
+            for (let i = 0; i < 8; i++) {
+              const a = (i * Math.PI) / 4 + now * 0.002;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+              ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21);
+              ctx.stroke();
+            }
+            ctx.fillStyle = c1;
+            ctx.beginPath();
+            ctx.arc(0, 0, 7, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (id === "martial-arts") {
+            ctx.fillStyle = c1;
+            ctx.strokeStyle = c2;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+              const rad = i % 2 === 0 ? 22 : 10;
+              const a = (i * Math.PI) / 5 - Math.PI / 2;
+              if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (id === "window-wash") {
+            ctx.strokeStyle = c1;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(-14, -14, 28, 28);
+            ctx.beginPath();
+            ctx.moveTo(0, -14); ctx.lineTo(0, 14);
+            ctx.moveTo(-14, 0); ctx.lineTo(14, 0);
+            ctx.stroke();
+            ctx.fillStyle = c2;
+            ctx.beginPath();
+            ctx.arc(11, -11, 6, 0, Math.PI * 2);
+            ctx.arc(-10, 10, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (id === "fruit-slash") {
+            ctx.fillStyle = "#1f8f2e";
+            ctx.beginPath();
+            ctx.arc(-2, 4, 17, 0, Math.PI);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ff3651";
+            ctx.beginPath();
+            ctx.arc(-2, 4, 13, 0, Math.PI);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-20, 14);
+            ctx.lineTo(20, -14);
+            ctx.stroke();
+          } else if (id === "beat-strike") {
+            ctx.strokeStyle = c1;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.strokeStyle = c2;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 11, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        _loop(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+          this.lastTime = now;
+
+          this._update(dt);
+          this._render(now);
+
+          requestAnimationFrame((t) => this._loop(t));
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        new ArcadeHub();
+      });
+    })();
+  </script>
+</body>
+</html>

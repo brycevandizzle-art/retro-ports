@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Arena // Angle 4: Fusion Deck</title>
+    <script src="../builds.js"></script>
+    <style>
+        :root {
+            --bg: #07090f;
+            --card: #101421;
+            --card-2: #161b2d;
+            --border: #212840;
+            --cyan: #00e5ff;
+            --green: #00ff66;
+            --gold: #ffb600;
+            --neon: #bf55ec;
+            --red: #ff4455;
+            --text: #f0f4f8;
+            --muted: #828da8;
+            --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            --sans: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--bg);
+            background-image:
+                radial-gradient(circle at 15% 10%, rgba(0, 229, 255, 0.07), transparent 35%),
+                radial-gradient(circle at 85% 15%, rgba(255, 182, 0, 0.07), transparent 35%),
+                linear-gradient(rgba(33, 40, 64, 0.35) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(33, 40, 64, 0.35) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+            color: var(--text);
+            font-family: var(--sans);
+            min-height: 100vh;
+        }
+
+        body.crt-active::after {
+            content: "";
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 999;
+            background:
+                linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+                linear-gradient(90deg, rgba(255, 0, 0, 0.04), rgba(0, 255, 0, 0.015), rgba(0, 0, 255, 0.04));
+            background-size: 100% 4px, 6px 100%;
+        }
+
+        .topbar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: rgba(7, 9, 15, 0.88);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .topbar-inner {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 0.65rem 1.15rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.65rem;
+        }
+
+        .row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.4rem 0.72rem;
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--card);
+            color: var(--text);
+            font-family: var(--mono);
+            font-size: 0.76rem;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+        .btn.active { border-color: var(--green); color: var(--green); background: rgba(0, 255, 102, 0.09); }
+        .btn.split-on { border-color: var(--neon); color: #e2a4ff; background: rgba(191, 85, 236, 0.14); }
+        .btn.halt { border-color: rgba(255, 68, 85, 0.6); color: #ff828e; }
+        .btn.halt:hover { background: var(--red); color: #fff; }
+
+        .lab-strip {
+            display: inline-flex;
+            border: 1px solid var(--border);
+            border-radius: 7px;
+            overflow: hidden;
+            font-family: var(--mono);
+        }
+        .lab-strip a {
+            padding: 0.38rem 0.6rem;
+            color: var(--muted);
+            text-decoration: none;
+            font-size: 0.72rem;
+            border-right: 1px solid var(--border);
+        }
+        .lab-strip a:last-child { border-right: none; }
+        .lab-strip a.current { color: #e2a4ff; background: rgba(191, 85, 236, 0.16); font-weight: 700; }
+
+        .wrap {
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: 1.5rem 1.15rem 4rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        /* Quick 3-Track Bar */
+        .track-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 1rem;
+        }
+
+        .track-mini {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+        .track-mini.cyan { border-top: 3px solid var(--cyan); }
+        .track-mini.green { border-top: 3px solid var(--green); }
+        .track-mini.gold { border-top: 3px solid var(--gold); }
+
+        .track-mini-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 700;
+        }
+
+        .track-mini p {
+            font-size: 0.83rem;
+            color: var(--muted);
+        }
+
+        .track-mini-actions {
+            display: flex;
+            gap: 0.45rem;
+            margin-top: auto;
+            flex-wrap: wrap;
+        }
+
+        /* Live Stage Deck (Single or Split Compare) */
+        .stage-deck {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            overflow: hidden;
+        }
+
+        .stage-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.65rem;
+            padding: 0.7rem 1rem;
+            background: var(--card-2);
+            border-bottom: 1px solid var(--border);
+            font-family: var(--mono);
+            font-size: 0.78rem;
+        }
+
+        .viewports {
+            display: grid;
+            grid-template-columns: 1fr;
+            background: #030407;
+        }
+
+        .viewports.dual {
+            grid-template-columns: 1fr 1fr;
+            gap: 2px;
+            background: var(--border);
+        }
+
+        .pane {
+            display: flex;
+            flex-direction: column;
+            min-height: 520px;
+            background: #05070c;
+        }
+
+        .pane.hidden { display: none; }
+
+        .pane-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.45rem 0.75rem;
+            background: #0b0e18;
+            border-bottom: 1px solid var(--border);
+            font-family: var(--mono);
+            font-size: 0.74rem;
+        }
+
+        .pane-bar select {
+            background: #121728;
+            color: var(--text);
+            border: 1px solid #293250;
+            border-radius: 5px;
+            padding: 0.25rem 0.5rem;
+            font-family: var(--mono);
+            font-size: 0.74rem;
+            max-width: 240px;
+        }
+
+        .pane iframe {
+            width: 100%;
+            flex: 1;
+            border: none;
+            background: #000;
+        }
+
+        /* Build Timeline Grid */
+        .timeline-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+
+        .timeline-head h2 {
+            font-family: var(--mono);
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+        }
+
+        .timeline-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+            gap: 0.9rem;
+        }
+
+        .b-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 11px;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.55rem;
+        }
+        .b-card.cyan { border-left: 3px solid var(--cyan); }
+        .b-card.green { border-left: 3px solid var(--green); }
+        .b-card.gold { border-left: 3px solid var(--gold); }
+
+        .b-top {
+            display: flex;
+            justify-content: space-between;
+            font-family: var(--mono);
+            font-size: 0.85rem;
+            font-weight: 700;
+        }
+
+        .b-desc { font-size: 0.82rem; color: var(--muted); flex-grow: 1; }
+
+        @media (max-width: 960px) {
+            .viewports.dual { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div class="row">
+                <a href="../../index.html" class="btn">← Portal</a>
+                <div class="lab-strip">
+                    <a href="../index.html">1: Command Deck</a>
+                    <a href="./cockpit.html">2: Cockpit</a>
+                    <a href="./museum.html">3: Museum</a>
+                    <a href="./fusion.html" class="current">4: Fusion</a>
+                </div>
+            </div>
+            <div class="row">
+                <button id="splitBtn" class="btn">⧉ Dual Compare: OFF</button>
+                <button id="crtBtn" class="btn">CRT: OFF</button>
+            </div>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section class="track-strip" id="trackStrip"></section>
+
+        <section class="stage-deck" id="stageDeck">
+            <div class="stage-toolbar">
+                <span>FUSION LIVE STAGE // LOAD ANY EDITION OR COMPARE TWO SIDE-BY-SIDE</span>
+                <div class="row">
+                    <button id="fsStageBtn" class="btn">⛶ Fullscreen Deck</button>
+                    <button id="haltAllBtn" class="btn halt">■ Halt All</button>
+                </div>
+            </div>
+            <div class="viewports" id="viewports">
+                <div class="pane" id="paneA">
+                    <div class="pane-bar">
+                        <span>SLOT A:</span>
+                        <select id="selectA"></select>
+                        <div class="row">
+                            <button class="btn" id="bootA">▶ Load</button>
+                            <a class="btn" id="tabA" href="#" target="_blank" rel="noopener">↗</a>
+                        </div>
+                    </div>
+                    <iframe id="frameA" src="about:blank" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>
+                </div>
+
+                <div class="pane hidden" id="paneB">
+                    <div class="pane-bar">
+                        <span>SLOT B:</span>
+                        <select id="selectB"></select>
+                        <div class="row">
+                            <button class="btn" id="bootB">▶ Load</button>
+                            <a class="btn" id="tabB" href="#" target="_blank" rel="noopener">↗</a>
+                        </div>
+                    </div>
+                    <iframe id="frameB" src="about:blank" allow="fullscreen; autoplay; gamepad; clipboard-read; clipboard-write"></iframe>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <div class="timeline-head" style="margin-bottom:0.85rem;">
+                <h2>Manifest Lineage (Shared with Angle 1)</h2>
+                <span style="font-family:var(--mono); font-size:0.75rem; color:var(--muted);" id="countLabel"></span>
+            </div>
+            <div class="timeline-grid" id="timelineGrid"></div>
+        </section>
+    </main>
+
+    <script>
+        (function () {
+            const HUB_BASE = new URL("../", window.location.href);
+            const resolvePath = p => new URL(p, HUB_BASE).href;
+
+            const DATA = window.TANK_ARENA_BUILDS || { tracks: [], builds: [] };
+            const TRACKS = DATA.tracks || [];
+            const BUILDS = DATA.builds || [];
+            const trackMap = Object.fromEntries(TRACKS.map(t => [t.id, t]));
+            const buildMap = Object.fromEntries(BUILDS.map(b => [b.id, b]));
+
+            const selectA = document.getElementById("selectA");
+            const selectB = document.getElementById("selectB");
+            const frameA = document.getElementById("frameA");
+            const frameB = document.getElementById("frameB");
+            const tabA = document.getElementById("tabA");
+            const tabB = document.getElementById("tabB");
+            const viewports = document.getElementById("viewports");
+            const paneB = document.getElementById("paneB");
+            const splitBtn = document.getElementById("splitBtn");
+            const crtBtn = document.getElementById("crtBtn");
+
+            let dualMode = false;
+
+            function esc(s) {
+                return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+            }
+
+            function populateSelect(sel, defaultId) {
+                sel.innerHTML = BUILDS
+                    .filter(b => b.status !== "upcoming")
+                    .map(b => `<option value="${esc(b.id)}" ${b.id === defaultId ? "selected" : ""}>${esc(b.version)} — ${esc(b.title)}</option>`)
+                    .join("");
+            }
+
+            function loadSlot(slot, buildId) {
+                const b = buildMap[buildId];
+                if (!b || b.status === "upcoming") return;
+                const url = resolvePath(b.path);
+                const sel = slot === "A" ? selectA : selectB;
+                const frm = slot === "A" ? frameA : frameB;
+                const tab = slot === "A" ? tabA : tabB;
+
+                sel.value = buildId;
+                tab.href = url;
+                frm.src = "about:blank";
+                setTimeout(() => {
+                    frm.src = url;
+                    frm.onload = () => { try { frm.contentWindow.focus(); } catch (_) {} };
+                }, 25);
+            }
+
+            // Render Top 3 Pillars
+            const trackStrip = document.getElementById("trackStrip");
+            TRACKS.forEach(t => {
+                const latest = BUILDS.find(b => b.track === t.id && b.latest) || BUILDS.find(b => b.track === t.id);
+                if (!latest) return;
+                const card = document.createElement("article");
+                card.className = `track-mini ${t.accent}`;
+                card.innerHTML = `
+                    <div class="track-mini-head">
+                        <span>${esc(t.icon)} ${esc(t.name)}</span>
+                        <span style="font-family:var(--mono); font-size:0.72rem; color:var(--muted);">${esc(latest.version)}</span>
+                    </div>
+                    <p>${esc(t.tagline)}</p>
+                    <div class="track-mini-actions">
+                        <button class="btn" data-slot-a="${esc(latest.id)}">▶ Load Slot A</button>
+                        <button class="btn" data-slot-b="${esc(latest.id)}">⧉ Load Slot B</button>
+                        <a class="btn" href="${esc(resolvePath(latest.path))}">↗ Direct</a>
+                    </div>
+                `;
+                card.querySelector("[data-slot-a]").onclick = () => loadSlot("A", latest.id);
+                card.querySelector("[data-slot-b]").onclick = () => {
+                    if (!dualMode) toggleDual(true);
+                    loadSlot("B", latest.id);
+                };
+                trackStrip.appendChild(card);
+            });
+
+            // Render Lineage Cards
+            const timelineGrid = document.getElementById("timelineGrid");
+            document.getElementById("countLabel").textContent = `${BUILDS.length} builds indexed`;
+            BUILDS.forEach(b => {
+                const t = trackMap[b.track] || { shortName: b.track, accent: "cyan" };
+                const card = document.createElement("article");
+                card.className = `b-card ${t.accent}`;
+                card.innerHTML = `
+                    <div class="b-top">
+                        <span>${esc(b.version)} · ${esc(b.title)}</span>
+                        <span style="color:var(--muted); font-size:0.72rem;">${esc(t.shortName)}</span>
+                    </div>
+                    <div class="b-desc">${esc(b.desc)}</div>
+                    <div class="row">
+                        <button class="btn" data-a="${esc(b.id)}">▶ Slot A</button>
+                        <button class="btn" data-b="${esc(b.id)}">⧉ Slot B</button>
+                        <a class="btn" href="${esc(resolvePath(b.path))}">↗</a>
+                    </div>
+                `;
+                card.querySelector("[data-a]").onclick = () => loadSlot("A", b.id);
+                card.querySelector("[data-b]").onclick = () => {
+                    if (!dualMode) toggleDual(true);
+                    loadSlot("B", b.id);
+                };
+                timelineGrid.appendChild(card);
+            });
+
+            function toggleDual(force) {
+                dualMode = typeof force === "boolean" ? force : !dualMode;
+                viewports.classList.toggle("dual", dualMode);
+                paneB.classList.toggle("hidden", !dualMode);
+                splitBtn.classList.toggle("split-on", dualMode);
+                splitBtn.textContent = `⧉ Dual Compare: ${dualMode ? "ON" : "OFF"}`;
+            }
+
+            const defaultA = (BUILDS.find(b => b.track === "dosbox") || BUILDS[0])?.id;
+            const defaultB = (BUILDS.find(b => b.track === "mmo" && b.latest) || BUILDS[1] || BUILDS[0])?.id;
+            populateSelect(selectA, defaultA);
+            populateSelect(selectB, defaultB);
+            if (defaultA) tabA.href = resolvePath(buildMap[defaultA].path);
+            if (defaultB) tabB.href = resolvePath(buildMap[defaultB].path);
+
+            document.getElementById("bootA").onclick = () => loadSlot("A", selectA.value);
+            document.getElementById("bootB").onclick = () => loadSlot("B", selectB.value);
+            selectA.onchange = () => { tabA.href = resolvePath(buildMap[selectA.value].path); };
+            selectB.onchange = () => { tabB.href = resolvePath(buildMap[selectB.value].path); };
+
+            splitBtn.onclick = () => toggleDual();
+            document.getElementById("haltAllBtn").onclick = () => {
+                frameA.src = "about:blank";
+                frameB.src = "about:blank";
+            };
+            document.getElementById("fsStageBtn").onclick = () => {
+                const el = document.getElementById("stageDeck");
+                document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : el.requestFullscreen?.().catch(() => {});
+            };
+            crtBtn.onclick = () => {
+                const on = !document.body.classList.contains("crt-active");
+                document.body.classList.toggle("crt-active", on);
+                crtBtn.classList.toggle("active", on);
+                crtBtn.textContent = `CRT: ${on ? "ON" : "OFF"}`;
+            };
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,2007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EyeToy: Fruit Slash — HTML5 Edition</title>
+  <style>
+    :root {
+      --fruit-lime: #7dff3b;
+      --fruit-orange: #ff8c1a;
+      --fruit-crimson: #ff3852;
+      --wood-dark: #1d1008;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #381e0e 0%, #0e0602 100%);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 0 60px rgba(255, 145, 35, 0.25), 0 0 0 2px rgba(255, 195, 75, 0.35);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #1a0d05;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    video#webcamVideo {
+      display: none;
+    }
+
+    #topControls {
+      position: absolute;
+      top: 74px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .mini-btn {
+      background: rgba(34, 18, 8, 0.84);
+      border: 1.5px solid rgba(255, 200, 75, 0.68);
+      color: #fff6dc;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(155, 72, 18, 0.92);
+      box-shadow: 0 0 12px rgba(255, 190, 60, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .mini-btn.active {
+      background: rgba(125, 255, 59, 0.92);
+      color: #0e1e04;
+    }
+
+    .overlay-panel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, rgba(56, 28, 12, 0.86), rgba(16, 7, 2, 0.95));
+      z-index: 30;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .eyetoy-logo-badge {
+      display: inline-block;
+      padding: 5px 16px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #b6ff4d 0%, #24a813 100%);
+      color: #081e02;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      box-shadow: 0 0 18px rgba(125, 255, 59, 0.55);
+      margin-bottom: 10px;
+    }
+
+    h1.game-title {
+      margin: 0 0 6px;
+      font-size: clamp(32px, 5.2vw, 62px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 10%, #ffe659 52%, #ff472b 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(255, 115, 25, 0.45));
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      color: #f5dec8;
+      font-size: clamp(13px, 1.5vw, 16px);
+      max-width: 680px;
+      line-height: 1.45;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 315px));
+      gap: 14px;
+      margin-bottom: 18px;
+      width: 100%;
+      max-width: 650px;
+    }
+
+    @media (max-width: 640px) {
+      .card-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      background: rgba(38, 19, 8, 0.82);
+      border: 1.5px solid rgba(255, 195, 75, 0.42);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: inset 0 0 22px rgba(200, 100, 20, 0.16);
+    }
+
+    .panel-card h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #ffe055;
+    }
+
+    .panel-card p, .panel-card li {
+      margin: 4px 0;
+      font-size: 12.5px;
+      color: #fae8d4;
+      line-height: 1.4;
+    }
+
+    .panel-card ul {
+      margin: 0;
+      padding-left: 16px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: 12.5px;
+      color: #fcecd9;
+    }
+
+    select, input[type="range"] {
+      accent-color: #9eff4d;
+      background: #241106;
+      color: #fff;
+      border: 1px solid rgba(255, 195, 75, 0.5);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .primary-btn {
+      background: linear-gradient(180deg, #b8ff4d 0%, #27a814 100%);
+      color: #081c02;
+      border: 2px solid #e6ffbd;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(125, 255, 59, 0.52);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .primary-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 34px rgba(170, 255, 80, 0.85);
+    }
+
+    .secondary-btn {
+      background: rgba(46, 22, 8, 0.92);
+      color: #ffefd9;
+      border: 1.5px solid rgba(255, 195, 75, 0.55);
+      border-radius: 999px;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(98, 46, 16, 0.95);
+      transform: scale(1.03);
+    }
+
+    #camStatusText {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #ffd778;
+      min-height: 18px;
+    }
+
+    #bgCalibBanner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(28, 14, 5, 0.94);
+      border: 2px solid #9eff4d;
+      border-radius: 16px;
+      padding: 24px 36px;
+      text-align: center;
+      z-index: 40;
+      box-shadow: 0 0 40px rgba(125, 255, 59, 0.5);
+    }
+
+    #bgCalibCount {
+      font-size: 54px;
+      font-weight: 900;
+      color: #9eff4d;
+      line-height: 1.1;
+      margin: 6px 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(150px, 210px));
+      gap: 12px;
+      margin: 14px 0 20px;
+    }
+
+    .stat-box {
+      background: rgba(38, 18, 7, 0.85);
+      border: 1.5px solid rgba(255, 195, 75, 0.45);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #e6ba85;
+    }
+
+    .stat-val {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .rank-badge {
+      font-size: 56px;
+      font-weight: 900;
+      background: linear-gradient(180deg, #fff59e 0%, #ffb700 60%, #ff472b 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 18px rgba(255, 190, 40, 0.7));
+      line-height: 1;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <video id="webcamVideo" playsinline autoplay muted></video>
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <div id="topControls" class="hidden">
+        <button id="btnVisionMode" class="mini-btn" title="Cycle Camera Blend Mode">Mode: Dojo Wood</button>
+        <button id="btnRecalibBg" class="mini-btn" title="Capture Empty Room for Cutout">Snap Room</button>
+        <button id="btnDebugMotion" class="mini-btn" title="Toggle Motion Heatmap">Motion View</button>
+        <button id="btnMute" class="mini-btn" title="Toggle Audio">SFX: ON</button>
+        <button id="btnPause" class="mini-btn" title="Pause / Menu">Menu</button>
+      </div>
+
+      <div id="bgCalibBanner" class="hidden">
+        <div style="font-size:14px; letter-spacing:1.5px; text-transform:uppercase; color:#c8ff9e;">Step Out of Frame</div>
+        <div id="bgCalibCount">3</div>
+        <div style="font-size:13px; color:#f7ebd9;">Capturing empty room for green-screen cutout...</div>
+      </div>
+
+      <!-- MAIN MENU / CALIBRATION -->
+      <div id="menuOverlay" class="overlay-panel">
+        <div class="eyetoy-logo-badge">EyeToy Core Engine • WebCam Arcade</div>
+        <h1 class="game-title">Fruit Slash</h1>
+        <p class="subtitle">
+          Swing your hands like a samurai blade to <strong>slice flying watermelons, pineapples, and coconuts</strong> cleanly in half!
+          Chain <strong>3+ fruits</strong> in one swipe for Blitz Combos, trigger <strong>Frenzy Bananas</strong>, and avoid outer-lane Bombs!
+        </p>
+
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>How To Play</h3>
+            <ul>
+              <li><strong>Blade Swipe:</strong> Fast arm/hand swings slice fruits into flying halves with juicy dojo splatters.</li>
+              <li><strong>Combo Blitz:</strong> Slice 3 or more fruits within a single swipe window for massive bonus multipliers!</li>
+              <li><strong>Power Fruits:</strong> Slice <strong>Golden Bananas</strong> for a 10-fruit Frenzy shower, or <strong>Ice Starfruits</strong> for Slow-Mo!</li>
+              <li><strong>Avoid Bombs:</strong> Bombs arc along the outer left &amp; right edges—hold your hands clear when sirens flash!</li>
+            </ul>
+          </div>
+
+          <div class="panel-card">
+            <h3>Vision &amp; Mode Setup</h3>
+            <div class="control-row">
+              <label for="selectVisionMode">Camera Layer</label>
+              <select id="selectVisionMode">
+                <option value="ps2">PS2 Wood Dojo Blend (Best)</option>
+                <option value="cutout">Room Cutout (Green-Screen)</option>
+                <option value="mirror">Bright Mirror</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label for="rangeSensitivity">Blade Sensitivity</label>
+              <input id="rangeSensitivity" type="range" min="10" max="60" value="30" />
+            </div>
+            <div class="control-row">
+              <label for="selectMode">Game Rules</label>
+              <select id="selectMode">
+                <option value="arcade" selected>Arcade 60s (Bomb = -1000)</option>
+                <option value="classic">Classic (3 Drops / Bomb = End)</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <span>High Score:</span>
+              <strong id="menuHighScore" style="color:#a8ff52;">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStartCam" class="primary-btn">Enable Webcam &amp; Slice</button>
+          <button id="btnStartMouse" class="secondary-btn">Play Mouse / Touch Only</button>
+        </div>
+        <div id="camStatusText">Tip: Big diagonal swings slice multiple fruits at once! Mouse/Touch &amp; Arrow keys also work!</div>
+      </div>
+
+      <!-- GAME OVER / RESULTS -->
+      <div id="gameOverOverlay" class="overlay-panel hidden">
+        <div class="eyetoy-logo-badge" id="endBadge">Round Complete</div>
+        <h1 class="game-title" id="endTitle" style="font-size: clamp(28px, 4.5vw, 52px);">Juicy Harvest</h1>
+        <div class="rank-badge" id="finalRank">S</div>
+        <div style="font-size:13px; color:#b6ff6e; margin-bottom:6px;" id="newRecordTag"></div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Final Score</div>
+            <div class="stat-val" id="statScore">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Best Blitz</div>
+            <div class="stat-val" id="statBestBlitz">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Fruits Sliced</div>
+            <div class="stat-val" id="statSliced">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">High Score</div>
+            <div class="stat-val" id="statHighScore">0</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnPlayAgain" class="primary-btn">Slice Again</button>
+          <button id="btnBackToMenu" class="secondary-btn">Main Setup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================================
+       * 1. GLOBAL CONFIGURATION & FRUIT DEFINITIONS
+       * ========================================================================= */
+      const CONFIG = {
+        WIDTH: 1280,
+        HEIGHT: 720,
+        ANALYSIS_W: 160,
+        ANALYSIS_H: 90,
+        CUTOUT_W: 320,
+        CUTOUT_H: 180,
+        GRAVITY: 540,
+        STORAGE_KEY: "eyetoy_fruit_slash_highscore_v1",
+        FRUITS: [
+          { id: "watermelon", r: 44, rind: "#1f8f2e", flesh: "#ff3651", seeds: "#1a0a0c", juice: "#ff4760", pts: 120 },
+          { id: "pineapple",  r: 40, rind: "#d99216", flesh: "#ffe14d", seeds: "#b36f00", juice: "#ffdf42", pts: 140 },
+          { id: "orange",     r: 34, rind: "#ff7714", flesh: "#ffa834", seeds: "#fff2cc", juice: "#ff8c1a", pts: 100 },
+          { id: "apple",      r: 33, rind: "#6be02b", flesh: "#f7ffe0", seeds: "#4d2a12", juice: "#8eff47", pts: 100 },
+          { id: "plum",       r: 32, rind: "#9c2be2", flesh: "#ff66c4", seeds: "#4a0e66", juice: "#d652ff", pts: 110 },
+          { id: "coconut",    r: 36, rind: "#663a1a", flesh: "#ffffff", seeds: "#381c09", juice: "#ebf7ff", pts: 130 }
+        ]
+      };
+
+      /* =========================================================================
+       * 2. PROCEDURAL KATANA & JUICY SPLATTER WEB AUDIO ENGINE
+       * ========================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.noiseBuffer = null;
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+              this.noiseBuffer = this._createNoiseBuffer(1.2);
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        _createNoiseBuffer(seconds) {
+          const sr = this.ctx.sampleRate;
+          const buf = this.ctx.createBuffer(1, sr * seconds, sr);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+          return buf;
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        playSlice(blitzCount = 1) {
+          if (this.muted || !this.ctx || !this.noiseBuffer) return;
+          const now = this.ctx.currentTime;
+
+          // Katana blade air cut
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const bp = this.ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(2400, now);
+          bp.frequency.exponentialRampToValueAtTime(650, now + 0.11);
+          bp.Q.value = 1.8;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          src.connect(bp);
+          bp.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.14);
+
+          // Juicy pop tone
+          const osc = this.ctx.createOscillator();
+          const og = this.ctx.createGain();
+          osc.type = "sine";
+          const f = 480 + Math.min(600, blitzCount * 95);
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 1.45, now + 0.08);
+          og.gain.setValueAtTime(0.16, now);
+          og.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+          osc.connect(og);
+          og.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.11);
+        }
+
+        playBlitz(count) {
+          if (this.muted || !this.ctx) return;
+          const notes = [587.33, 739.99, 880, 1174.66];
+          const steps = Math.min(4, count - 1);
+          for (let i = 0; i < steps; i++) {
+            const now = this.ctx.currentTime + i * 0.055;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(notes[i], now);
+            g.gain.setValueAtTime(0.16, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.21);
+          }
+        }
+
+        playPowerFruit(isFrost = false) {
+          if (this.muted || !this.ctx) return;
+          const notes = isFrost ? [1046.5, 880, 1318.5] : [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((f, idx) => {
+            const now = this.ctx.currentTime + idx * 0.06;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = isFrost ? "sine" : "triangle";
+            osc.frequency.setValueAtTime(f, now);
+            g.gain.setValueAtTime(0.18, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.27);
+          });
+        }
+
+        playBombBoom() {
+          if (this.muted || !this.ctx || !this.noiseBuffer) return;
+          const now = this.ctx.currentTime;
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const lp = this.ctx.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.setValueAtTime(950, now);
+          lp.frequency.exponentialRampToValueAtTime(90, now + 0.75);
+          const g = this.ctx.createGain();
+          g.gain.setValueAtTime(0.45, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+          src.connect(lp);
+          lp.connect(g);
+          g.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.82);
+
+          const sub = this.ctx.createOscillator();
+          const sg = this.ctx.createGain();
+          sub.type = "sawtooth";
+          sub.frequency.setValueAtTime(120, now);
+          sub.frequency.exponentialRampToValueAtTime(28, now + 0.45);
+          sg.gain.setValueAtTime(0.32, now);
+          sg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          sub.connect(sg);
+          sg.connect(this.ctx.destination);
+          sub.start(now);
+          sub.stop(now + 0.5);
+        }
+
+        playToss() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(210, now);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.14);
+          g.gain.setValueAtTime(0.045, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }
+
+        playTick(urgent = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(urgent ? 940 : 650, now);
+          g.gain.setValueAtTime(urgent ? 0.11 : 0.06, now);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(g);
+          g.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+      }
+
+      /* =========================================================================
+       * 3. SHARED EYETOY VISION ENGINE (With Blade Motion Ribbon Tracking)
+       * ========================================================================= */
+      class VisionEngine {
+        constructor(videoEl) {
+          this.video = videoEl;
+          this.hasCamera = false;
+          this.visionMode = "ps2";
+          this.sensitivity = 26;
+          this.debugMotion = false;
+
+          this.aCanvas = document.createElement("canvas");
+          this.aCanvas.width = CONFIG.ANALYSIS_W;
+          this.aCanvas.height = CONFIG.ANALYSIS_H;
+          this.aCtx = this.aCanvas.getContext("2d", { willReadFrequently: true });
+          this.prevLuma = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.motionGrid = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.hasPrevFrame = false;
+
+          this.cCanvas = document.createElement("canvas");
+          this.cCanvas.width = CONFIG.CUTOUT_W;
+          this.cCanvas.height = CONFIG.CUTOUT_H;
+          this.cCtx = this.cCanvas.getContext("2d", { willReadFrequently: true });
+          this.bgFrame = null;
+
+          this.pointerX = -100;
+          this.pointerY = -100;
+          this.prevPointerX = -100;
+          this.prevPointerY = -100;
+          this.pointerActive = false;
+
+          // Katana swipe ribbon trail (fed by pointer or camera motion centroid)
+          this.bladeTrail = [];
+        }
+
+        async startCamera() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Webcam API not supported in this browser.");
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+            audio: false
+          });
+          this.video.srcObject = stream;
+          await this.video.play();
+          this.hasCamera = true;
+          this.hasPrevFrame = false;
+          return true;
+        }
+
+        setPointer(x, y, active) {
+          this.prevPointerX = this.pointerX < 0 ? x : this.pointerX;
+          this.prevPointerY = this.pointerY < 0 ? y : this.pointerY;
+          this.pointerX = x;
+          this.pointerY = y;
+          if (active) this.pointerActive = true;
+        }
+
+        injectSweepZone(cx, cy, radius = 160) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = radius * sx;
+          for (let y = Math.max(0, Math.floor(gy - gr)); y <= Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr)); y++) {
+            for (let x = Math.max(0, Math.floor(gx - gr)); x <= Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr)); x++) {
+              if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= gr * gr) {
+                this.motionGrid[y * CONFIG.ANALYSIS_W + x] = 1.0;
+              }
+            }
+          }
+          this.bladeTrail.push({ x: cx, y: cy, life: 0.16 });
+        }
+
+        captureBackgroundReference() {
+          if (!this.hasCamera || this.video.readyState < 2) return false;
+          const w = CONFIG.CUTOUT_W;
+          const h = CONFIG.CUTOUT_H;
+          this.cCtx.save();
+          this.cCtx.translate(w, 0);
+          this.cCtx.scale(-1, 1);
+          this.cCtx.drawImage(this.video, 0, 0, w, h);
+          this.cCtx.restore();
+
+          const img = this.cCtx.getImageData(0, 0, w, h).data;
+          this.bgFrame = new Float32Array(w * h * 3);
+          for (let i = 0, j = 0; i < img.length; i += 4, j += 3) {
+            this.bgFrame[j] = img[i];
+            this.bgFrame[j + 1] = img[i + 1];
+            this.bgFrame[j + 2] = img[i + 2];
+          }
+          return true;
+        }
+
+        update(dt) {
+          const aw = CONFIG.ANALYSIS_W;
+          const ah = CONFIG.ANALYSIS_H;
+
+          for (let i = 0; i < this.motionGrid.length; i++) {
+            this.motionGrid[i] *= 0.42;
+          }
+
+          for (let i = this.bladeTrail.length - 1; i >= 0; i--) {
+            this.bladeTrail[i].life -= dt;
+            if (this.bladeTrail[i].life <= 0) this.bladeTrail.splice(i, 1);
+          }
+
+          if (this.hasCamera && this.video.readyState >= 2) {
+            this.aCtx.save();
+            this.aCtx.translate(aw, 0);
+            this.aCtx.scale(-1, 1);
+            this.aCtx.drawImage(this.video, 0, 0, aw, ah);
+            this.aCtx.restore();
+
+            const data = this.aCtx.getImageData(0, 0, aw, ah).data;
+            const thresh = this.sensitivity;
+
+            if (this.hasPrevFrame) {
+              let sumX = 0, sumY = 0, sumW = 0;
+              for (let y = 0; y < ah; y++) {
+                for (let x = 0; x < aw; x++) {
+                  const p = y * aw + x;
+                  const i = p * 4;
+                  const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                  const diff = Math.abs(luma - this.prevLuma[p]);
+                  if (diff > thresh) {
+                    const str = Math.min(1, (diff - thresh) / 40 + 0.4);
+                    this.motionGrid[p] = str;
+                    sumX += x * str;
+                    sumY += y * str;
+                    sumW += str;
+                  }
+                  this.prevLuma[p] = luma;
+                }
+              }
+              if (sumW > 8) {
+                this.bladeTrail.push({
+                  x: (sumX / sumW / aw) * CONFIG.WIDTH,
+                  y: (sumY / sumW / ah) * CONFIG.HEIGHT,
+                  life: 0.18
+                });
+              }
+            } else {
+              for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                this.prevLuma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              }
+              this.hasPrevFrame = true;
+            }
+          }
+
+          const dx = this.pointerX - this.prevPointerX;
+          const dy = this.pointerY - this.prevPointerY;
+          const pSpeed = Math.hypot(dx, dy);
+          if (this.pointerActive && this.pointerX >= 0 && pSpeed > 2) {
+            this._injectPointerMotion(this.prevPointerX, this.prevPointerY, this.pointerX, this.pointerY);
+            this.bladeTrail.push({ x: this.pointerX, y: this.pointerY, life: 0.16 });
+          }
+          this.prevPointerX = this.pointerX;
+          this.prevPointerY = this.pointerY;
+        }
+
+        _injectPointerMotion(x0, y0, x1, y1) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const gx = Math.round((x0 + (x1 - x0) * t) * sx);
+            const gy = Math.round((y0 + (y1 - y0) * t) * sy);
+            for (let oy = -2; oy <= 2; oy++) {
+              for (let ox = -2; ox <= 2; ox++) {
+                const nx = gx + ox;
+                const ny = gy + oy;
+                if (nx >= 0 && nx < CONFIG.ANALYSIS_W && ny >= 0 && ny < CONFIG.ANALYSIS_H) {
+                  this.motionGrid[ny * CONFIG.ANALYSIS_W + nx] = 1.0;
+                }
+              }
+            }
+          }
+        }
+
+        sampleCircleMotion(cx, cy, radius) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = Math.max(1, radius * sx);
+
+          const minX = Math.max(0, Math.floor(gx - gr));
+          const maxX = Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr));
+          const minY = Math.max(0, Math.floor(gy - gr));
+          const maxY = Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr));
+
+          let total = 0;
+          let count = 0;
+          const r2 = gr * gr;
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= r2) {
+                total += this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+                count++;
+              }
+            }
+          }
+          return count > 0 ? total / count : 0;
+        }
+
+        renderCameraLayer(ctx) {
+          if (!this.hasCamera || this.video.readyState < 2) return;
+
+          if (this.visionMode === "cutout" && this.bgFrame) {
+            const w = CONFIG.CUTOUT_W;
+            const h = CONFIG.CUTOUT_H;
+            this.cCtx.save();
+            this.cCtx.translate(w, 0);
+            this.cCtx.scale(-1, 1);
+            this.cCtx.drawImage(this.video, 0, 0, w, h);
+            this.cCtx.restore();
+
+            const frame = this.cCtx.getImageData(0, 0, w, h);
+            const px = frame.data;
+            const bg = this.bgFrame;
+            const lowT = 26;
+            const highT = 56;
+
+            for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+              const dist = (Math.abs(px[i] - bg[j]) + Math.abs(px[i + 1] - bg[j + 1]) + Math.abs(px[i + 2] - bg[j + 2])) * 0.3333;
+              if (dist <= lowT) px[i + 3] = 0;
+              else if (dist < highT) px[i + 3] = Math.round(((dist - lowT) / (highT - lowT)) * 255);
+              else px[i + 3] = 255;
+            }
+            this.cCtx.putImageData(frame, 0, 0);
+
+            ctx.save();
+            ctx.globalAlpha = 0.95;
+            ctx.drawImage(this.cCanvas, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+            return;
+          }
+
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH, 0);
+          ctx.scale(-1, 1);
+          if (this.visionMode === "ps2") {
+            ctx.filter = "contrast(1.08) brightness(0.84) sepia(0.26) saturate(1.1)";
+            ctx.globalAlpha = 0.82;
+          } else {
+            ctx.globalAlpha = 0.94;
+          }
+          ctx.drawImage(this.video, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          ctx.restore();
+          ctx.filter = "none";
+
+          if (this.visionMode === "ps2") {
+            const woodVig = ctx.createRadialGradient(
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.48, CONFIG.HEIGHT * 0.2,
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, CONFIG.WIDTH * 0.68
+            );
+            woodVig.addColorStop(0, "rgba(70, 35, 14, 0.08)");
+            woodVig.addColorStop(0.7, "rgba(48, 22, 8, 0.42)");
+            woodVig.addColorStop(1, "rgba(22, 10, 4, 0.78)");
+            ctx.fillStyle = woodVig;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          }
+        }
+
+        renderBladeTrail(ctx, frostActive) {
+          if (this.bladeTrail.length < 2) return;
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          for (let i = 1; i < this.bladeTrail.length; i++) {
+            const p0 = this.bladeTrail[i - 1];
+            const p1 = this.bladeTrail[i];
+            if (Math.hypot(p1.x - p0.x, p1.y - p0.y) > 260) continue;
+            const alpha = Math.max(0, p1.life / 0.18);
+            ctx.strokeStyle = frostActive ? `rgba(120, 240, 255, ${alpha})` : `rgba(255, 250, 200, ${alpha})`;
+            ctx.lineWidth = 12 * alpha;
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y);
+            ctx.lineTo(p1.x, p1.y);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        renderDebugMotion(ctx) {
+          if (!this.debugMotion) return;
+          const cellW = CONFIG.WIDTH / CONFIG.ANALYSIS_W;
+          const cellH = CONFIG.HEIGHT / CONFIG.ANALYSIS_H;
+          ctx.save();
+          for (let y = 0; y < CONFIG.ANALYSIS_H; y++) {
+            for (let x = 0; x < CONFIG.ANALYSIS_W; x++) {
+              const v = this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+              if (v > 0.12) {
+                ctx.fillStyle = `rgba(140, 255, 70, ${v * 0.55})`;
+                ctx.fillRect(x * cellW, y * cellH, cellW + 0.5, cellH + 0.5);
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 4. JUICE SPLATTERS, SLICED HALVES & POPUPS
+       * ========================================================================= */
+      class EffectsSystem {
+        constructor() {
+          this.splatters = [];
+          this.droplets = [];
+          this.popups = [];
+          this.flashAlpha = 0;
+          this.flashColor = "#ffffff";
+        }
+
+        clear() {
+          this.splatters.length = 0;
+          this.droplets.length = 0;
+          this.popups.length = 0;
+          this.flashAlpha = 0;
+        }
+
+        spawnJuiceSplat(x, y, color) {
+          // Persistent wall stain that fades gently
+          this.splatters.push({
+            x, y,
+            color,
+            life: 2.8,
+            maxLife: 2.8,
+            blobs: Array.from({ length: 6 }, () => ({
+              ox: (Math.random() - 0.5) * 46,
+              oy: (Math.random() - 0.5) * 46,
+              r: 10 + Math.random() * 18
+            }))
+          });
+
+          // Flying droplets
+          for (let i = 0; i < 16; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 110 + Math.random() * 260;
+            this.droplets.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp - 70,
+              life: 0.45 + Math.random() * 0.3,
+              maxLife: 0.75,
+              r: 3 + Math.random() * 4.5,
+              color
+            });
+          }
+        }
+
+        spawnBombFlash() {
+          this.flashAlpha = 0.95;
+          this.flashColor = "#ff4e26";
+        }
+
+        spawnPopup(x, y, text, color = "#ffffff", scale = 1) {
+          this.popups.push({
+            x, y,
+            vy: -76,
+            text,
+            color,
+            scale,
+            life: 1.0,
+            maxLife: 1.0
+          });
+        }
+
+        update(dt) {
+          this.flashAlpha = Math.max(0, this.flashAlpha - dt * 1.9);
+
+          for (let i = this.splatters.length - 1; i >= 0; i--) {
+            this.splatters[i].life -= dt;
+            if (this.splatters[i].life <= 0) this.splatters.splice(i, 1);
+          }
+
+          for (let i = this.droplets.length - 1; i >= 0; i--) {
+            const d = this.droplets[i];
+            d.life -= dt;
+            if (d.life <= 0) {
+              this.droplets.splice(i, 1);
+              continue;
+            }
+            d.vy += 480 * dt;
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+          }
+
+          for (let i = this.popups.length - 1; i >= 0; i--) {
+            const p = this.popups[i];
+            p.life -= dt;
+            if (p.life <= 0) {
+              this.popups.splice(i, 1);
+              continue;
+            }
+            p.y += p.vy * dt;
+            p.vy *= Math.pow(0.94, dt * 60);
+          }
+        }
+
+        renderBackgroundSplatters(ctx) {
+          for (const s of this.splatters) {
+            const alpha = Math.min(0.45, (s.life / s.maxLife) * 0.55);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = s.color;
+            for (const b of s.blobs) {
+              ctx.beginPath();
+              ctx.arc(s.x + b.ox, s.y + b.oy, b.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+
+        renderForeground(ctx) {
+          if (this.flashAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = this.flashAlpha * 0.6;
+            ctx.fillStyle = this.flashColor;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+          }
+
+          for (const d of this.droplets) {
+            const alpha = Math.max(0, d.life / d.maxLife);
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = d.color;
+            ctx.beginPath();
+            ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (const pop of this.popups) {
+            const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+            ctx.globalAlpha = alpha;
+            ctx.font = `900 ${Math.round(28 * pop.scale)}px 'Segoe UI', Arial, sans-serif`;
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = "rgba(24, 10, 4, 0.92)";
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 5. FRUIT SLASH GAMEPLAY ENGINE
+       * ========================================================================= */
+      class FruitSlashGame {
+        constructor() {
+          this.canvas = document.getElementById("gameCanvas");
+          this.ctx = this.canvas.getContext("2d");
+          this.video = document.getElementById("webcamVideo");
+
+          this.audio = new SoundEngine();
+          this.vision = new VisionEngine(this.video);
+          this.fx = new EffectsSystem();
+
+          this.state = "MENU"; // MENU | PLAYING | GAMEOVER
+          this.gameMode = "arcade"; // "arcade" | "classic"
+          this.timeLeft = 60;
+          this.lastWholeSecond = 60;
+          this.lives = 3;
+
+          this.score = 0;
+          this.displayScore = 0;
+          this.highScore = Number(localStorage.getItem(CONFIG.STORAGE_KEY) || 0);
+          this.bestBlitz = 0;
+          this.totalSliced = 0;
+
+          this.items = [];    // Whole flying fruits & bombs
+          this.halves = [];   // Sliced fruit halves
+          this.waveTimer = 0.7;
+          this.frenzyTimer = 0;
+          this.frenzySpawnTick = 0;
+          this.frostTimer = 0;
+
+          // Combo Blitz Window Tracker
+          this.blitzCount = 0;
+          this.blitzWindow = 0;
+          this.blitzLastX = 640;
+          this.blitzLastY = 360;
+
+          this.lastTime = performance.now();
+          this._bindUI();
+          this._loop(this.lastTime);
+        }
+
+        _bindUI() {
+          const menuOverlay = document.getElementById("menuOverlay");
+          const gameOverOverlay = document.getElementById("gameOverOverlay");
+          const topControls = document.getElementById("topControls");
+          const selectVisionMode = document.getElementById("selectVisionMode");
+          const rangeSensitivity = document.getElementById("rangeSensitivity");
+          const selectMode = document.getElementById("selectMode");
+          const camStatus = document.getElementById("camStatusText");
+          const btnVisionMode = document.getElementById("btnVisionMode");
+          const btnRecalibBg = document.getElementById("btnRecalibBg");
+          const btnDebugMotion = document.getElementById("btnDebugMotion");
+          const btnMute = document.getElementById("btnMute");
+
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+
+          const syncVisionLabels = () => {
+            const names = { ps2: "Mode: Dojo Wood", cutout: "Mode: Cutout", mirror: "Mode: Mirror" };
+            btnVisionMode.textContent = names[this.vision.visionMode];
+            selectVisionMode.value = this.vision.visionMode;
+          };
+
+          selectVisionMode.addEventListener("change", () => {
+            this.vision.visionMode = selectVisionMode.value;
+            syncVisionLabels();
+          });
+
+          rangeSensitivity.addEventListener("input", () => {
+            this.vision.sensitivity = 68 - Number(rangeSensitivity.value);
+          });
+
+          btnVisionMode.addEventListener("click", () => {
+            const order = ["ps2", "cutout", "mirror"];
+            const next = order[(order.indexOf(this.vision.visionMode) + 1) % order.length];
+            this.vision.visionMode = next;
+            syncVisionLabels();
+            if (next === "cutout" && !this.vision.bgFrame && this.vision.hasCamera) {
+              this._runBgCalibrationCountdown();
+            }
+          });
+
+          btnRecalibBg.addEventListener("click", () => {
+            if (!this.vision.hasCamera) {
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 160, "ENABLE WEBCAM FIRST", "#ff9482", 0.9);
+              return;
+            }
+            this.vision.visionMode = "cutout";
+            syncVisionLabels();
+            this._runBgCalibrationCountdown();
+          });
+
+          btnDebugMotion.addEventListener("click", () => {
+            this.vision.debugMotion = !this.vision.debugMotion;
+            btnDebugMotion.classList.toggle("active", this.vision.debugMotion);
+          });
+
+          btnMute.addEventListener("click", () => {
+            const muted = this.audio.toggleMute();
+            btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+          });
+
+          document.getElementById("btnPause").addEventListener("click", () => {
+            this.state = "MENU";
+            menuOverlay.classList.remove("hidden");
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.add("hidden");
+          });
+
+          document.getElementById("btnStartCam").addEventListener("click", async () => {
+            this.audio.init();
+            this.gameMode = selectMode.value;
+            camStatus.textContent = "Requesting webcam access...";
+            try {
+              if (!this.vision.hasCamera) {
+                await this.vision.startCamera();
+              }
+              camStatus.textContent = "Blade ready! Starting Fruit Slash...";
+              menuOverlay.classList.add("hidden");
+              topControls.classList.remove("hidden");
+              this.startGame();
+              if (this.vision.visionMode === "cutout" && !this.vision.bgFrame) {
+                this._runBgCalibrationCountdown();
+              }
+            } catch (err) {
+              camStatus.textContent = "Camera unavailable (" + err.message + "). Switching to Mouse/Touch mode!";
+              setTimeout(() => {
+                menuOverlay.classList.add("hidden");
+                topControls.classList.remove("hidden");
+                this.startGame();
+              }, 900);
+            }
+          });
+
+          document.getElementById("btnStartMouse").addEventListener("click", () => {
+            this.audio.init();
+            this.gameMode = selectMode.value;
+            menuOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnPlayAgain").addEventListener("click", () => {
+            this.audio.init();
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnBackToMenu").addEventListener("click", () => {
+            gameOverOverlay.classList.add("hidden");
+            menuOverlay.classList.remove("hidden");
+            topControls.classList.add("hidden");
+            this.state = "MENU";
+          });
+
+          const mapPointer = (clientX, clientY) => {
+            const rect = this.canvas.getBoundingClientRect();
+            return {
+              x: ((clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+              y: ((clientY - rect.top) / rect.height) * CONFIG.HEIGHT
+            };
+          };
+
+          this.canvas.addEventListener("pointermove", (e) => {
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+          });
+
+          this.canvas.addEventListener("pointerdown", (e) => {
+            this.audio.init();
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+            this.vision.injectSweepZone(p.x, p.y, 70);
+          });
+
+          this.canvas.addEventListener("pointerleave", () => {
+            this.vision.pointerActive = false;
+          });
+
+          window.addEventListener("keydown", (e) => {
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+              e.preventDefault();
+            }
+            if (this.state !== "PLAYING") return;
+            if (e.code === "ArrowLeft") this.vision.injectSweepZone(360, 340, 200);
+            else if (e.code === "ArrowRight") this.vision.injectSweepZone(920, 340, 200);
+            else if (e.code === "ArrowUp" || e.code === "Space") this.vision.injectSweepZone(640, 310, 240);
+          });
+        }
+
+        _runBgCalibrationCountdown() {
+          const banner = document.getElementById("bgCalibBanner");
+          const countEl = document.getElementById("bgCalibCount");
+          banner.classList.remove("hidden");
+          let count = 3;
+          countEl.textContent = count;
+
+          const timer = setInterval(() => {
+            count--;
+            if (count > 0) {
+              countEl.textContent = count;
+              this.audio.playTick(false);
+            } else {
+              clearInterval(timer);
+              this.vision.captureBackgroundReference();
+              banner.classList.add("hidden");
+              this.audio.playPowerFruit(false);
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 165, "DOJO LOCKED!", "#9eff4d", 1.1);
+            }
+          }, 800);
+        }
+
+        startGame() {
+          this.state = "PLAYING";
+          this.timeLeft = this.gameMode === "arcade" ? 60 : 0;
+          this.lastWholeSecond = 60;
+          this.lives = 3;
+          this.score = 0;
+          this.displayScore = 0;
+          this.bestBlitz = 0;
+          this.totalSliced = 0;
+
+          this.items = [];
+          this.halves = [];
+          this.waveTimer = 0.6;
+          this.frenzyTimer = 0;
+          this.frostTimer = 0;
+          this.blitzCount = 0;
+          this.blitzWindow = 0;
+          this.fx.clear();
+
+          this.fx.spawnPopup(CONFIG.WIDTH / 2, 220, "SLICE!", "#b8ff4d", 1.5);
+        }
+
+        _spawnWave() {
+          const count = 2 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < count; i++) {
+            this._spawnSingleFruit(false);
+          }
+          // Outer-lane bomb chance (strictly left or right flank so torso doesn't falsely trigger!)
+          if (Math.random() < 0.42 && this.frenzyTimer <= 0) {
+            this._spawnBomb();
+          }
+          // Occasional Power Fruit
+          if (Math.random() < 0.16 && this.frenzyTimer <= 0 && this.frostTimer <= 0) {
+            this._spawnSingleFruit(true);
+          }
+          this.audio.playToss();
+        }
+
+        _spawnSingleFruit(isSpecial) {
+          const spec = CONFIG.FRUITS[Math.floor(Math.random() * CONFIG.FRUITS.length)];
+          const x = 180 + Math.random() * (CONFIG.WIDTH - 360);
+          const vx = (CONFIG.WIDTH * 0.5 - x) * (0.25 + Math.random() * 0.35) + (Math.random() - 0.5) * 90;
+          const vy = -(690 + Math.random() * 145);
+
+          let specialType = null;
+          if (isSpecial) {
+            specialType = Math.random() < 0.55 ? "frenzy" : "frost";
+          }
+
+          this.items.push({
+            kind: "fruit",
+            specialType,
+            spec,
+            x,
+            y: CONFIG.HEIGHT + 45 + Math.random() * 35,
+            vx,
+            vy,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 5,
+            r: specialType ? 38 : spec.r,
+            spawnGrace: 0.28,
+            reachedPeak: false
+          });
+        }
+
+        _spawnBomb() {
+          const leftFlank = Math.random() < 0.5;
+          const x = leftFlank ? (120 + Math.random() * 110) : (CONFIG.WIDTH - 230 + Math.random() * 110);
+          const vx = leftFlank ? (20 + Math.random() * 45) : -(20 + Math.random() * 45);
+          this.items.push({
+            kind: "bomb",
+            x,
+            y: CONFIG.HEIGHT + 45,
+            vx,
+            vy: -(660 + Math.random() * 110),
+            rot: 0,
+            vrot: (Math.random() - 0.5) * 3,
+            r: 36,
+            spawnGrace: 0.35
+          });
+        }
+
+        _spawnFrenzySideFruit() {
+          const fromLeft = Math.random() < 0.5;
+          const spec = CONFIG.FRUITS[Math.floor(Math.random() * CONFIG.FRUITS.length)];
+          this.items.push({
+            kind: "fruit",
+            specialType: null,
+            spec,
+            x: fromLeft ? -30 : CONFIG.WIDTH + 30,
+            y: 360 + Math.random() * 160,
+            vx: (fromLeft ? 1 : -1) * (420 + Math.random() * 190),
+            vy: -(380 + Math.random() * 150),
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 6,
+            r: spec.r,
+            spawnGrace: 0.15,
+            reachedPeak: false
+          });
+        }
+
+        _sliceFruit(item, idx) {
+          this.items.splice(idx, 1);
+          this.totalSliced++;
+
+          // Blitz Window Combo Tracking
+          this.blitzCount++;
+          this.blitzWindow = 0.42;
+          this.blitzLastX = item.x;
+          this.blitzLastY = item.y;
+
+          const basePts = item.specialType ? 300 : item.spec.pts;
+          this.score += basePts;
+          this.audio.playSlice(this.blitzCount);
+
+          const juiceCol = item.specialType === "frost" ? "#6beeff" : (item.specialType === "frenzy" ? "#ffe847" : item.spec.juice);
+          this.fx.spawnJuiceSplat(item.x, item.y, juiceCol);
+
+          if (item.specialType === "frenzy") {
+            this.frenzyTimer = 5.5;
+            this.audio.playPowerFruit(false);
+            this.fx.spawnPopup(CONFIG.WIDTH / 2, 200, "FRENZY FRUIT SHOWER!", "#ffe847", 1.35);
+          } else if (item.specialType === "frost") {
+            this.frostTimer = 5.5;
+            this.audio.playPowerFruit(true);
+            this.fx.spawnPopup(CONFIG.WIDTH / 2, 200, "FROST SLOW-MO!", "#70f0ff", 1.35);
+          } else {
+            this.fx.spawnPopup(item.x, item.y - 26, `+${basePts}`, "#ffffff", 0.9);
+          }
+
+          // Create two separating rotating fruit halves
+          const cutAngle = Math.random() * Math.PI;
+          const spec = item.specialType === "frost"
+            ? { rind: "#3cd6ff", flesh: "#dbfaff", seeds: "#ffffff", r: item.r }
+            : (item.specialType === "frenzy"
+              ? { rind: "#ffcf14", flesh: "#fff6a8", seeds: "#cc8800", r: item.r }
+              : item.spec);
+
+          [-1, 1].forEach((side) => {
+            this.halves.push({
+              spec,
+              side,
+              x: item.x + side * 8,
+              y: item.y,
+              vx: item.vx * 0.55 + side * (120 + Math.random() * 80),
+              vy: item.vy * 0.45 - 90,
+              rot: cutAngle,
+              vrot: side * (5 + Math.random() * 4),
+              life: 1.5
+            });
+          });
+        }
+
+        _hitBomb(item, idx) {
+          this.items.splice(idx, 1);
+          this.audio.playBombBoom();
+          this.fx.spawnBombFlash();
+          this.blitzCount = 0;
+
+          if (this.gameMode === "arcade") {
+            this.score = Math.max(0, this.score - 1000);
+            this.fx.spawnPopup(item.x, item.y, "BOMB! -1000", "#ff5238", 1.35);
+            // Clear nearby fruits safely
+            this.items = this.items.filter(it => it.kind === "fruit");
+          } else {
+            this.lives = 0;
+            this.fx.spawnPopup(item.x, item.y, "BOOM!", "#ff4533", 1.5);
+            this._endGame("Bomb Detonated!");
+          }
+        }
+
+        _resolveBlitzBonus() {
+          if (this.blitzCount >= 3) {
+            const bonus = this.blitzCount * 125;
+            this.score += bonus;
+            if (this.blitzCount > this.bestBlitz) this.bestBlitz = this.blitzCount;
+            this.audio.playBlitz(this.blitzCount);
+            this.fx.spawnPopup(
+              Math.min(CONFIG.WIDTH - 160, Math.max(160, this.blitzLastX)),
+              Math.max(150, this.blitzLastY - 40),
+              `${this.blitzCount} FRUIT BLITZ! +${bonus}`,
+              "#ffe855",
+              1.25
+            );
+          }
+          this.blitzCount = 0;
+        }
+
+        _endGame(reasonText = "Time Up!") {
+          this.state = "GAMEOVER";
+          this._resolveBlitzBonus();
+
+          const isNewHigh = this.score > this.highScore;
+          if (isNewHigh) {
+            this.highScore = this.score;
+            localStorage.setItem(CONFIG.STORAGE_KEY, String(this.highScore));
+          }
+
+          let rank = "C";
+          if (this.score >= 16000) rank = "S";
+          else if (this.score >= 10000) rank = "A";
+          else if (this.score >= 5000) rank = "B";
+
+          document.getElementById("endBadge").textContent = reasonText;
+          document.getElementById("endTitle").textContent = this.score >= 10000 ? "Master Bladesman" : "Juicy Harvest";
+          document.getElementById("finalRank").textContent = rank;
+          document.getElementById("statScore").textContent = this.score.toLocaleString();
+          document.getElementById("statBestBlitz").textContent = this.bestBlitz > 0 ? `${this.bestBlitz}x` : "-";
+          document.getElementById("statSliced").textContent = this.totalSliced;
+          document.getElementById("statHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("newRecordTag").textContent = isNewHigh && this.score > 0 ? "★ NEW HIGH SCORE! ★" : "";
+
+          document.getElementById("topControls").classList.add("hidden");
+          document.getElementById("gameOverOverlay").classList.remove("hidden");
+        }
+
+        _update(dt) {
+          this.vision.update(dt);
+          this.fx.update(dt);
+
+          if (this.displayScore < this.score) {
+            this.displayScore = Math.min(this.score, this.displayScore + Math.ceil((this.score - this.displayScore) * 0.2 + 25));
+          }
+
+          // Update sliced halves physics
+          for (let i = this.halves.length - 1; i >= 0; i--) {
+            const h = this.halves[i];
+            h.life -= dt;
+            h.vy += CONFIG.GRAVITY * dt;
+            h.x += h.vx * dt;
+            h.y += h.vy * dt;
+            h.rot += h.vrot * dt;
+            if (h.life <= 0 || h.y > CONFIG.HEIGHT + 90) {
+              this.halves.splice(i, 1);
+            }
+          }
+
+          if (this.state !== "PLAYING") return;
+
+          // Power-up timers
+          this.frenzyTimer = Math.max(0, this.frenzyTimer - dt);
+          this.frostTimer = Math.max(0, this.frostTimer - dt);
+          const worldScale = this.frostTimer > 0 ? 0.52 : 1.0;
+
+          // Clock (Frozen while Frost Starfruit is active in Arcade!)
+          if (this.gameMode === "arcade") {
+            if (this.frostTimer <= 0) {
+              this.timeLeft = Math.max(0, this.timeLeft - dt);
+            }
+            const whole = Math.ceil(this.timeLeft);
+            if (whole !== this.lastWholeSecond) {
+              this.lastWholeSecond = whole;
+              if (whole <= 10 && whole > 0) this.audio.playTick(true);
+            }
+            if (this.timeLeft <= 0) {
+              this._endGame("Time Up!");
+              return;
+            }
+          } else {
+            this.timeLeft += dt;
+          }
+
+          // Blitz Combo Window Expiry
+          if (this.blitzWindow > 0) {
+            this.blitzWindow -= dt;
+            if (this.blitzWindow <= 0) {
+              this._resolveBlitzBonus();
+            }
+          }
+
+          // Frenzy side spawns
+          if (this.frenzyTimer > 0) {
+            this.frenzySpawnTick -= dt;
+            if (this.frenzySpawnTick <= 0) {
+              this._spawnFrenzySideFruit();
+              this.frenzySpawnTick = 0.28;
+            }
+          }
+
+          // Regular Wave Spawns
+          this.waveTimer -= dt * worldScale;
+          if (this.waveTimer <= 0 && this.items.length < 8) {
+            this._spawnWave();
+            this.waveTimer = 1.9 + Math.random() * 0.7;
+          }
+
+          // Update Fruits & Bombs + Motion Slicing
+          const simDt = dt * worldScale;
+          for (let i = this.items.length - 1; i >= 0; i--) {
+            const it = this.items[i];
+            it.spawnGrace = Math.max(0, it.spawnGrace - dt);
+            it.vy += CONFIG.GRAVITY * simDt;
+            if (it.vy > 0) it.reachedPeak = true;
+            it.x += it.vx * simDt;
+            it.y += it.vy * simDt;
+            it.rot += it.vrot * simDt;
+
+            // Motion Slice Check
+            if (it.spawnGrace <= 0 && it.y < CONFIG.HEIGHT - 20) {
+              const hitRadius = it.kind === "bomb" ? 28 : it.r + 14;
+              const motion = this.vision.sampleCircleMotion(it.x, it.y, hitRadius);
+              const req = it.kind === "bomb" ? 0.22 : 0.13;
+              if (motion > req) {
+                if (it.kind === "bomb") {
+                  this._hitBomb(it, i);
+                } else {
+                  this._sliceFruit(it, i);
+                }
+                continue;
+              }
+            }
+
+            // Offscreen drop check
+            if (it.y > CONFIG.HEIGHT + 80 && it.vy > 0) {
+              if (this.gameMode === "classic" && it.kind === "fruit" && !it.specialType) {
+                this.lives--;
+                this.fx.spawnPopup(Math.min(CONFIG.WIDTH - 90, Math.max(90, it.x)), CONFIG.HEIGHT - 60, "MISSED! X", "#ff5947", 1.0);
+                if (this.lives <= 0) {
+                  this.items.splice(i, 1);
+                  this._endGame("3 Fruits Dropped!");
+                  return;
+                }
+              }
+              this.items.splice(i, 1);
+            }
+          }
+        }
+
+        _render(now) {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // 1. Warm Wooden Dojo Wall Backdrop
+          const woodGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+          woodGrad.addColorStop(0, "#4a2810");
+          woodGrad.addColorStop(0.5, "#6b3c1b");
+          woodGrad.addColorStop(1, "#3b1f0b");
+          ctx.fillStyle = woodGrad;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // Horizontal wooden plank seams
+          ctx.save();
+          ctx.strokeStyle = "rgba(24, 10, 2, 0.38)";
+          ctx.lineWidth = 3;
+          for (let py = 90; py < CONFIG.HEIGHT; py += 90) {
+            ctx.beginPath();
+            ctx.moveTo(0, py);
+            ctx.lineTo(CONFIG.WIDTH, py);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // 2. Player Camera Layer
+          this.vision.renderCameraLayer(ctx);
+
+          // Frost slow-mo icy rim overlay
+          if (this.frostTimer > 0) {
+            ctx.save();
+            const ice = ctx.createRadialGradient(
+              CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2, CONFIG.HEIGHT * 0.35,
+              CONFIG.WIDTH / 2, CONFIG.HEIGHT / 2, CONFIG.WIDTH * 0.6
+            );
+            ice.addColorStop(0, "rgba(110, 235, 255, 0)");
+            ice.addColorStop(1, "rgba(110, 235, 255, 0.35)");
+            ctx.fillStyle = ice;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+          }
+
+          // 3. Juice Splatters on Wooden Wall
+          this.fx.renderBackgroundSplatters(ctx);
+
+          // Motion Debug Heatmap
+          this.vision.renderDebugMotion(ctx);
+
+          // 4. Sliced Fruit Halves
+          for (const h of this.halves) {
+            this._drawFruitHalf(ctx, h);
+          }
+
+          // 5. Whole Fruits & Outer-Lane Bombs
+          for (const it of this.items) {
+            if (it.kind === "bomb") {
+              this._drawBomb(ctx, it, now);
+            } else {
+              this._drawWholeFruit(ctx, it, now);
+            }
+          }
+
+          // 6. Glowing Katana Blade Trail
+          this.vision.renderBladeTrail(ctx, this.frostTimer > 0);
+
+          // 7. Bamboo Side Framing
+          this._drawBambooFrame(ctx);
+
+          // 8. Droplets, Flashes & Callouts
+          this.fx.renderForeground(ctx);
+
+          // 9. EyeToy HUD
+          if (this.state === "PLAYING" || this.state === "GAMEOVER") {
+            this._drawHUD(ctx, now);
+          }
+        }
+
+        _drawWholeFruit(ctx, it, now) {
+          ctx.save();
+          ctx.translate(it.x, it.y);
+          ctx.rotate(it.rot);
+
+          if (it.specialType) {
+            // Glowing Power Fruit Aura
+            const col = it.specialType === "frost" ? "#6beeff" : "#ffe847";
+            ctx.shadowColor = col;
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+              const rad = i % 2 === 0 ? it.r : it.r * 0.56;
+              const a = (i * Math.PI) / 6;
+              if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            ctx.fillStyle = "#141414";
+            ctx.font = "900 12px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(it.specialType === "frost" ? "ICE" : "FRENZY", 0, 1);
+          } else {
+            const s = it.spec;
+            // Fruit Rind
+            ctx.fillStyle = s.rind;
+            ctx.strokeStyle = "#1c1208";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, s.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Distinct surface markings (watermelon stripes, pineapple diamond, shine)
+            if (s.id === "watermelon") {
+              ctx.strokeStyle = "#0e4d17";
+              ctx.lineWidth = 5;
+              for (let ox = -18; ox <= 18; ox += 18) {
+                ctx.beginPath();
+                ctx.arc(ox, 0, s.r * 0.68, -0.8, 0.8);
+                ctx.stroke();
+              }
+            } else if (s.id === "pineapple") {
+              ctx.fillStyle = "#2b9e2b";
+              ctx.beginPath();
+              ctx.moveTo(-12, -s.r + 4);
+              ctx.lineTo(0, -s.r - 22);
+              ctx.lineTo(12, -s.r + 4);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            // Gloss highlight
+            ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+            ctx.beginPath();
+            ctx.ellipse(-s.r * 0.32, -s.r * 0.32, s.r * 0.28, s.r * 0.16, -0.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        _drawFruitHalf(ctx, h) {
+          const s = h.spec;
+          ctx.save();
+          ctx.translate(h.x, h.y);
+          ctx.rotate(h.rot);
+          ctx.globalAlpha = Math.min(1, h.life * 1.6);
+
+          const startA = h.side < 0 ? Math.PI / 2 : -Math.PI / 2;
+          const endA = h.side < 0 ? (Math.PI * 3) / 2 : Math.PI / 2;
+
+          // Outer Rind Half
+          ctx.fillStyle = s.rind;
+          ctx.beginPath();
+          ctx.arc(0, 0, s.r, startA, endA);
+          ctx.closePath();
+          ctx.fill();
+
+          // Inner Flesh Half
+          ctx.fillStyle = s.flesh;
+          ctx.beginPath();
+          ctx.arc(0, 0, s.r * 0.82, startA, endA);
+          ctx.closePath();
+          ctx.fill();
+
+          // Seeds
+          ctx.fillStyle = s.seeds;
+          for (let i = -1; i <= 1; i++) {
+            ctx.beginPath();
+            ctx.arc(h.side * 12, i * 11, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        _drawBomb(ctx, it, now) {
+          ctx.save();
+          ctx.translate(it.x, it.y);
+
+          // Flashing Red Danger Ring so outer-lane bombs are crystal clear!
+          const pulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+          ctx.strokeStyle = `rgba(255, 55, 35, ${0.45 + pulse * 0.5})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(0, 0, it.r + 12 + pulse * 4, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.rotate(it.rot);
+
+          // Iron Bomb Sphere
+          const g = ctx.createRadialGradient(-10, -10, 4, 0, 0, it.r);
+          g.addColorStop(0, "#666e7a");
+          g.addColorStop(0.5, "#23262d");
+          g.addColorStop(1, "#0a0b0e");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, it.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Red Danger X
+          ctx.strokeStyle = "#ff3b28";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-12, -12); ctx.lineTo(12, 12);
+          ctx.moveTo(12, -12); ctx.lineTo(-12, 12);
+          ctx.stroke();
+
+          // Fuse & Fizzing Spark
+          ctx.strokeStyle = "#d4a86a";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, -it.r);
+          ctx.quadraticCurveTo(10, -it.r - 16, 18, -it.r - 14);
+          ctx.stroke();
+
+          ctx.fillStyle = Math.random() < 0.5 ? "#ffe855" : "#ff451c";
+          ctx.beginPath();
+          ctx.arc(18, -it.r - 14, 7 + Math.random() * 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        _drawBambooFrame(ctx) {
+          ctx.save();
+          [16, CONFIG.WIDTH - 16].forEach((bx) => {
+            const g = ctx.createLinearGradient(bx - 16, 0, bx + 16, 0);
+            g.addColorStop(0, "#2b4f18");
+            g.addColorStop(0.5, "#69a63a");
+            g.addColorStop(1, "#1e3810");
+            ctx.fillStyle = g;
+            ctx.fillRect(bx - 16, 0, 32, CONFIG.HEIGHT);
+
+            ctx.strokeStyle = "#192e0d";
+            ctx.lineWidth = 3;
+            for (let jy = 120; jy < CONFIG.HEIGHT; jy += 120) {
+              ctx.beginPath();
+              ctx.moveTo(bx - 16, jy);
+              ctx.lineTo(bx + 16, jy);
+              ctx.stroke();
+            }
+          });
+          ctx.restore();
+        }
+
+        _drawHUD(ctx, now) {
+          // --- 1. TOP LEFT: MODE / LIVES / ACTIVE POWERUP ---
+          ctx.save();
+          ctx.translate(40, 18);
+          ctx.fillStyle = "rgba(34, 16, 6, 0.88)";
+          ctx.strokeStyle = "#9eff4d";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 265, 54, 14);
+          ctx.fill();
+          ctx.stroke();
+
+          if (this.gameMode === "classic") {
+            ctx.font = "900 13px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = "#ffe066";
+            ctx.fillText("LIVES:", 18, 31);
+            for (let i = 0; i < 3; i++) {
+              const alive = i < this.lives;
+              ctx.font = "900 26px 'Segoe UI', Arial, sans-serif";
+              ctx.fillStyle = alive ? "#8eff4d" : "#ff4533";
+              ctx.fillText(alive ? "🍉" : "✖", 86 + i * 52, 34);
+            }
+          } else {
+            ctx.font = "900 15px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = "#b8ff4d";
+            ctx.fillText("ARCADE BLITZ", 18, 22);
+            ctx.font = "700 13px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = "#ffe29c";
+            const status = this.frenzyTimer > 0
+              ? `FRENZY! (${Math.ceil(this.frenzyTimer)}s)`
+              : (this.frostTimer > 0 ? `FROST! (${Math.ceil(this.frostTimer)}s)` : `SLICED: ${this.totalSliced}`);
+            ctx.fillText(status, 18, 42);
+          }
+          ctx.restore();
+
+          // --- 2. TOP CENTER: COUNTDOWN / SURVIVAL CLOCK ---
+          const secDisplay = this.gameMode === "arcade" ? Math.ceil(this.timeLeft) : Math.floor(this.timeLeft);
+          const urgent = this.gameMode === "arcade" && secDisplay <= 10;
+
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH / 2, 0);
+
+          const topGrad = ctx.createLinearGradient(0, 6, 0, 68);
+          topGrad.addColorStop(0, "#2e1a0b");
+          topGrad.addColorStop(1, "#120903");
+          ctx.fillStyle = topGrad;
+          ctx.strokeStyle = "#ffd966";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 12, 58, 0, Math.PI);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+          capGrad.addColorStop(0, "#b8ff4d");
+          capGrad.addColorStop(1, "#279914");
+          ctx.fillStyle = capGrad;
+          ctx.beginPath();
+          ctx.roundRect(-64, -2, 128, 22, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#ecffd1";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 30px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = urgent && Math.floor(now / 250) % 2 === 0 ? "#ff4d4d" : "#ffffff";
+          ctx.fillText(String(secDisplay), 0, 42);
+          ctx.restore();
+
+          // --- 3. TOP RIGHT: SCORE PLATE ---
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH - 40, 8);
+          const scGrad = ctx.createLinearGradient(0, 0, 0, 54);
+          scGrad.addColorStop(0, "#2e190b");
+          scGrad.addColorStop(1, "#140a04");
+          ctx.fillStyle = scGrad;
+          ctx.strokeStyle = "#ffd966";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-250, 4);
+          ctx.lineTo(0, 4);
+          ctx.lineTo(0, 48);
+          ctx.quadraticCurveTo(-180, 56, -250, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#5fd624";
+          ctx.beginPath();
+          ctx.roundRect(-254, -2, 256, 12, 6);
+          ctx.fill();
+
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 30px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(this.displayScore.toLocaleString(), -18, 28);
+          ctx.restore();
+        }
+
+        _loop(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+          this.lastTime = now;
+
+          this._update(dt);
+          this._render(now);
+
+          requestAnimationFrame((t) => this._loop(t));
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        new FruitSlashGame();
+      });
+    })();
+  </script>
+</body>
+</html>

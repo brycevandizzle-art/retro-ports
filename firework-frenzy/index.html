@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EyeToy: Rocket Rumble — HTML5 Edition</title>
+  <style>
+    :root {
+      --eyetoy-cyan: #28d7ff;
+      --eyetoy-blue: #0077cc;
+      --eyetoy-dark: #070b18;
+      --eyetoy-silver: #cfd9e8;
+      --eyetoy-magenta: #e639ff;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #0c1630 0%, #03050c 100%);
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      color: #ffffff;
+    }
+
+    #app {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      box-shadow: 0 0 60px rgba(0, 170, 255, 0.25), 0 0 0 2px rgba(40, 215, 255, 0.35);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #02040a;
+    }
+
+    canvas#gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* Hidden raw video element for webcam stream */
+    video#webcamVideo {
+      display: none;
+    }
+
+    /* Top-right quick utility bar during gameplay */
+    #topControls {
+      position: absolute;
+      top: 12px;
+      right: 14px;
+      display: flex;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .mini-btn {
+      background: rgba(8, 16, 36, 0.82);
+      border: 1.5px solid rgba(40, 215, 255, 0.65);
+      color: #e6f7ff;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+      transition: transform 0.12s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .mini-btn:hover {
+      background: rgba(20, 58, 110, 0.92);
+      box-shadow: 0 0 12px rgba(40, 215, 255, 0.5);
+      transform: translateY(-1px);
+    }
+
+    .mini-btn.active {
+      background: rgba(0, 160, 230, 0.88);
+      color: #02101f;
+    }
+
+    /* Overlay Panels (Menu, Calibration, Game Over) */
+    .overlay-panel {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, rgba(10, 22, 54, 0.82), rgba(3, 6, 16, 0.94));
+      z-index: 30;
+      padding: 20px;
+      text-align: center;
+      transition: opacity 0.25s ease;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .eyetoy-logo-badge {
+      display: inline-block;
+      padding: 5px 16px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #4ae4ff 0%, #0077cc 100%);
+      color: #021226;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      box-shadow: 0 0 18px rgba(40, 215, 255, 0.6);
+      margin-bottom: 10px;
+    }
+
+    h1.game-title {
+      margin: 0 0 6px;
+      font-size: clamp(32px, 5.2vw, 62px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      background: linear-gradient(180deg, #ffffff 10%, #7be8ff 52%, #ff54d6 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 4px 14px rgba(0, 180, 255, 0.45));
+    }
+
+    .subtitle {
+      margin: 0 0 18px;
+      color: #b7cde8;
+      font-size: clamp(13px, 1.5vw, 16px);
+      max-width: 680px;
+      line-height: 1.45;
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(220px, 310px));
+      gap: 14px;
+      margin-bottom: 18px;
+      width: 100%;
+      max-width: 640px;
+    }
+
+    @media (max-width: 640px) {
+      .card-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-card {
+      background: rgba(12, 24, 52, 0.78);
+      border: 1.5px solid rgba(40, 215, 255, 0.38);
+      border-radius: 14px;
+      padding: 12px 14px;
+      text-align: left;
+      box-shadow: inset 0 0 22px rgba(0, 110, 210, 0.16);
+    }
+
+    .panel-card h3 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--eyetoy-cyan);
+    }
+
+    .panel-card p, .panel-card li {
+      margin: 4px 0;
+      font-size: 12.5px;
+      color: #d6e4f7;
+      line-height: 1.4;
+    }
+
+    .panel-card ul {
+      margin: 0;
+      padding-left: 16px;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 8px 0;
+      font-size: 12.5px;
+      color: #dce9fa;
+    }
+
+    select, input[type="range"] {
+      accent-color: var(--eyetoy-cyan);
+      background: #09142c;
+      color: #fff;
+      border: 1px solid rgba(40, 215, 255, 0.5);
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .primary-btn {
+      background: linear-gradient(180deg, #52e8ff 0%, #0088e6 100%);
+      color: #031224;
+      border: 2px solid #b5f4ff;
+      border-radius: 999px;
+      padding: 12px 28px;
+      font-size: 16px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 0 24px rgba(40, 215, 255, 0.55);
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .primary-btn:hover {
+      transform: scale(1.04);
+      box-shadow: 0 0 34px rgba(82, 232, 255, 0.85);
+    }
+
+    .secondary-btn {
+      background: rgba(14, 28, 62, 0.9);
+      color: #dff4ff;
+      border: 1.5px solid rgba(40, 215, 255, 0.55);
+      border-radius: 999px;
+      padding: 11px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.15s ease;
+    }
+
+    .secondary-btn:hover {
+      background: rgba(24, 52, 108, 0.95);
+      transform: scale(1.03);
+    }
+
+    #camStatusText {
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: #8fd9ff;
+      min-height: 18px;
+    }
+
+    /* Background calibration countdown modal */
+    #bgCalibBanner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: rgba(5, 12, 30, 0.92);
+      border: 2px solid var(--eyetoy-cyan);
+      border-radius: 16px;
+      padding: 24px 36px;
+      text-align: center;
+      z-index: 40;
+      box-shadow: 0 0 40px rgba(40, 215, 255, 0.5);
+    }
+
+    #bgCalibCount {
+      font-size: 54px;
+      font-weight: 900;
+      color: var(--eyetoy-cyan);
+      line-height: 1.1;
+      margin: 6px 0;
+    }
+
+    /* Game Over Stats */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(150px, 210px));
+      gap: 12px;
+      margin: 14px 0 20px;
+    }
+
+    .stat-box {
+      background: rgba(10, 22, 50, 0.85);
+      border: 1.5px solid rgba(40, 215, 255, 0.45);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: #8fb8e6;
+    }
+
+    .stat-val {
+      font-size: 26px;
+      font-weight: 900;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .rank-badge {
+      font-size: 56px;
+      font-weight: 900;
+      background: linear-gradient(180deg, #fff59e 0%, #ffb700 60%, #ff5e00 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      filter: drop-shadow(0 0 18px rgba(255, 190, 0, 0.7));
+      line-height: 1;
+      margin: 4px 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="stage-wrap">
+      <video id="webcamVideo" playsinline autoplay muted></video>
+      <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+      <!-- Live Quick Controls during play -->
+      <div id="topControls" class="hidden">
+        <button id="btnVisionMode" class="mini-btn" title="Cycle Camera Blend Mode">Mode: PS2 Blend</button>
+        <button id="btnRecalibBg" class="mini-btn" title="Capture Empty Room for Cutout">Snap Room</button>
+        <button id="btnDebugMotion" class="mini-btn" title="Toggle Motion Heatmap">Motion View</button>
+        <button id="btnMute" class="mini-btn" title="Toggle Audio">SFX: ON</button>
+        <button id="btnPause" class="mini-btn" title="Pause / Menu">Menu</button>
+      </div>
+
+      <!-- Empty Room Snapshot Countdown -->
+      <div id="bgCalibBanner" class="hidden">
+        <div style="font-size:14px; letter-spacing:1.5px; text-transform:uppercase; color:#9bdfff;">Step Out of Frame</div>
+        <div id="bgCalibCount">3</div>
+        <div style="font-size:13px; color:#d2e6ff;">Capturing empty room for green-screen cutout...</div>
+      </div>
+
+      <!-- MAIN MENU / CALIBRATION SCREEN -->
+      <div id="menuOverlay" class="overlay-panel">
+        <div class="eyetoy-logo-badge">EyeToy Core Engine • WebCam Arcade</div>
+        <h1 class="game-title">Rocket Rumble</h1>
+        <p class="subtitle">
+          Wave your hands (or swipe with your mouse) to <strong>mark same-colored rockets</strong> in the night sky,
+          then slam down either <strong>corner TNT plunger</strong> before they fall to detonate huge chain-reaction fireworks!
+        </p>
+
+        <div class="card-grid">
+          <div class="panel-card">
+            <h3>How To Play</h3>
+            <ul>
+              <li><strong>Mark Rockets:</strong> Swipe through flying rockets to lock them into glowing firework orbs.</li>
+              <li><strong>Match Colors:</strong> Only rockets of the <em>same color</em> chain together! Touching a wrong color breaks the chain.</li>
+              <li><strong>Bridge Star:</strong> Multi-color star rockets let you bridge into <em>any</em> next color!</li>
+              <li><strong>Detonate:</strong> Slam the <strong>Bottom-Left</strong> or <strong>Bottom-Right Plunger</strong> (or press <strong>SPACE</strong>) to blow up all marked orbs!</li>
+            </ul>
+          </div>
+
+          <div class="panel-card">
+            <h3>Vision &amp; Match Setup</h3>
+            <div class="control-row">
+              <label for="selectVisionMode">Camera Layer</label>
+              <select id="selectVisionMode">
+                <option value="ps2">PS2 Atmospheric Blend (Best)</option>
+                <option value="cutout">Room Cutout (Green-Screen)</option>
+                <option value="mirror">Bright Mirror</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label for="rangeSensitivity">Motion Sensitivity</label>
+              <input id="rangeSensitivity" type="range" min="10" max="60" value="28" />
+            </div>
+            <div class="control-row">
+              <label for="selectDuration">Round Timer</label>
+              <select id="selectDuration">
+                <option value="60">1:00 (Quick)</option>
+                <option value="90" selected>1:30 (Classic)</option>
+                <option value="120">2:00 (Marathon)</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <span>High Score:</span>
+              <strong id="menuHighScore" style="color:#4ae4ff;">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnStartCam" class="primary-btn">Enable Webcam &amp; Play</button>
+          <button id="btnStartMouse" class="secondary-btn">Play Mouse / Touch Only</button>
+        </div>
+        <div id="camStatusText">Tip: Works best standing ~4–6 ft back with steady room lighting. Mouse/Touch always works as fallback!</div>
+      </div>
+
+      <!-- GAME OVER / RESULTS OVERLAY -->
+      <div id="gameOverOverlay" class="overlay-panel hidden">
+        <div class="eyetoy-logo-badge">Showtime Complete</div>
+        <h1 class="game-title" style="font-size: clamp(28px, 4.5vw, 52px);">Finale Results</h1>
+        <div class="rank-badge" id="finalRank">S</div>
+        <div style="font-size:13px; color:#8fd9ff; margin-bottom:6px;" id="newRecordTag"></div>
+
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-label">Final Score</div>
+            <div class="stat-val" id="statScore">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Best Chain</div>
+            <div class="stat-val" id="statBestChain">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">Rockets Detonated</div>
+            <div class="stat-val" id="statDetonated">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-label">High Score</div>
+            <div class="stat-val" id="statHighScore">0</div>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btnPlayAgain" class="primary-btn">Play Again</button>
+          <button id="btnBackToMenu" class="secondary-btn">Main Setup</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =========================================================================
+       * 1. GLOBAL CONFIGURATION (Tune easily for feel & shared core porting)
+       * ========================================================================= */
+      const CONFIG = {
+        WIDTH: 1280,
+        HEIGHT: 720,
+        ANALYSIS_W: 160,         // Motion detection grid width
+        ANALYSIS_H: 90,          // Motion detection grid height (16:9)
+        CUTOUT_W: 320,           // Background subtraction buffer width
+        CUTOUT_H: 180,           // Background subtraction buffer height
+        GRAVITY: 265,            // Rocket gravity (px/s^2)
+        MARKED_GRAVITY_SCALE: 0.28, // Marked orbs float gently so player can build chains
+        ROCKET_HIT_RADIUS: 44,   // Forgiving hitbox for motion swipes
+        MISMATCH_HIT_RADIUS: 28, // Slightly tighter to prevent unfair wrong-color snags
+        PLUNGER_RADIUS: 78,
+        STORAGE_KEY: "eyetoy_rocket_rumble_highscore_v1",
+        COLORS: [
+          { id: "cyan",  hex: "#1be7ff", glow: "#75f3ff", dark: "#006f9e", name: "CYAN" },
+          { id: "red",   hex: "#ff385c", glow: "#ff8aa0", dark: "#8e0824", name: "RED" },
+          { id: "green", hex: "#38ff6c", glow: "#9effb5", dark: "#0a7a2b", name: "GREEN" },
+          { id: "gold",  hex: "#ffd028", glow: "#fff09c", dark: "#9c6d00", name: "GOLD" }
+        ]
+      };
+
+      /* =========================================================================
+       * 2. PROCEDURAL WEB AUDIO ENGINE (Zero external audio files)
+       * ========================================================================= */
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.noiseBuffer = null;
+        }
+
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+              this.noiseBuffer = this._createNoiseBuffer(1.5);
+            }
+          }
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        _createNoiseBuffer(seconds) {
+          const sr = this.ctx.sampleRate;
+          const buf = this.ctx.createBuffer(1, sr * seconds, sr);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < data.length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          return buf;
+        }
+
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+
+        playMark(chainCount, isBridge = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          // Ascending pentatonic chime per chain length
+          const pentatonic = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+          const baseFreq = isBridge ? 987.77 : pentatonic[Math.min(chainCount - 1, pentatonic.length - 1)];
+
+          osc.type = isBridge ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(baseFreq, now);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * (isBridge ? 1.5 : 1.18), now + 0.12);
+
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        }
+
+        playMismatch() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(170, now);
+          osc.frequency.linearRampToValueAtTime(95, now + 0.22);
+
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        playPlungerSlam(hasTargets) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(hasTargets ? 180 : 110, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+
+          gain.gain.setValueAtTime(hasTargets ? 0.28 : 0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.17);
+        }
+
+        playFireworkBoom(pitchScale = 1) {
+          if (this.muted || !this.ctx || !this.noiseBuffer) return;
+          const now = this.ctx.currentTime;
+
+          // Filtered noise crackle burst
+          const src = this.ctx.createBufferSource();
+          src.buffer = this.noiseBuffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "bandpass";
+          filter.frequency.setValueAtTime(900 * pitchScale, now);
+          filter.frequency.exponentialRampToValueAtTime(220, now + 0.55);
+          filter.Q.value = 0.8;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          src.stop(now + 0.62);
+
+          // Sub thump + sparkle harmonic
+          const sub = this.ctx.createOscillator();
+          const subGain = this.ctx.createGain();
+          sub.type = "sine";
+          sub.frequency.setValueAtTime(140 * pitchScale, now);
+          sub.frequency.exponentialRampToValueAtTime(36, now + 0.24);
+          subGain.gain.setValueAtTime(0.24, now);
+          subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+          sub.connect(subGain);
+          subGain.connect(this.ctx.destination);
+          sub.start(now);
+          sub.stop(now + 0.27);
+        }
+
+        playLaunchWhistle() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(420 + Math.random() * 140, now);
+          osc.frequency.exponentialRampToValueAtTime(1180 + Math.random() * 260, now + 0.22);
+
+          gain.gain.setValueAtTime(0.035, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.25);
+        }
+
+        playFeverFanfare() {
+          if (this.muted || !this.ctx) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          notes.forEach((freq, idx) => {
+            const now = this.ctx.currentTime + idx * 0.07;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "triangle";
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.16, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.27);
+          });
+        }
+
+        playTick(urgent = false) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(urgent ? 980 : 660, now);
+          gain.gain.setValueAtTime(urgent ? 0.12 : 0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
+        }
+      }
+
+      /* =========================================================================
+       * 3. SHARED EYETOY VISION ENGINE (Camera, Optical Flow, Background Cutout)
+       * ========================================================================= */
+      class VisionEngine {
+        constructor(videoEl) {
+          this.video = videoEl;
+          this.hasCamera = false;
+          this.visionMode = "ps2"; // "ps2" | "cutout" | "mirror"
+          this.sensitivity = 28;   // Pixel luma delta threshold (lower = more sensitive)
+          this.debugMotion = false;
+
+          // Low-res motion analysis buffer (160x90)
+          this.aCanvas = document.createElement("canvas");
+          this.aCanvas.width = CONFIG.ANALYSIS_W;
+          this.aCanvas.height = CONFIG.ANALYSIS_H;
+          this.aCtx = this.aCanvas.getContext("2d", { willReadFrequently: true });
+          this.prevLuma = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.motionGrid = new Float32Array(CONFIG.ANALYSIS_W * CONFIG.ANALYSIS_H);
+          this.hasPrevFrame = false;
+
+          // Medium-res foreground cutout buffer (320x180)
+          this.cCanvas = document.createElement("canvas");
+          this.cCanvas.width = CONFIG.CUTOUT_W;
+          this.cCanvas.height = CONFIG.CUTOUT_H;
+          this.cCtx = this.cCanvas.getContext("2d", { willReadFrequently: true });
+          this.bgFrame = null; // Float32Array RGB reference of empty room
+
+          // Pointer virtual motion trail (supports mouse/touch seamlessly alongside webcam)
+          this.pointerX = -100;
+          this.pointerY = -100;
+          this.prevPointerX = -100;
+          this.prevPointerY = -100;
+          this.pointerActive = false;
+          this.pointerSpeed = 0;
+        }
+
+        async startCamera() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error("Webcam API not supported in this browser.");
+          }
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+              facingMode: "user"
+            },
+            audio: false
+          });
+          this.video.srcObject = stream;
+          await this.video.play();
+          this.hasCamera = true;
+          this.hasPrevFrame = false;
+          return true;
+        }
+
+        setPointer(x, y, isDownOrMoving) {
+          this.prevPointerX = this.pointerX < 0 ? x : this.pointerX;
+          this.prevPointerY = this.pointerY < 0 ? y : this.pointerY;
+          this.pointerX = x;
+          this.pointerY = y;
+          if (isDownOrMoving) {
+            this.pointerActive = true;
+          }
+        }
+
+        // Captures an averaged empty-room snapshot for zero-dependency green screen cutout
+        captureBackgroundReference() {
+          if (!this.hasCamera || this.video.readyState < 2) return false;
+          const w = CONFIG.CUTOUT_W;
+          const h = CONFIG.CUTOUT_H;
+          this.cCtx.save();
+          this.cCtx.translate(w, 0);
+          this.cCtx.scale(-1, 1);
+          this.cCtx.drawImage(this.video, 0, 0, w, h);
+          this.cCtx.restore();
+
+          const img = this.cCtx.getImageData(0, 0, w, h).data;
+          this.bgFrame = new Float32Array(w * h * 3);
+          for (let i = 0, j = 0; i < img.length; i += 4, j += 3) {
+            this.bgFrame[j] = img[i];
+            this.bgFrame[j + 1] = img[i + 1];
+            this.bgFrame[j + 2] = img[i + 2];
+          }
+          return true;
+        }
+
+        // Updates optical-flow motion grid & virtual pointer motion every frame
+        update() {
+          const aw = CONFIG.ANALYSIS_W;
+          const ah = CONFIG.ANALYSIS_H;
+
+          // Decay existing motion map smoothly
+          for (let i = 0; i < this.motionGrid.length; i++) {
+            this.motionGrid[i] *= 0.45;
+          }
+
+          // Webcam optical flow
+          if (this.hasCamera && this.video.readyState >= 2) {
+            this.aCtx.save();
+            this.aCtx.translate(aw, 0);
+            this.aCtx.scale(-1, 1); // Mirror like EyeToy
+            this.aCtx.drawImage(this.video, 0, 0, aw, ah);
+            this.aCtx.restore();
+
+            const data = this.aCtx.getImageData(0, 0, aw, ah).data;
+            const thresh = this.sensitivity;
+
+            if (this.hasPrevFrame) {
+              for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                const diff = Math.abs(luma - this.prevLuma[p]);
+                if (diff > thresh) {
+                  this.motionGrid[p] = Math.min(1, (diff - thresh) / 45 + 0.35);
+                }
+                this.prevLuma[p] = luma;
+              }
+            } else {
+              for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+                this.prevLuma[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+              }
+              this.hasPrevFrame = true;
+            }
+          }
+
+          // Inject virtual pointer swipe motion into motionGrid for seamless desktop/touch play
+          const dx = this.pointerX - this.prevPointerX;
+          const dy = this.pointerY - this.prevPointerY;
+          this.pointerSpeed = Math.hypot(dx, dy);
+          if (this.pointerActive && this.pointerX >= 0 && this.pointerSpeed > 2.2) {
+            this._injectPointerMotion(this.prevPointerX, this.prevPointerY, this.pointerX, this.pointerY);
+          }
+          this.prevPointerX = this.pointerX;
+          this.prevPointerY = this.pointerY;
+        }
+
+        _injectPointerMotion(x0, y0, x1, y1) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 14));
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            const gx = Math.round((x0 + (x1 - x0) * t) * sx);
+            const gy = Math.round((y0 + (y1 - y0) * t) * sy);
+            for (let oy = -2; oy <= 2; oy++) {
+              for (let ox = -2; ox <= 2; ox++) {
+                const nx = gx + ox;
+                const ny = gy + oy;
+                if (nx >= 0 && nx < CONFIG.ANALYSIS_W && ny >= 0 && ny < CONFIG.ANALYSIS_H) {
+                  this.motionGrid[ny * CONFIG.ANALYSIS_W + nx] = 1.0;
+                }
+              }
+            }
+          }
+        }
+
+        // Returns normalized motion energy (0..1) inside a screen-space circle
+        sampleCircleMotion(cx, cy, radius) {
+          const sx = CONFIG.ANALYSIS_W / CONFIG.WIDTH;
+          const sy = CONFIG.ANALYSIS_H / CONFIG.HEIGHT;
+          const gx = cx * sx;
+          const gy = cy * sy;
+          const gr = Math.max(1, radius * sx);
+
+          const minX = Math.max(0, Math.floor(gx - gr));
+          const maxX = Math.min(CONFIG.ANALYSIS_W - 1, Math.ceil(gx + gr));
+          const minY = Math.max(0, Math.floor(gy - gr));
+          const maxY = Math.min(CONFIG.ANALYSIS_H - 1, Math.ceil(gy + gr));
+
+          let total = 0;
+          let count = 0;
+          const r2 = gr * gr;
+
+          for (let y = minY; y <= maxY; y++) {
+            for (let x = minX; x <= maxX; x++) {
+              const d2 = (x - gx) * (x - gx) + (y - gy) * (y - gy);
+              if (d2 <= r2) {
+                total += this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+                count++;
+              }
+            }
+          }
+          return count > 0 ? total / count : 0;
+        }
+
+        // Renders mirrored player feed using selected separation mode
+        renderCameraLayer(ctx) {
+          if (!this.hasCamera || this.video.readyState < 2) return;
+
+          if (this.visionMode === "cutout" && this.bgFrame) {
+            const w = CONFIG.CUTOUT_W;
+            const h = CONFIG.CUTOUT_H;
+            this.cCtx.save();
+            this.cCtx.translate(w, 0);
+            this.cCtx.scale(-1, 1);
+            this.cCtx.drawImage(this.video, 0, 0, w, h);
+            this.cCtx.restore();
+
+            const frame = this.cCtx.getImageData(0, 0, w, h);
+            const px = frame.data;
+            const bg = this.bgFrame;
+            // Soft threshold ramp for clean foreground separation
+            const lowT = 26;
+            const highT = 56;
+
+            for (let i = 0, j = 0; i < px.length; i += 4, j += 3) {
+              const dr = Math.abs(px[i] - bg[j]);
+              const dg = Math.abs(px[i + 1] - bg[j + 1]);
+              const db = Math.abs(px[i + 2] - bg[j + 2]);
+              const dist = (dr + dg + db) * 0.3333;
+
+              if (dist <= lowT) {
+                px[i + 3] = 0;
+              } else if (dist < highT) {
+                px[i + 3] = Math.round(((dist - lowT) / (highT - lowT)) * 255);
+              } else {
+                px[i + 3] = 255;
+              }
+            }
+            this.cCtx.putImageData(frame, 0, 0);
+
+            ctx.save();
+            ctx.globalAlpha = 0.94;
+            ctx.drawImage(this.cCanvas, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+            return;
+          }
+
+          // PS2 Atmospheric Blend or Bright Mirror
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH, 0);
+          ctx.scale(-1, 1);
+          if (this.visionMode === "ps2") {
+            // Replicates authentic input_file_3.jpeg dim silhouette blend
+            ctx.filter = "contrast(1.22) brightness(0.62) saturate(0.78)";
+            ctx.globalAlpha = 0.85;
+          } else {
+            ctx.globalAlpha = 0.92;
+          }
+          ctx.drawImage(this.video, 0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          ctx.restore();
+          ctx.filter = "none";
+
+          if (this.visionMode === "ps2") {
+            // Cool deep-space vignette tint so room clutter fades behind starry sky
+            const vig = ctx.createRadialGradient(
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.62, CONFIG.HEIGHT * 0.18,
+              CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 0.5, CONFIG.WIDTH * 0.72
+            );
+            vig.addColorStop(0, "rgba(4, 10, 28, 0.18)");
+            vig.addColorStop(0.65, "rgba(4, 9, 26, 0.58)");
+            vig.addColorStop(1, "rgba(2, 4, 14, 0.88)");
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+          }
+        }
+
+        // Optional motion debug overlay for calibration
+        renderDebugMotion(ctx) {
+          if (!this.debugMotion) return;
+          const cellW = CONFIG.WIDTH / CONFIG.ANALYSIS_W;
+          const cellH = CONFIG.HEIGHT / CONFIG.ANALYSIS_H;
+          ctx.save();
+          for (let y = 0; y < CONFIG.ANALYSIS_H; y++) {
+            for (let x = 0; x < CONFIG.ANALYSIS_W; x++) {
+              const v = this.motionGrid[y * CONFIG.ANALYSIS_W + x];
+              if (v > 0.12) {
+                ctx.fillStyle = `rgba(40, 235, 255, ${v * 0.55})`;
+                ctx.fillRect(x * cellW, y * cellH, cellW + 0.5, cellH + 0.5);
+              }
+            }
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 4. PYROTECHNICS & FLOATING POPUP PARTICLE SYSTEM
+       * ========================================================================= */
+      class ParticleSystem {
+        constructor() {
+          this.particles = [];
+          this.rings = [];
+          this.popups = [];
+          this.skyFlash = 0;
+          this.skyFlashColor = "#ffffff";
+        }
+
+        clear() {
+          this.particles.length = 0;
+          this.rings.length = 0;
+          this.popups.length = 0;
+          this.skyFlash = 0;
+        }
+
+        spawnFuseSpark(x, y, colorHex) {
+          this.particles.push({
+            x: x + (Math.random() - 0.5) * 6,
+            y: y + (Math.random() - 0.5) * 6,
+            vx: (Math.random() - 0.5) * 50,
+            vy: 45 + Math.random() * 80,
+            life: 0.25 + Math.random() * 0.22,
+            maxLife: 0.45,
+            size: 1.8 + Math.random() * 2.2,
+            color: Math.random() < 0.65 ? "#ffe37a" : colorHex,
+            drag: 0.96,
+            gravity: 140,
+            twinkle: false
+          });
+        }
+
+        spawnFireworkBurst(x, y, colorObj, power = 1) {
+          const count = Math.round(70 * power);
+          this.skyFlash = Math.min(0.32, this.skyFlash + 0.14);
+          this.skyFlashColor = colorObj.glow;
+
+          // Expanding shockwave ring
+          this.rings.push({
+            x, y,
+            radius: 10,
+            maxRadius: 150 * power,
+            life: 0.45,
+            maxLife: 0.45,
+            color: colorObj.glow
+          });
+
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+            const speed = (110 + Math.random() * 290) * Math.sqrt(power);
+            this.particles.push({
+              x, y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              life: 0.75 + Math.random() * 0.65,
+              maxLife: 1.4,
+              size: 2.2 + Math.random() * 3.2,
+              color: i % 4 === 0 ? "#ffffff" : (i % 2 === 0 ? colorObj.hex : colorObj.glow),
+              drag: 0.945,
+              gravity: 115,
+              twinkle: true
+            });
+          }
+
+          // Secondary inner star core
+          for (let i = 0; i < 18; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 35 + Math.random() * 90;
+            this.particles.push({
+              x, y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed,
+              life: 0.45 + Math.random() * 0.35,
+              maxLife: 0.8,
+              size: 3 + Math.random() * 2,
+              color: "#fff8c4",
+              drag: 0.93,
+              gravity: 60,
+              twinkle: true
+            });
+          }
+        }
+
+        spawnFizzle(x, y) {
+          for (let i = 0; i < 14; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 40 + Math.random() * 90;
+            this.particles.push({
+              x, y,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp,
+              life: 0.35,
+              maxLife: 0.35,
+              size: 3.5,
+              color: "#9aa8bd",
+              drag: 0.92,
+              gravity: 60,
+              twinkle: false
+            });
+          }
+        }
+
+        spawnPopup(x, y, text, color = "#ffffff", scale = 1) {
+          this.popups.push({
+            x, y,
+            vy: -72,
+            text,
+            color,
+            scale,
+            life: 1.05,
+            maxLife: 1.05
+          });
+        }
+
+        update(dt) {
+          this.skyFlash = Math.max(0, this.skyFlash - dt * 1.4);
+
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const p = this.particles[i];
+            p.life -= dt;
+            if (p.life <= 0) {
+              this.particles.splice(i, 1);
+              continue;
+            }
+            const damp = Math.pow(p.drag, dt * 60);
+            p.vx *= damp;
+            p.vy = p.vy * damp + p.gravity * dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+          }
+
+          for (let i = this.rings.length - 1; i >= 0; i--) {
+            const r = this.rings[i];
+            r.life -= dt;
+            if (r.life <= 0) {
+              this.rings.splice(i, 1);
+              continue;
+            }
+            const progress = 1 - r.life / r.maxLife;
+            r.radius = 12 + (r.maxRadius - 12) * (1 - Math.pow(1 - progress, 3));
+          }
+
+          for (let i = this.popups.length - 1; i >= 0; i--) {
+            const pop = this.popups[i];
+            pop.life -= dt;
+            if (pop.life <= 0) {
+              this.popups.splice(i, 1);
+              continue;
+            }
+            pop.y += pop.vy * dt;
+            pop.vy *= Math.pow(0.95, dt * 60);
+          }
+        }
+
+        render(ctx) {
+          if (this.skyFlash > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = this.skyFlash;
+            ctx.fillStyle = this.skyFlashColor;
+            ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+            ctx.restore();
+          }
+
+          // Additive glowing firework particles
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          for (const p of this.particles) {
+            const alpha = Math.max(0, p.life / p.maxLife);
+            const flicker = p.twinkle ? (0.55 + Math.random() * 0.45) : 1;
+            ctx.globalAlpha = alpha * flicker;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          for (const r of this.rings) {
+            const alpha = Math.max(0, r.life / r.maxLife);
+            ctx.globalAlpha = alpha * 0.7;
+            ctx.strokeStyle = r.color;
+            ctx.lineWidth = 3.5 * alpha;
+            ctx.beginPath();
+            ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Floating score & callout text
+          ctx.save();
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          for (const pop of this.popups) {
+            const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.4);
+            ctx.globalAlpha = alpha;
+            ctx.font = `900 ${Math.round(28 * pop.scale)}px 'Segoe UI', Arial, sans-serif`;
+            ctx.lineWidth = 5;
+            ctx.strokeStyle = "rgba(4, 10, 26, 0.9)";
+            ctx.strokeText(pop.text, pop.x, pop.y);
+            ctx.fillStyle = pop.color;
+            ctx.fillText(pop.text, pop.x, pop.y);
+          }
+          ctx.restore();
+        }
+      }
+
+      /* =========================================================================
+       * 5. ROCKET RUMBLE GAMEPLAY ENGINE
+       * ========================================================================= */
+      class RocketRumbleGame {
+        constructor() {
+          this.canvas = document.getElementById("gameCanvas");
+          this.ctx = this.canvas.getContext("2d");
+          this.video = document.getElementById("webcamVideo");
+
+          this.audio = new SoundEngine();
+          this.vision = new VisionEngine(this.video);
+          this.fx = new ParticleSystem();
+
+          // Game State
+          this.state = "MENU"; // MENU | PLAYING | GAMEOVER
+          this.roundDuration = 90;
+          this.timeLeft = 90;
+          this.lastWholeSecond = 90;
+
+          this.score = 0;
+          this.displayScore = 0;
+          this.highScore = Number(localStorage.getItem(CONFIG.STORAGE_KEY) || 0);
+          this.bestChain = 0;
+          this.totalDetonated = 0;
+
+          // Chain / Fever State
+          this.rockets = [];
+          this.markedOrder = [];     // Rockets currently marked for detonation
+          this.activeColorId = null; // Currently locked chain color ("cyan"|"red"|"green"|"gold")
+          this.bridgeArmed = false;  // True when a Bridge firework was touched
+          this.detonationQueue = []; // Staggered burst queue for dramatic chain explosions
+          this.feverMeter = 0;       // 0..100
+          this.feverTimer = 0;       // > 0 means FEVER 2x active!
+          this.waveTimer = 0.8;
+          this.waveNumber = 0;
+          this.lastColorChangeGrace = 0;
+
+          // Twin Corner Plungers (Matches input_file_3.jpeg positions)
+          this.plungers = [
+            { side: "left",  x: 112, y: 632, pressAnim: 0, cooldown: 0 },
+            { side: "right", x: 1168, y: 632, pressAnim: 0, cooldown: 0 }
+          ];
+
+          // Starfield cache
+          this.stars = Array.from({ length: 130 }, () => ({
+            x: Math.random() * CONFIG.WIDTH,
+            y: Math.random() * CONFIG.HEIGHT * 0.78,
+            r: 0.7 + Math.random() * 1.9,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.2 + Math.random() * 2.5
+          }));
+
+          this.lastTime = performance.now();
+          this._bindUI();
+          this._loop(this.lastTime);
+        }
+
+        _bindUI() {
+          const menuOverlay = document.getElementById("menuOverlay");
+          const gameOverOverlay = document.getElementById("gameOverOverlay");
+          const topControls = document.getElementById("topControls");
+          const selectVisionMode = document.getElementById("selectVisionMode");
+          const rangeSensitivity = document.getElementById("rangeSensitivity");
+          const selectDuration = document.getElementById("selectDuration");
+          const camStatus = document.getElementById("camStatusText");
+          const btnVisionMode = document.getElementById("btnVisionMode");
+          const btnRecalibBg = document.getElementById("btnRecalibBg");
+          const btnDebugMotion = document.getElementById("btnDebugMotion");
+          const btnMute = document.getElementById("btnMute");
+
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+
+          const syncVisionLabels = () => {
+            const names = { ps2: "Mode: PS2 Blend", cutout: "Mode: Cutout", mirror: "Mode: Mirror" };
+            btnVisionMode.textContent = names[this.vision.visionMode];
+            selectVisionMode.value = this.vision.visionMode;
+          };
+
+          selectVisionMode.addEventListener("change", () => {
+            this.vision.visionMode = selectVisionMode.value;
+            syncVisionLabels();
+          });
+
+          rangeSensitivity.addEventListener("input", () => {
+            // Invert slider feel: higher slider = lower threshold = more sensitive
+            const val = Number(rangeSensitivity.value);
+            this.vision.sensitivity = 68 - val;
+          });
+
+          btnVisionMode.addEventListener("click", () => {
+            const order = ["ps2", "cutout", "mirror"];
+            const next = order[(order.indexOf(this.vision.visionMode) + 1) % order.length];
+            this.vision.visionMode = next;
+            syncVisionLabels();
+            if (next === "cutout" && !this.vision.bgFrame && this.vision.hasCamera) {
+              this._runBgCalibrationCountdown();
+            }
+          });
+
+          btnRecalibBg.addEventListener("click", () => {
+            if (!this.vision.hasCamera) {
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 160, "ENABLE WEBCAM FIRST", "#ff8a8a", 0.9);
+              return;
+            }
+            this.vision.visionMode = "cutout";
+            syncVisionLabels();
+            this._runBgCalibrationCountdown();
+          });
+
+          btnDebugMotion.addEventListener("click", () => {
+            this.vision.debugMotion = !this.vision.debugMotion;
+            btnDebugMotion.classList.toggle("active", this.vision.debugMotion);
+          });
+
+          btnMute.addEventListener("click", () => {
+            const muted = this.audio.toggleMute();
+            btnMute.textContent = muted ? "SFX: OFF" : "SFX: ON";
+          });
+
+          document.getElementById("btnPause").addEventListener("click", () => {
+            this.state = "MENU";
+            menuOverlay.classList.remove("hidden");
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.add("hidden");
+          });
+
+          // Start with Webcam
+          document.getElementById("btnStartCam").addEventListener("click", async () => {
+            this.audio.init();
+            this.roundDuration = Number(selectDuration.value);
+            camStatus.textContent = "Requesting webcam access...";
+            try {
+              if (!this.vision.hasCamera) {
+                await this.vision.startCamera();
+              }
+              camStatus.textContent = "Webcam locked! Starting Rocket Rumble...";
+              menuOverlay.classList.add("hidden");
+              topControls.classList.remove("hidden");
+              this.startGame();
+              if (this.vision.visionMode === "cutout" && !this.vision.bgFrame) {
+                this._runBgCalibrationCountdown();
+              }
+            } catch (err) {
+              camStatus.textContent = "Camera unavailable (" + err.message + "). Switching to Mouse/Touch mode!";
+              setTimeout(() => {
+                menuOverlay.classList.add("hidden");
+                topControls.classList.remove("hidden");
+                this.startGame();
+              }, 900);
+            }
+          });
+
+          // Start Mouse / Touch Only
+          document.getElementById("btnStartMouse").addEventListener("click", () => {
+            this.audio.init();
+            this.roundDuration = Number(selectDuration.value);
+            menuOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnPlayAgain").addEventListener("click", () => {
+            this.audio.init();
+            gameOverOverlay.classList.add("hidden");
+            topControls.classList.remove("hidden");
+            this.startGame();
+          });
+
+          document.getElementById("btnBackToMenu").addEventListener("click", () => {
+            gameOverOverlay.classList.add("hidden");
+            menuOverlay.classList.remove("hidden");
+            topControls.classList.add("hidden");
+            this.state = "MENU";
+          });
+
+          // Pointer / Touch virtual hand tracking + click-to-slam plunger
+          const mapPointer = (clientX, clientY) => {
+            const rect = this.canvas.getBoundingClientRect();
+            return {
+              x: ((clientX - rect.left) / rect.width) * CONFIG.WIDTH,
+              y: ((clientY - rect.top) / rect.height) * CONFIG.HEIGHT
+            };
+          };
+
+          this.canvas.addEventListener("pointermove", (e) => {
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+          });
+
+          this.canvas.addEventListener("pointerdown", (e) => {
+            this.audio.init();
+            const p = mapPointer(e.clientX, e.clientY);
+            this.vision.setPointer(p.x, p.y, true);
+            if (this.state === "PLAYING") {
+              for (const pl of this.plungers) {
+                if (Math.hypot(p.x - pl.x, p.y - pl.y) <= CONFIG.PLUNGER_RADIUS * 1.2) {
+                  this._triggerPlunger(pl);
+                }
+              }
+            }
+          });
+
+          this.canvas.addEventListener("pointerleave", () => {
+            this.vision.pointerActive = false;
+          });
+
+          // Keyboard accessibility & prevent browser scrolling on Space/Arrows
+          window.addEventListener("keydown", (e) => {
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+              e.preventDefault();
+            }
+            if (this.state !== "PLAYING") return;
+            if (e.code === "Space" || e.code === "ArrowDown") {
+              this._triggerPlunger(this.plungers[0]);
+            } else if (e.code === "ArrowLeft") {
+              this._triggerPlunger(this.plungers[0]);
+            } else if (e.code === "ArrowRight") {
+              this._triggerPlunger(this.plungers[1]);
+            }
+          });
+        }
+
+        _runBgCalibrationCountdown() {
+          const banner = document.getElementById("bgCalibBanner");
+          const countEl = document.getElementById("bgCalibCount");
+          banner.classList.remove("hidden");
+          let count = 3;
+          countEl.textContent = count;
+
+          const timer = setInterval(() => {
+            count--;
+            if (count > 0) {
+              countEl.textContent = count;
+              this.audio.playTick(false);
+            } else {
+              clearInterval(timer);
+              this.vision.captureBackgroundReference();
+              banner.classList.add("hidden");
+              this.audio.playMark(4);
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 165, "ROOM LOCKED!", "#4ae4ff", 1.1);
+            }
+          }, 800);
+        }
+
+        startGame() {
+          this.state = "PLAYING";
+          this.timeLeft = this.roundDuration;
+          this.lastWholeSecond = this.roundDuration;
+          this.score = 0;
+          this.displayScore = 0;
+          this.bestChain = 0;
+          this.totalDetonated = 0;
+
+          this.rockets = [];
+          this.markedOrder = [];
+          this.activeColorId = null;
+          this.bridgeArmed = false;
+          this.detonationQueue = [];
+          this.feverMeter = 0;
+          this.feverTimer = 0;
+          this.waveTimer = 0.5;
+          this.waveNumber = 0;
+          this.fx.clear();
+
+          this._spawnWave();
+        }
+
+        _spawnWave() {
+          this.waveNumber++;
+          const isFever = this.feverTimer > 0;
+          // Escalate wave density cleanly across the round
+          const count = isFever
+            ? 5 + Math.floor(Math.random() * 3)
+            : Math.min(6, 3 + Math.floor(this.waveNumber / 4) + Math.floor(Math.random() * 2));
+
+          // Bias 2 colors per wave so juicy chains are always possible
+          const colorPool = [...CONFIG.COLORS].sort(() => Math.random() - 0.5);
+          const primaryA = colorPool[0];
+          const primaryB = colorPool[1];
+
+          for (let i = 0; i < count; i++) {
+            const isBridge = this.waveNumber > 2 && Math.random() < 0.09;
+            const col = Math.random() < 0.58 ? primaryA : (Math.random() < 0.8 ? primaryB : colorPool[2]);
+            const launchX = 180 + Math.random() * (CONFIG.WIDTH - 360);
+            const targetCenterPull = (CONFIG.WIDTH * 0.5 - launchX) * (0.28 + Math.random() * 0.35);
+
+            this.rockets.push({
+              id: Math.random().toString(36).slice(2),
+              x: launchX,
+              y: CONFIG.HEIGHT - 20 + i * 24,
+              vx: targetCenterPull + (Math.random() - 0.5) * 90,
+              vy: -(485 + Math.random() * 145), // Arcs cleanly into upper sky zone
+              color: col,
+              isBridge,
+              marked: false,
+              markPulse: 0,
+              spawnGrace: 0.25,
+              fuseTimer: 0,
+              angle: 0
+            });
+          }
+          this.audio.playLaunchWhistle();
+        }
+
+        _markRocket(rocket) {
+          rocket.marked = true;
+          rocket.markPulse = 1;
+          this.markedOrder.push(rocket);
+          // Give slight upward lift so chained orbs hover cleanly in reach
+          rocket.vy = Math.min(rocket.vy, -65);
+
+          if (rocket.isBridge) {
+            this.bridgeArmed = true;
+            this.audio.playMark(this.markedOrder.length, true);
+            this.fx.spawnPopup(rocket.x, rocket.y - 34, "BRIDGE!", "#fff7a6", 0.95);
+          } else {
+            this.activeColorId = rocket.color.id;
+            this.bridgeArmed = false;
+            this.audio.playMark(this.markedOrder.length, false);
+            this.fx.spawnPopup(rocket.x, rocket.y - 32, `x${this.markedOrder.length}`, rocket.color.glow, 0.9);
+          }
+        }
+
+        _breakChain(hitRocket) {
+          this.audio.playMismatch();
+          this.fx.spawnFizzle(hitRocket.x, hitRocket.y);
+          this.fx.spawnPopup(hitRocket.x, hitRocket.y - 34, "COLOR BREAK!", "#ff667a", 0.95);
+
+          for (const r of this.markedOrder) {
+            r.marked = false;
+            this.fx.spawnFizzle(r.x, r.y);
+          }
+          this.markedOrder = [];
+          this.activeColorId = null;
+          this.bridgeArmed = false;
+          this.lastColorChangeGrace = 0.45;
+        }
+
+        _triggerPlunger(plunger) {
+          if (plunger.cooldown > 0) return;
+          plunger.pressAnim = 1.0;
+          plunger.cooldown = 0.35;
+
+          const count = this.markedOrder.length;
+          this.audio.playPlungerSlam(count > 0);
+
+          if (count === 0) {
+            this.fx.spawnPopup(plunger.x, plunger.y - 68, "MARK ROCKETS!", "#9eb8d9", 0.72);
+            return;
+          }
+
+          // Lock all currently marked rockets into staggered detonation sequence
+          const chainMultiplier = count;
+          const feverMult = this.feverTimer > 0 ? 2 : 1;
+          const pointsEarned = 100 * chainMultiplier * chainMultiplier * feverMult;
+
+          this.score += pointsEarned;
+          this.totalDetonated += count;
+          if (count > this.bestChain) this.bestChain = count;
+
+          // Charge Fever meter
+          if (this.feverTimer <= 0) {
+            this.feverMeter = Math.min(100, this.feverMeter + count * 11);
+            if (this.feverMeter >= 100) {
+              this.feverTimer = 12;
+              this.feverMeter = 100;
+              this.audio.playFeverFanfare();
+              this.fx.spawnPopup(CONFIG.WIDTH / 2, 230, "FEVER TIME! 2X SCORE!", "#ff78f8", 1.45);
+            }
+          }
+
+          // Celebratory chain banner
+          const callout = count >= 7 ? "MEGA RUMBLE!" : count >= 5 ? "SUPER CHAIN!" : count >= 3 ? "NICE CHAIN!" : "BOOM!";
+          this.fx.spawnPopup(CONFIG.WIDTH / 2, 165, `${callout} +${pointsEarned.toLocaleString()}`, "#ffe875", count >= 5 ? 1.35 : 1.1);
+
+          // Queue each marked rocket for sequential bursts
+          this.markedOrder.forEach((rocket, idx) => {
+            this.detonationQueue.push({
+              rocket,
+              delay: idx * 0.11,
+              pitch: 0.9 + idx * 0.12,
+              power: 0.95 + Math.min(0.65, count * 0.1)
+            });
+            // Remove from active rocket physics list immediately so next wave can start cleanly
+            const rIdx = this.rockets.indexOf(rocket);
+            if (rIdx !== -1) this.rockets.splice(rIdx, 1);
+          });
+
+          this.markedOrder = [];
+          this.activeColorId = null;
+          this.bridgeArmed = false;
+        }
+
+        _endGame() {
+          this.state = "GAMEOVER";
+          // Auto-detonate any remaining marked rockets for the finale
+          if (this.markedOrder.length > 0) {
+            this._triggerPlunger(this.plungers[0]);
+          }
+
+          const isNewHigh = this.score > this.highScore;
+          if (isNewHigh) {
+            this.highScore = this.score;
+            localStorage.setItem(CONFIG.STORAGE_KEY, String(this.highScore));
+          }
+
+          // Determine rank based on points per minute
+          const ppm = this.score / (this.roundDuration / 60);
+          let rank = "C";
+          if (ppm >= 14000) rank = "S";
+          else if (ppm >= 9000) rank = "A";
+          else if (ppm >= 4500) rank = "B";
+
+          document.getElementById("finalRank").textContent = rank;
+          document.getElementById("statScore").textContent = this.score.toLocaleString();
+          document.getElementById("statBestChain").textContent = this.bestChain;
+          document.getElementById("statDetonated").textContent = this.totalDetonated;
+          document.getElementById("statHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("menuHighScore").textContent = this.highScore.toLocaleString();
+          document.getElementById("newRecordTag").textContent = isNewHigh && this.score > 0 ? "★ NEW HIGH SCORE! ★" : "";
+
+          document.getElementById("topControls").classList.add("hidden");
+          document.getElementById("gameOverOverlay").classList.remove("hidden");
+        }
+
+        _update(dt) {
+          this.vision.update();
+          this.fx.update(dt);
+
+          // Smooth score rolling display
+          if (this.displayScore < this.score) {
+            this.displayScore = Math.min(this.score, this.displayScore + Math.ceil((this.score - this.displayScore) * 0.18 + 25));
+          }
+
+          // Update plunger spring animations & cooldowns
+          for (const pl of this.plungers) {
+            pl.pressAnim = Math.max(0, pl.pressAnim - dt * 3.4);
+            pl.cooldown = Math.max(0, pl.cooldown - dt);
+          }
+
+          if (this.state !== "PLAYING") return;
+
+          // Countdown timer
+          this.timeLeft = Math.max(0, this.timeLeft - dt);
+          const whole = Math.ceil(this.timeLeft);
+          if (whole !== this.lastWholeSecond) {
+            this.lastWholeSecond = whole;
+            if (whole <= 10 && whole > 0) {
+              this.audio.playTick(true);
+            }
+          }
+          if (this.timeLeft <= 0) {
+            this._endGame();
+            return;
+          }
+
+          // Fever countdown
+          if (this.feverTimer > 0) {
+            this.feverTimer = Math.max(0, this.feverTimer - dt);
+            this.feverMeter = (this.feverTimer / 12) * 100;
+          }
+
+          this.lastColorChangeGrace = Math.max(0, this.lastColorChangeGrace - dt);
+
+          // Process staggered firework detonations
+          for (let i = this.detonationQueue.length - 1; i >= 0; i--) {
+            const item = this.detonationQueue[i];
+            item.delay -= dt;
+            if (item.delay <= 0) {
+              const burstColor = item.rocket.isBridge
+                ? CONFIG.COLORS[Math.floor(Math.random() * CONFIG.COLORS.length)]
+                : item.rocket.color;
+              this.fx.spawnFireworkBurst(item.rocket.x, item.rocket.y, burstColor, item.power);
+              this.audio.playFireworkBoom(item.pitch);
+              this.detonationQueue.splice(i, 1);
+            }
+          }
+
+          // Wave Director
+          this.waveTimer -= dt;
+          if (this.waveTimer <= 0 || this.rockets.length === 0) {
+            this._spawnWave();
+            this.waveTimer = this.feverTimer > 0 ? 1.85 : 2.75;
+          }
+
+          // Update Rockets & Check Motion Hits
+          for (let i = this.rockets.length - 1; i >= 0; i--) {
+            const r = this.rockets[i];
+            r.spawnGrace = Math.max(0, r.spawnGrace - dt);
+            r.markPulse += dt * 6;
+
+            const grav = r.marked ? CONFIG.GRAVITY * CONFIG.MARKED_GRAVITY_SCALE : CONFIG.GRAVITY;
+            r.vy += grav * dt;
+            r.x += r.vx * dt;
+            r.y += r.vy * dt;
+
+            // Gentle wall bounce so rockets stay playable inside viewport
+            if (r.x < 70) { r.x = 70; r.vx = Math.abs(r.vx) * 0.85; }
+            if (r.x > CONFIG.WIDTH - 70) { r.x = CONFIG.WIDTH - 70; r.vx = -Math.abs(r.vx) * 0.85; }
+
+            // Rocket direction angle for drawing
+            r.angle = Math.atan2(r.vy, r.vx) + Math.PI / 2;
+
+            // Fuse sparks
+            r.fuseTimer -= dt;
+            if (r.fuseTimer <= 0) {
+              r.fuseTimer = r.marked ? 0.045 : 0.025;
+              const tailX = r.x - Math.sin(r.angle) * 18;
+              const tailY = r.y + Math.cos(r.angle) * 18;
+              this.fx.spawnFuseSpark(tailX, tailY, r.color.hex);
+            }
+
+            // Motion Detection against Rocket
+            if (!r.marked && r.spawnGrace <= 0 && r.y < CONFIG.HEIGHT - 95 && this.lastColorChangeGrace <= 0) {
+              const isCompatible = !this.activeColorId || this.bridgeArmed || r.isBridge || r.color.id === this.activeColorId;
+              const radius = isCompatible ? CONFIG.ROCKET_HIT_RADIUS : CONFIG.MISMATCH_HIT_RADIUS;
+              const motion = this.vision.sampleCircleMotion(r.x, r.y, radius);
+
+              // Threshold tuned so fast swipes feel instant while static camera noise is ignored
+              if (motion > 0.14) {
+                if (isCompatible) {
+                  this._markRocket(r);
+                } else {
+                  this._breakChain(r);
+                }
+              }
+            }
+
+            // Remove if fallen below screen
+            if (r.y > CONFIG.HEIGHT + 65) {
+              if (r.marked) {
+                const mIdx = this.markedOrder.indexOf(r);
+                if (mIdx !== -1) this.markedOrder.splice(mIdx, 1);
+                if (this.markedOrder.length === 0) {
+                  this.activeColorId = null;
+                  this.bridgeArmed = false;
+                }
+              }
+              this.rockets.splice(i, 1);
+            }
+          }
+
+          // Motion Detection against Corner TNT Plungers
+          for (const pl of this.plungers) {
+            if (pl.cooldown <= 0) {
+              // Check top T-handle zone + body
+              const motion = this.vision.sampleCircleMotion(pl.x, pl.y - 26, CONFIG.PLUNGER_RADIUS);
+              if (motion > 0.19 && this.markedOrder.length > 0) {
+                this._triggerPlunger(pl);
+              }
+            }
+          }
+        }
+
+        _render(now) {
+          const ctx = this.ctx;
+          ctx.clearRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // 1. Deep Space Starfield Backdrop (Matches input_file_3.jpeg)
+          const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.HEIGHT);
+          skyGrad.addColorStop(0, "#020512");
+          skyGrad.addColorStop(0.6, "#060e24");
+          skyGrad.addColorStop(1, "#0b1736");
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, CONFIG.WIDTH, CONFIG.HEIGHT);
+
+          // Subtle curved planet/atmosphere horizon arc behind player
+          ctx.save();
+          const horizonGrad = ctx.createRadialGradient(
+            CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 1.48, CONFIG.HEIGHT * 0.78,
+            CONFIG.WIDTH * 0.5, CONFIG.HEIGHT * 1.48, CONFIG.HEIGHT * 1.15
+          );
+          horizonGrad.addColorStop(0, "rgba(25, 58, 110, 0.35)");
+          horizonGrad.addColorStop(0.55, "rgba(42, 92, 158, 0.22)");
+          horizonGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = horizonGrad;
+          ctx.fillRect(0, CONFIG.HEIGHT * 0.32, CONFIG.WIDTH, CONFIG.HEIGHT * 0.68);
+          ctx.restore();
+
+          // 2. Player Camera Layer (Behind rockets, orbs, plungers & HUD!)
+          this.vision.renderCameraLayer(ctx);
+
+          // 3. Twinkling Stars layered subtly over sky/horizon
+          ctx.save();
+          for (const s of this.stars) {
+            const tw = 0.4 + 0.6 * Math.sin(now * 0.001 * s.speed + s.phase);
+            ctx.globalAlpha = tw * 0.78;
+            ctx.fillStyle = "#e6f4ff";
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Optional Motion Heatmap
+          this.vision.renderDebugMotion(ctx);
+
+          // 4. Chain Tether Lines connecting marked orbs
+          if (this.markedOrder.length > 1) {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = this.activeColorId
+              ? CONFIG.COLORS.find(c => c.id === this.activeColorId).glow
+              : "#ffffff";
+            ctx.globalAlpha = 0.55;
+            ctx.beginPath();
+            this.markedOrder.forEach((r, idx) => {
+              if (idx === 0) ctx.moveTo(r.x, r.y);
+              else ctx.lineTo(r.x, r.y);
+            });
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 5. Render Rockets & Marked Firework Orbs
+          for (const r of this.rockets) {
+            if (r.marked) {
+              this._drawMarkedOrb(ctx, r, now);
+            } else {
+              this._drawRocket(ctx, r, now);
+            }
+          }
+
+          // 6. Firework Particles & Floating Callouts
+          this.fx.render(ctx);
+
+          // 7. Twin Corner TNT Plungers (Bottom Left & Bottom Right)
+          for (const pl of this.plungers) {
+            this._drawPlunger(ctx, pl, now);
+          }
+
+          // 8. Authentic PS2 EyeToy Top & Bottom HUD
+          if (this.state === "PLAYING" || this.state === "GAMEOVER") {
+            this._drawHUD(ctx, now);
+          }
+
+          // 9. Virtual Pointer Cursor Halo (subtle visual feedback for mouse/touch)
+          if (this.vision.pointerActive && this.state === "PLAYING") {
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.strokeStyle = "rgba(82, 232, 255, 0.65)";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(this.vision.pointerX, this.vision.pointerY, 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        _drawRocket(ctx, r, now) {
+          ctx.save();
+          ctx.translate(r.x, r.y);
+          ctx.rotate(r.angle);
+
+          if (r.isBridge) {
+            // Spinning multi-color Bridge Star Rocket
+            const hue = (now * 0.25) % 360;
+            ctx.shadowColor = `hsl(${hue}, 100%, 65%)`;
+            ctx.shadowBlur = 16;
+            ctx.fillStyle = `hsl(${hue}, 95%, 62%)`;
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+              const rad = i % 2 === 0 ? 19 : 8;
+              const a = (i * Math.PI) / 5 + now * 0.006;
+              if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(0, 0, 5, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Classic cylindrical firework rocket
+            ctx.shadowColor = r.color.glow;
+            ctx.shadowBlur = 12;
+
+            // Body
+            const grad = ctx.createLinearGradient(-7, 0, 7, 0);
+            grad.addColorStop(0, r.color.dark);
+            grad.addColorStop(0.45, r.color.glow);
+            grad.addColorStop(1, r.color.hex);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(-6, -12, 12, 28, 3);
+            ctx.fill();
+
+            // Nose Cone
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.moveTo(0, -25);
+            ctx.lineTo(8, -11);
+            ctx.lineTo(-8, -11);
+            ctx.closePath();
+            ctx.fill();
+
+            // Fins
+            ctx.fillStyle = r.color.hex;
+            ctx.beginPath();
+            ctx.moveTo(-6, 8); ctx.lineTo(-12, 18); ctx.lineTo(-6, 16);
+            ctx.moveTo(6, 8); ctx.lineTo(12, 18); ctx.lineTo(6, 16);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        _drawMarkedOrb(ctx, r, now) {
+          // Matches the glowing plasma firework orbs in input_file_3.jpeg!
+          ctx.save();
+          ctx.translate(r.x, r.y);
+          ctx.globalCompositeOperation = "lighter";
+
+          const pulse = 1 + 0.14 * Math.sin(r.markPulse * 1.8);
+          const col = r.isBridge
+            ? { hex: `hsl(${(now * 0.3) % 360}, 100%, 60%)`, glow: "#ffffff" }
+            : r.color;
+
+          // Outer aura
+          const grad = ctx.createRadialGradient(0, 0, 4, 0, 0, 32 * pulse);
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.32, col.glow);
+          grad.addColorStop(0.68, col.hex);
+          grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 32 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crackling inner firework star shell
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 + now * 0.005;
+            const len = 14 + 5 * Math.sin(now * 0.02 + i * 2);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+            ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        _drawPlunger(ctx, pl, now) {
+          // Spherical metallic TNT plunger on mossy ledge (from input_file_3.jpeg)
+          ctx.save();
+          ctx.translate(pl.x, pl.y);
+
+          const readyCount = this.markedOrder.length;
+          const isReady = readyCount > 0;
+          const handleOffset = pl.pressAnim * 30; // Slams down 30px when triggered!
+
+          // Mossy rock base ledge
+          const ledgeGrad = ctx.createLinearGradient(0, 34, 0, 70);
+          ledgeGrad.addColorStop(0, "#3b7520");
+          ledgeGrad.addColorStop(0.35, "#1b3a12");
+          ledgeGrad.addColorStop(1, "#081208");
+          ctx.fillStyle = ledgeGrad;
+          ctx.beginPath();
+          ctx.ellipse(0, 50, 82, 22, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Plunger vertical shaft & T-handle
+          ctx.save();
+          ctx.translate(0, handleOffset);
+          // Red piston shaft
+          ctx.fillStyle = "#e01a22";
+          ctx.strokeStyle = "#3a0608";
+          ctx.lineWidth = 2;
+          ctx.fillRect(-7, -72, 14, 48);
+          ctx.strokeRect(-7, -72, 14, 48);
+
+          // Yellow & black hazard-striped T-handle
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(-42, -84, 84, 15, 6);
+          ctx.clip();
+          ctx.fillStyle = "#f2c811";
+          ctx.fillRect(-42, -84, 84, 15);
+          ctx.fillStyle = "#181a1f";
+          for (let sx = -46; sx < 50; sx += 18) {
+            ctx.beginPath();
+            ctx.moveTo(sx, -84);
+            ctx.lineTo(sx + 10, -84);
+            ctx.lineTo(sx + 2, -69);
+            ctx.lineTo(sx - 8, -69);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.strokeStyle = "#0f1218";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(-42, -84, 84, 15, 6);
+          ctx.stroke();
+          ctx.restore();
+
+          // Spherical metallic housing
+          const sphereGrad = ctx.createRadialGradient(-14, -12, 8, 0, 4, 48);
+          sphereGrad.addColorStop(0, "#d4deed");
+          sphereGrad.addColorStop(0.55, "#67728a");
+          sphereGrad.addColorStop(1, "#232836");
+          ctx.fillStyle = sphereGrad;
+          ctx.beginPath();
+          ctx.arc(0, 4, 44, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#111622";
+          ctx.stroke();
+
+          // Hazard band across middle of sphere
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(0, 4, 43, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.fillStyle = "#ebc215";
+          ctx.fillRect(-44, 2, 88, 16);
+          ctx.fillStyle = "#181c24";
+          for (let sx = -48; sx < 52; sx += 16) {
+            ctx.beginPath();
+            ctx.moveTo(sx, 2); ctx.lineTo(sx + 8, 2); ctx.lineTo(sx + 2, 18); ctx.lineTo(sx - 6, 18);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Ready LED light on front dome
+          const ledPulse = isReady ? (0.65 + 0.35 * Math.sin(now * 0.015)) : 0.35;
+          ctx.fillStyle = isReady ? `rgba(60, 255, 110, ${ledPulse})` : "#1b5e2e";
+          ctx.shadowColor = isReady ? "#4dff7c" : "transparent";
+          ctx.shadowBlur = isReady ? 18 : 0;
+          ctx.beginPath();
+          ctx.ellipse(0, -14, 11, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          // Call-to-action ring when player has marked rockets waiting!
+          if (isReady) {
+            const ringPulse = 0.5 + 0.5 * Math.sin(now * 0.01);
+            ctx.strokeStyle = `rgba(74, 232, 255, ${0.4 + ringPulse * 0.55})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, -24, 62 + ringPulse * 7, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.font = "900 13px 'Segoe UI', Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#8bf0ff";
+            ctx.fillText("DETONATE!", 0, -96);
+          }
+
+          ctx.restore();
+        }
+
+        _drawHUD(ctx, now) {
+          // --- 1. TOP CENTER COUNTDOWN BADGE ---
+          const mins = Math.floor(this.timeLeft / 60);
+          const secs = Math.floor(this.timeLeft % 60);
+          const timeStr = `${mins}:${secs < 10 ? "0" : ""}${secs}`;
+          const urgent = this.timeLeft <= 10;
+
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH / 2, 0);
+
+          // Dark purple-slate half-oval pill
+          const topGrad = ctx.createLinearGradient(0, 6, 0, 68);
+          topGrad.addColorStop(0, "#1c2238");
+          topGrad.addColorStop(1, "#0b0e1a");
+          ctx.fillStyle = topGrad;
+          ctx.strokeStyle = "#8ca2c4";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 12, 58, 0, Math.PI);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Cyan EyeToy top bezel cap
+          const capGrad = ctx.createLinearGradient(0, 0, 0, 22);
+          capGrad.addColorStop(0, "#70edff");
+          capGrad.addColorStop(1, "#007bc4");
+          ctx.fillStyle = capGrad;
+          ctx.beginPath();
+          ctx.roundRect(-64, -2, 128, 22, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#c8f7ff";
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Timer Text
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 28px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = urgent && Math.floor(now / 250) % 2 === 0 ? "#ff4d5a" : "#ffffff";
+          ctx.fillText(timeStr, 0, 42);
+          ctx.restore();
+
+          // --- 2. BOTTOM CENTER EYETOY HUD BAR (Matches input_file_3.jpeg) ---
+          ctx.save();
+          ctx.translate(CONFIG.WIDTH / 2, 650);
+
+          // Left Fever/Chain Gauge housing
+          ctx.fillStyle = "#10162b";
+          ctx.strokeStyle = "#48d7ff";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.roundRect(-340, 8, 290, 26, 13);
+          ctx.fill();
+          ctx.stroke();
+
+          // Magenta Fever Fill
+          const fillRatio = Math.max(0, Math.min(1, this.feverMeter / 100));
+          if (fillRatio > 0.01) {
+            const barGrad = ctx.createLinearGradient(-334, 0, -56, 0);
+            barGrad.addColorStop(0, "#8a12b8");
+            barGrad.addColorStop(0.55, "#e639ff");
+            barGrad.addColorStop(1, "#ff9eff");
+            ctx.fillStyle = barGrad;
+            ctx.beginPath();
+            ctx.roundRect(-334, 13, 278 * fillRatio, 16, 8);
+            ctx.fill();
+          }
+
+          if (this.feverTimer > 0) {
+            ctx.font = "900 12px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = "#ffffff";
+            ctx.textAlign = "center";
+            ctx.fillText("FEVER 2X!", -195, 21);
+          }
+
+          // Right Curved Score Wing
+          const scoreGrad = ctx.createLinearGradient(40, -10, 40, 42);
+          scoreGrad.addColorStop(0, "#242e4d");
+          scoreGrad.addColorStop(1, "#0b1020");
+          ctx.fillStyle = scoreGrad;
+          ctx.strokeStyle = "#7a93ba";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(35, -14);
+          ctx.lineTo(340, -14);
+          ctx.quadraticCurveTo(328, 38, 220, 42);
+          ctx.lineTo(35, 36);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Cyan top trim bar across HUD wings
+          const trimGrad = ctx.createLinearGradient(0, -18, 0, -6);
+          trimGrad.addColorStop(0, "#75eeff");
+          trimGrad.addColorStop(1, "#007dc7");
+          ctx.fillStyle = trimGrad;
+          ctx.beginPath();
+          ctx.roundRect(-344, -18, 690, 12, 6);
+          ctx.fill();
+
+          // Score Text
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "900 32px 'Segoe UI', Arial, sans-serif";
+          ctx.fillStyle = "#ffffff";
+          ctx.shadowColor = "rgba(40, 215, 255, 0.5)";
+          ctx.shadowBlur = 8;
+          ctx.fillText(this.displayScore.toLocaleString(), 192, 14);
+          ctx.shadowBlur = 0;
+
+          // Center Circular EyeToy Mascot Emblem
+          const badgeGrad = ctx.createRadialGradient(-8, -12, 6, 0, 0, 48);
+          badgeGrad.addColorStop(0, "#78f0ff");
+          badgeGrad.addColorStop(0.7, "#0088d6");
+          badgeGrad.addColorStop(1, "#004073");
+          ctx.fillStyle = badgeGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 48, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#c9f8ff";
+          ctx.stroke();
+
+          // Inner orange-red emblem face
+          ctx.fillStyle = this.feverTimer > 0 ? "#ff2ed8" : "#ff6b21";
+          ctx.beginPath();
+          ctx.arc(0, 0, 36, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cute stylized EyeToy mascot icon inside emblem
+          ctx.fillStyle = "#ffb8e8";
+          ctx.beginPath();
+          ctx.arc(0, 3, 19, 0, Math.PI * 2);
+          ctx.fill();
+          // Headphones / Ears
+          ctx.fillStyle = "#b829d6";
+          ctx.beginPath();
+          ctx.arc(-21, 2, 7, 0, Math.PI * 2);
+          ctx.arc(21, 2, 7, 0, Math.PI * 2);
+          ctx.fill();
+          // Antenna
+          ctx.strokeStyle = "#ff45e0";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, -16);
+          ctx.lineTo(6, -26);
+          ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(7, -27, 4, 0, Math.PI * 2);
+          ctx.fill();
+          // Eyes & Smile
+          ctx.fillStyle = "#1a0926";
+          ctx.beginPath();
+          ctx.arc(-7, 0, 3, 0, Math.PI * 2);
+          ctx.arc(7, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(0, 5, 7, 0, Math.PI);
+          ctx.fill();
+
+          // Active Chain Badge above center emblem
+          if (this.markedOrder.length > 0) {
+            const colObj = this.activeColorId
+              ? CONFIG.COLORS.find(c => c.id === this.activeColorId)
+              : { hex: "#ffffff", glow: "#ffffff", name: "BRIDGE" };
+            ctx.fillStyle = "rgba(7, 14, 34, 0.85)";
+            ctx.strokeStyle = colObj.glow;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-86, -82, 172, 28, 14);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.font = "900 14px 'Segoe UI', Arial, sans-serif";
+            ctx.fillStyle = colObj.glow;
+            ctx.fillText(`CHAIN x${this.markedOrder.length} (${colObj.name})`, 0, -68);
+          }
+
+          ctx.restore();
+        }
+
+        _loop(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+          this.lastTime = now;
+
+          this._update(dt);
+          this._render(now);
+
+          requestAnimationFrame((t) => this._loop(t));
+        }
+      }
+
+      // Boot Rocket Rumble
+      window.addEventListener("DOMContentLoaded", () => {
+        new RocketRumbleGame();
+      });
+    })();
+  </script>
+</body>
+</html>

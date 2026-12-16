@@ -101,7 +101,7 @@ export class WindowManager {
   focus(pid) {
     const win = this.windows.get(pid);
     if (!win) return null;
-    if (win.state === 'minimized') this.restore(pid);
+    if (win.state === 'minimized') { this.restore(pid); return win; }
     win.z = ++this.topZ;
     this.activePid = pid;
     for (const w of this.windows.values()) {
@@ -150,9 +150,10 @@ export class WindowManager {
   restore(pid) {
     const w = this.windows.get(pid);
     if (!w) return;
+    const r = w.prev || w;
     w.state = 'normal';
     if (w.el) { w.el.style.display = ''; w.el.dataset.state = 'normal'; }
-    this._applyRect(w, this._clamp(...Object.values(w.prev || { x: w.x, y: w.y, w: w.w, h: w.h }), w.minW, w.minH));
+    this._applyRect(w, this._clamp(r.x, r.y, r.w, r.h, w.minW, w.minH));
     this.focus(pid);
     this._emit('os:process-update', this.getStats());
   }

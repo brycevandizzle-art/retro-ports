@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>WebOS .wospkg Compiler Utility</title>
+<style>
+  body { background: #1e1e1e; color: #ddd; font-family: system-ui, sans-serif; padding: 20px; max-width: 640px; margin: auto; }
+  label { display: block; margin-top: 12px; font-size: 13px; color: #aaa; }
+  input, button { width: 100%; padding: 8px; margin-top: 4px; background: #2d2d2d; color: #fff; border: 1px solid #444; box-sizing: border-box; }
+  .drop { border: 2px dashed #555; padding: 28px; text-align: center; margin-top: 16px; cursor: pointer; }
+  .drop.hover { border-color: #00ff66; background: #253329; }
+  button { background: #0066cc; border: none; font-weight: bold; cursor: pointer; margin-top: 16px; }
+  button:hover { background: #0077ee; }
+</style>
+</head>
+<body>
+  <h2>📦 WebOS .wospkg Package Builder</h2>
+  <label>App Name</label><input id="appName" placeholder="e.g., 97 Tank Arena">
+  <label>Package ID (Unique)</label><input id="appId" placeholder="e.g., com.bryce.tankarena">
+  <label>Icon Emoji / Symbol</label><input id="appIcon" value="🎮">
+  <label>Default Window Size (Width x Height)</label>
+  <div style="display:flex; gap:8px;"><input id="winW" value="800"><input id="winH" value="600"></div>
+  <div class="drop" id="dropZone">Drag & Drop your single-file .HTML game here (or click to browse)</div>
+  <input type="file" id="fileInput" accept=".html,.htm" hidden>
+  <button id="buildBtn" disabled>Compile & Download .wospkg</button>
+
+<script>
+  let rawHtml = '', fileName = 'app';
+  const drop = document.getElementById('dropZone'), input = document.getElementById('fileInput'), btn = document.getElementById('buildBtn');
+
+  function loadFile(file) {
+    if (!file) return;
+    fileName = file.name.replace(/\.[^/.]+$/, '');
+    if (!document.getElementById('appName').value) document.getElementById('appName').value = fileName;
+    if (!document.getElementById('appId').value) document.getElementById('appId').value = 'com.webos.' + fileName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const reader = new FileReader();
+    reader.onload = e => { rawHtml = e.target.result; drop.textContent = `Loaded: ${file.name} (${Math.round(rawHtml.length/1024)} KB)`; btn.disabled = false; };
+    reader.readAsText(file);
+  }
+
+  drop.onclick = () => input.click();
+  input.onchange = e => loadFile(e.target.files[0]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('hover'); };
+  drop.ondragleave = () => drop.classList.remove('hover');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('hover'); loadFile(e.dataTransfer.files[0]); };
+
+  btn.onclick = () => {
+    const name = document.getElementById('appName').value || fileName;
+    const pkg = {
+      wospkg_format: '1.0',
+      id: document.getElementById('appId').value,
+      name,
+      version: '1.0.0',
+      window: { width: +document.getElementById('winW').value || 800, height: +document.getElementById('winH').value || 600, resizable: true },
+      win9x: { path: `C:\\Program Files\\${name}\\app.exe`, start_menu: 'Programs/Games', desktop_shortcut: true, icon: document.getElementById('appIcon').value },
+      macos9: { path: `Macintosh HD:Applications (Mac OS 9):${name}`, creator_code: 'GAME', desktop_alias: true, icon: document.getElementById('appIcon').value },
+      payload_type: 'text/html',
+      payload: rawHtml
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(pkg)], { type: 'application/json' }));
+    a.download = `${fileName}.wospkg`;
+    a.click();
+  };
+</script>
+</body>
+</html>

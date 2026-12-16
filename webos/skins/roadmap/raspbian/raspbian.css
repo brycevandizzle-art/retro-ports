@@ -1,0 +1,70 @@
+.rpi-desktop {
+  width: 100%; height: 100%; position: relative; overflow: hidden;
+  background: linear-gradient(155deg, #2a4d69 0%, #4b86b4 48%, #63ace5 100%);
+  font: 12px/1.35 "Piboto", "Liberation Sans", "Segoe UI", sans-serif; color: #1a1a1a;
+}
+.rpi-panel {
+  position: absolute; top: 0; left: 0; right: 0; height: 28px; z-index: 9000;
+  background: #ececec; border-bottom: 1px solid #b5b5b5;
+  display: flex; align-items: center; gap: 4px; padding: 0 6px;
+}
+.rpi-mbtn {
+  height: 22px; padding: 0 8px; border: 1px solid transparent; background: transparent;
+  border-radius: 3px; cursor: pointer; font: bold 12px/20px sans-serif; display: flex; align-items: center; gap: 4px;
+}
+.rpi-mbtn:hover { background: #d6d6d6; border-color: #bbb; }
+.rpi-tasks { flex: 1; display: flex; gap: 3px; overflow: hidden; min-width: 0; padding: 0 6px; }
+.rpi-tbtn {
+  max-width: 165px; min-width: 55px; flex: 1; height: 22px; border: 1px solid #bcbcbc; background: #e0e0e0;
+  border-radius: 2px; padding: 0 7px; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; font: inherit;
+}
+.rpi-tbtn.act { background: #c51a4a; color: #fff; border-color: #9e1239; font-weight: bold; }
+.rpi-tray { display: flex; align-items: center; gap: 8px; font-size: 11px; padding-left: 6px; border-left: 1px solid #c2c2c2; }
+
+.rpi-menu {
+  position: absolute; top: 28px; left: 4px; min-width: 205px; z-index: 9500;
+  background: #f2f2f2; border: 1px solid #999; box-shadow: 2px 3px 8px rgba(0,0,0,0.28);
+  display: none; flex-direction: column; padding: 3px 0;
+}
+.rpi-menu.open { display: flex; }
+.rpi-mitem { padding: 5px 14px; cursor: default; display: flex; align-items: center; gap: 8px; }
+.rpi-mitem:hover { background: #c51a4a; color: #fff; }
+.rpi-sep { height: 1px; background: #d0d0d0; margin: 3px 0; }
+
+.rpi-icons { display: flex; flex-direction: column; flex-wrap: wrap; align-content: flex-start; gap: 10px; padding: 40px 12px 12px; height: 100%; }
+.rpi-icon { width: 78px; text-align: center; color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,0.75); cursor: default; padding: 4px; }
+.rpi-icon .ico { font-size: 26px; display: block; }
+.rpi-icon.sel { background: rgba(197, 26, 74, 0.45); border-radius: 4px; }
+
+.rpi-widget {
+  position: absolute; right: 14px; top: 40px; width: 255px; z-index: 50;
+  background: rgba(24, 28, 34, 0.9); color: #e2e8f0; border: 1px solid #475569; border-radius: 6px;
+  padding: 9px; font: 11px/1.35 "Courier New", monospace; box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+}
+.rpi-gpio { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-top: 6px; }
+.rpi-pin {
+  background: #1e293b; border: 1px solid #334155; padding: 2px 5px; border-radius: 3px;
+  display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 10px;
+}
+.rpi-pin.hi { border-color: #22c55e; background: #143622; color: #86efac; }
+
+.rpi-win {
+  position: absolute; display: flex; flex-direction: column; background: #ececec;
+  border: 1px solid #888; border-radius: 4px 4px 0 0; box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+}
+.rpi-titlebar {
+  height: 24px; background: #d8d8d8; border-bottom: 1px solid #b5b5b5; padding: 0 6px;
+  display: flex; align-items: center; justify-content: space-between; font-weight: bold; flex-shrink: 0;
+}
+.rpi-win[data-focused="true"] .rpi-titlebar { background: #c51a4a; color: #fff; }
+.rpi-ctrls { display: flex; gap: 4px; }
+.rpi-cbtn { width: 17px; height: 17px; border: 1px solid rgba(0,0,0,0.25); background: rgba(255,255,255,0.75); border-radius: 2px; font: bold 10px/1 sans-serif; cursor: pointer; }
+.rpi-body { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; overflow: hidden; }
+.rpi-body iframe { width: 100%; height: 100%; border: 0; flex: 1; }
+.rpi-resize { position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; cursor: nwse-resize; }
+
+.rpi-desktop.kiosk .rpi-panel,
+.rpi-desktop.kiosk .rpi-icons,
+.rpi-desktop.kiosk .rpi-widget { display: none; }
+.rpi-kiosk-exit { display: none; position: fixed; top: 4px; right: 6px; z-index: 9999; background: rgba(0,0,0,0.65); color: #fff; border: 1px solid #666; padding: 2px 8px; font-size: 11px; border-radius: 4px; cursor: pointer; }
+.rpi-desktop.kiosk .rpi-kiosk-exit { display: block; }

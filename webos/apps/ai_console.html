@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WebOS Local AI Terminal</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#10141b;color:#dce6f2;font:12px/1.4 Consolas,"Courier New",monospace;height:100vh;display:flex;flex-direction:column}
+  .bar{background:#18202c;border-bottom:1px solid #2b3b4e;padding:6px 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  input,select,textarea,button{font:inherit;background:#0a0e14;color:#dce6f2;border:1px solid #30445b;padding:4px 7px}
+  button{background:#1e3a52;cursor:pointer} button:hover{background:#284e6e}
+  .pre-bar{background:#131922;border-bottom:1px solid #233041;padding:4px 8px;display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  .chip{background:#192433;border:1px solid #2e4561;padding:2px 8px;font-size:11px}
+  .log{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+  .msg{border:1px solid #253447;background:#141b24;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+  .msg.usr{border-left:3px solid #4da6ff;background:#121c29}
+  .msg.bot{border-left:3px solid #00e5a3}
+  .msg-hdr{font-size:10px;color:#8aa2bd;margin-bottom:4px;display:flex;justify-content:space-between;gap:8px}
+  .foot{border-top:1px solid #2b3b4e;background:#141b24;padding:7px 8px;display:flex;gap:6px;align-items:flex-end}
+  textarea{flex:1;resize:none;min-height:54px;max-height:140px}
+</style>
+</head>
+<body>
+<div class="bar">
+  <span style="color:#00e5a3;font-weight:bold">🤖 AI CONSOLE</span>
+  <select id="prv"><option value="ollama">Ollama</option><option value="openwebui">OpenWebUI</option></select>
+  <input id="url" value="http://localhost:11434" style="width:185px" title="Endpoint URL" />
+  <input id="mod" value="llama3.2" style="width:120px" list="mod-list" title="Model" />
+  <datalist id="mod-list"></datalist>
+  <input id="key" type="password" placeholder="API Key (OpenWebUI)" style="width:130px;display:none" />
+  <button id="b-mods">↻ Models</button>
+  <button id="b-vfs">📂 Attach VFS File</button>
+</div>
+<div class="pre-bar">
+  <span style="color:#8aa2bd">Presets:</span>
+  <button class="chip" data-pre="code">💻 Coding</button>
+  <button class="chip" data-pre="logs">🛡️ Log / Security Analysis</button>
+  <button class="chip" data-pre="vfs">📄 VFS File Generator</button>
+  <button class="chip" id="b-clr" style="margin-left:auto">Clear</button>
+</div>
+<div class="log" id="log">
+  <div class="msg bot"><div class="msg-hdr"><span>SYSTEM</span><span>Ready</span></div>Connect to a local Ollama (default :11434) or OpenWebUI (:3000) instance. Ensure CORS is allowed on local Ollama (OLLAMA_ORIGINS="*") when running from browser.</div>
+</div>
+<div class="foot">
+  <textarea id="inp" placeholder="Enter prompt (Ctrl+Enter or Send)..."></textarea>
+  <button id="b-send" style="height:54px;padding:0 14px;font-weight:bold;background:#007a5a;border-color:#00a87b">Send ▶</button>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s || '').replace(/[<>&]/g, (c) => ({ '<':'&lt;','>':'&gt;','&':'&amp;' }[c]));
+let sysPrompt = 'You are a concise, accurate systems & coding assistant inside WebOS.';
+
+const PRESETS = {
+  code: { sys: 'You are an expert Vanilla JS/HTML5/Python engineer. Output clean, minimal, production code.', p: 'Write a standalone HTML5/JS canvas particle visualizer under 60 lines.' },
+  logs: { sys: 'You are a defensive security analyst. Summarize risks, anomalies, and hardening steps.', p: 'Analyze the following headers/logs for security gaps:\n' },
+  vfs: { sys: 'Generate ONLY raw file contents with no markdown code fences unless requested.', p: 'Generate a clean JSON configuration or README.md for a WebOS project:\n' }
+};
+
+function syncCfg(save = false) {
+  try {
+    const cfg = JSON.parse(localStorage.getItem('webos_net_cfg') || '{}');
+    if (save) {
+      if ($('prv').value === 'ollama') cfg.ollamaUrl = $('url').value.trim();
+      else cfg.openWebUIUrl = $('url').value.trim();
+      cfg.ollamaModel = $('mod').value.trim();
+      localStorage.setItem('webos_net_cfg', JSON.stringify(cfg));
+    } else {
+      if (cfg.ollamaUrl) $('url').value = cfg.ollamaUrl;
+      if (cfg.ollamaModel) $('mod').value = cfg.ollamaModel;
+    }
+  } catch {}
+}
+syncCfg(false);
+
+$('prv').onchange = () => {
+  const isOW = $('prv').value === 'openwebui';
+  $('key').style.display = isOW ? '' : 'none';
+  try {
+    const cfg = JSON.parse(localStorage.getItem('webos_net_cfg') || '{}');
+    $('url').value = isOW ? (cfg.openWebUIUrl || 'http://localhost:3000') : (cfg.ollamaUrl || 'http://localhost:11434');
+  } catch {}
+};
+
+const pending = new Map();
+window.addEventListener('message', (e) => {
+  const p = pending.get(e.data?.id);
+  if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.result) : p.rej(new Error(e.data.error)); }
+});
+function rpc(action, params = {}, timeoutMs = 3000) {
+  if (window.parent === window) return Promise.reject(new Error('standalone'));
+  const id = 'ai_' + Math.random().toString(36).slice(2);
+  return new Promise((res, rej) => {
+    pending.set(id, { res, rej });
+    window.parent.postMessage({ id, action, params }, '*');
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error('IPC timeout')); } }, timeoutMs);
+  });
+}
+
+function addMsg(role, title, text, saveable = false) {
+  const d = document.createElement('div');
+  d.className = `msg ${role}`;
+  d.innerHTML = `<div class="msg-hdr"><span>${esc(title)}</span><span>${saveable ? '<button data-sv style="padding:1px 6px;font-size:10px">💾 Save to VFS</button>' : ''}</span></div><div data-txt>${esc(text)}</div>`;
+  if (saveable) {
+    d.querySelector('[data-sv]').onclick = async () => {
+      const path = prompt('Save VFS path:', `/Network_Bridge/ai_${Date.now().toString().slice(-4)}.txt`);
+      if (!path) return;
+      try { await rpc('vfs.write', { path, content: text, mime: 'text/plain' }); alert('Saved to ' + path); }
+      catch { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text])); a.download = path.split('/').pop(); a.click(); }
+    };
+  }
+  $('log').appendChild(d);
+  $('log').scrollTop = $('log').scrollHeight;
+  return d;
+}
+
+$('b-mods').onclick = async () => {
+  const base = $('url').value.trim().replace(/\/+$/, '');
+  try {
+    const r = await fetch(`${base}/api/tags`);
+    const data = await r.json();
+    const names = (data.models || []).map((m) => m.name);
+    $('mod-list').innerHTML = names.map((n) => `<option value="${esc(n)}">`).join('');
+    if (names[0]) $('mod').value = names[0];
+    addMsg('bot', 'MODELS', names.length ? 'Available: ' + names.join(', ') : 'No local models reported.');
+  } catch (e) { addMsg('bot', 'MODEL SCAN ERR', e.message); }
+};
+
+$('b-vfs').onclick = async () => {
+  const path = prompt('VFS file path to attach:', '/Network_Bridge/netguard_report.json');
+  if (!path) return;
+  try {
+    const node = await rpc('vfs.read', { path });
+    if (!node?.content) return alert('File empty or not found.');
+    $('inp').value += `\n\n[File: ${path}]\n${node.content.slice(0, 6000)}`;
+  } catch { alert('VFS bridge unavailable in standalone tab.'); }
+};
+
+document.querySelectorAll('[data-pre]').forEach((b) => b.onclick = () => {
+  const p = PRESETS[b.dataset.pre];
+  sysPrompt = p.sys; $('inp').value = p.p; $('inp').focus();
+});
+$('b-clr').onclick = () => { $('log').innerHTML = ''; };
+
+async function send() {
+  const promptTxt = $('inp').value.trim();
+  if (!promptTxt) return;
+  syncCfg(true);
+  const prv = $('prv').value, url = $('url').value.trim().replace(/\/+$/, ''), model = $('mod').value.trim();
+  addMsg('usr', `YOU (${model})`, promptTxt);
+  $('inp').value = '';
+  const waitEl = addMsg('bot', `${prv.toUpperCase()} // THINKING...`, 'Waiting for local inference...');
+  const t0 = performance.now();
+  try {
+    let reply = '';
+    try {
+      const r = await rpc('net.ollama', { prompt: promptTxt, model, system: sysPrompt, provider: prv, baseUrl: url, openWebUIUrl: url, apiKey: $('key').value.trim() }, 48000);
+      reply = r.text;
+    } catch {
+      if (prv === 'openwebui') {
+        const hdrs = { 'Content-Type': 'application/json' };
+        if ($('key').value.trim()) hdrs.Authorization = `Bearer ${$('key').value.trim()}`;
+        const res = await fetch(`${url}/api/chat/completions`, { method: 'POST', headers: hdrs, body: JSON.stringify({ model, messages: [{ role: 'system', content: sysPrompt }, { role: 'user', content: promptTxt }] }) });
+        reply = (await res.json()).choices?.[0]?.message?.content || '';
+      } else {
+        const res = await fetch(`${url}/api/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model, prompt: promptTxt, system: sysPrompt, stream: false }) });
+        reply = (await res.json()).response || '';
+      }
+    }
+    waitEl.remove();
+    addMsg('bot', `${model} (${Math.round(performance.now() - t0)} ms)`, reply || '(Empty response)', true);
+  } catch (e) {
+    waitEl.remove();
+    addMsg('bot', 'CONNECTION ERROR', `${e.message}\nCheck that ${url} is running with CORS enabled.`);
+  }
+}
+
+$('b-send').onclick = send;
+$('inp').onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') send(); };
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "os_version": "1.0.0",
+  "repo_sync_url": "./registry/manifest.json",
+  "packages": [
+    {
+      "id": "com.webos.winamp",
+      "name": "Winamp 2.9x + SHOUTcast",
+      "version": "1.0.0",
+      "category": "Multimedia",
+      "entry": "./apps/winamp.html",
+      "window": { "width": 550, "height": 348, "resizable": false },
+      "win9x": {
+        "path": "C:\\Program Files\\Winamp\\winamp.exe",
+        "start_menu": "Programs/Accessories/Entertainment",
+        "desktop_shortcut": true,
+        "icon": "⚡"
+      },
+      "macos9": {
+        "path": "Macintosh HD:Applications (Mac OS 9):Winamp",
+        "creator_code": "WAMP",
+        "apple_menu": true,
+        "desktop_alias": true,
+        "icon": "⚡"
+      }
+    },
+    {
+      "id": "com.webos.netguard",
+      "name": "NetGuard Security Suite",
+      "version": "1.0.0",
+      "category": "System Tools",
+      "entry": "./apps/netguard.html",
+      "window": { "width": 720, "height": 480, "resizable": true },
+      "win9x": {
+        "path": "C:\\WINDOWS\\SYSTEM\\netguard.exe",
+        "start_menu": "Programs/Accessories/System Tools",
+        "desktop_shortcut": true,
+        "icon": "🛡️"
+      },
+      "macos9": {
+        "path": "Macintosh HD:System Folder:Control Panels:NetGuard",
+        "creator_code": "NGRD",
+        "apple_menu": true,
+        "desktop_alias": false,
+        "icon": "🛡️"
+      }
+    }
+  ]
+}

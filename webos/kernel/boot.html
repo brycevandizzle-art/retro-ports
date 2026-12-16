@@ -64,9 +64,9 @@
     const SKIN_MAP = {
       win9x: { css: './skins/win9x/win9x.css', js: './skins/win9x/win9x_shell.js', title: 'Windows 98' },
       macos9: { css: './skins/macos9/macos9.css', js: './skins/macos9/macos9_shell.js', title: 'Mac OS 9.2' },
-      winxp: { css: './skins/roadmap/winxp/winxp_shell.js', cssPath: './skins/roadmap/winxp/winxp.css', title: 'Windows XP' },
-      ubuntu: { css: './skins/roadmap/ubuntu/ubuntu_shell.js', cssPath: './skins/roadmap/ubuntu/ubuntu.css', title: 'Ubuntu Desktop' },
-      raspbian: { css: './skins/roadmap/raspbian/raspbian_shell.js', cssPath: './skins/roadmap/raspbian/raspbian.css', title: 'Raspberry Pi OS' }
+      winxp: { css: './skins/roadmap/winxp/winxp.css', js: './skins/roadmap/winxp/winxp_shell.js', title: 'Windows XP' },
+      ubuntu: { css: './skins/roadmap/ubuntu/ubuntu.css', js: './skins/roadmap/ubuntu/ubuntu_shell.js', title: 'Ubuntu Desktop' },
+      raspbian: { css: './skins/roadmap/raspbian/raspbian.css', js: './skins/roadmap/raspbian/raspbian_shell.js', title: 'Raspberry Pi OS' }
     };
 
     const optEls = [...document.querySelectorAll('.os-opt')];
@@ -114,16 +114,15 @@
       window.WebOS_Kernel = kernel;
       if (kernel.pkg?.init) await kernel.pkg.init(kernel);
 
-      const cssHref = cfg.cssPath || cfg.css;
-      if (cssHref) {
+      if (cfg.css) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = cssHref;
+        link.href = cfg.css;
         document.head.appendChild(link);
       }
 
       try {
-        const shellMod = await import(cfg.js || cfg.css);
+        const shellMod = await import(cfg.js);
         const bootFn = shellMod.boot || shellMod.default?.boot || shellMod.default;
         if (typeof bootFn !== 'function') throw new Error(`Missing boot() export in ${cfg.js}`);
         document.title = cfg.title;

@@ -1,0 +1,156 @@
+:root {
+  --mac-bg: repeating-linear-gradient(45deg, #5b7ea2 0 2px, #6488ad 2px 4px);
+}
+
+.mac-desktop {
+  width: 100%;
+  height: 100%;
+  background: var(--mac-bg);
+  font-family: "Geneva", "Lucida Grande", Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  color: #000;
+  position: relative;
+  overflow: hidden;
+}
+
+.mac-menubar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 22px;
+  background: #dddddd;
+  border-bottom: 1px solid #000;
+  box-shadow: inset 0 1px 0 #fff, 0 1px 0 rgba(0,0,0,0.2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  z-index: 9000;
+  font-family: "Charcoal", "Chicago", "Lucida Grande", sans-serif;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.mac-mleft, .mac-mright { display: flex; align-items: center; height: 100%; }
+
+.mac-mitem {
+  padding: 0 9px;
+  height: 21px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: relative;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.mac-mitem.open, .mac-mitem:active { background: #333399; color: #fff; }
+
+.mac-mdrop {
+  display: none;
+  position: absolute;
+  top: 21px; left: 0;
+  min-width: 185px;
+  background: #dddddd;
+  color: #000;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.35), inset 1px 1px 0 #fff, inset -1px -1px 0 #999;
+  padding: 3px 0;
+  font-family: "Geneva", "Lucida Grande", sans-serif;
+  font-size: 11px;
+  font-weight: normal;
+  z-index: 9500;
+}
+
+.mac-mdrop.right { left: auto; right: 0; }
+.mac-mitem.open > .mac-mdrop { display: flex; flex-direction: column; }
+
+.mac-ditem { padding: 4px 14px; display: flex; justify-content: space-between; gap: 14px; white-space: nowrap; cursor: default; }
+.mac-ditem:hover { background: #333399; color: #fff; }
+.mac-dsep { height: 1px; background: #999; border-bottom: 1px solid #fff; margin: 3px 0; }
+
+.mac-icons {
+  position: absolute;
+  top: 32px; right: 14px; bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: wrap-reverse;
+  align-content: flex-start;
+  gap: 10px 14px;
+}
+
+.mac-icon { width: 78px; text-align: center; padding: 3px; cursor: default; color: #fff; }
+.mac-icon.mac-trash { margin-top: auto; }
+.mac-icon .ico { font-size: 28px; line-height: 32px; display: block; filter: drop-shadow(1px 1px 0 rgba(0,0,0,0.45)); }
+.mac-icon .lbl { display: inline-block; padding: 1px 4px; margin-top: 2px; background: rgba(0,0,0,0.42); border-radius: 2px; line-height: 1.25; word-break: break-word; }
+.mac-icon.selected .lbl { background: #333399; color: #fff; }
+
+.mac-win {
+  position: absolute;
+  background: #dddddd;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.32), inset 1px 1px 0 #fff, inset -1px -1px 0 #999;
+  padding: 0 4px 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+}
+
+.mac-titlebar { height: 21px; display: flex; align-items: center; gap: 4px; padding: 0 2px; flex-shrink: 0; }
+
+.mac-stripes {
+  flex: 1; height: 12px; display: flex; align-items: center; justify-content: center;
+  background: #dddddd; overflow: hidden;
+}
+
+.mac-win[data-focused="true"] .mac-stripes {
+  background: repeating-linear-gradient(0deg, #fff 0 1px, #8c8c8c 1px 2px);
+}
+
+.mac-title {
+  background: #dddddd;
+  padding: 0 6px;
+  font-family: "Charcoal", "Chicago", "Lucida Grande", sans-serif;
+  font-size: 12px;
+  font-weight: bold;
+  color: #777;
+  white-space: nowrap;
+  max-width: 78%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mac-win[data-focused="true"] .mac-title { color: #000; }
+
+.mac-box {
+  width: 12px; height: 12px;
+  border: 1px solid #555;
+  background: linear-gradient(135deg, #fff 0%, #b8b8b8 100%);
+  box-shadow: inset 1px 1px 0 #fff;
+  padding: 0; flex-shrink: 0; position: relative; cursor: default;
+}
+
+.mac-box:active { background: #777; }
+.mac-box[data-act="zoom"]::after { content: ""; position: absolute; top: 1px; left: 1px; width: 5px; height: 5px; border-right: 1px solid #333; border-bottom: 1px solid #333; }
+.mac-box[data-act="shade"]::after { content: ""; position: absolute; left: 1px; right: 1px; top: 3px; height: 3px; border-top: 1px solid #333; border-bottom: 1px solid #333; }
+.mac-win[data-focused="false"] .mac-box { opacity: 0.55; }
+
+.mac-body {
+  flex: 1; min-height: 0;
+  border: 1px solid #555;
+  background: #fff;
+  box-shadow: inset 1px 1px 0 #888, 1px 1px 0 #fff;
+  display: flex; flex-direction: column; overflow: hidden; position: relative;
+}
+
+.mac-body iframe { width: 100%; height: 100%; border: 0; background: #fff; flex: 1; }
+
+.mac-resize {
+  position: absolute; right: 4px; bottom: 4px; width: 13px; height: 13px;
+  background: #dddddd; border-top: 1px solid #777; border-left: 1px solid #777;
+  cursor: nwse-resize; z-index: 10;
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, #666 2px 3px, #fff 3px 4px);
+}
+
+.mac-win[data-state="shaded"] { padding-bottom: 1px; }
+.mac-win[data-state="shaded"] .mac-body,
+.mac-win[data-state="shaded"] .mac-resize { display: none; }

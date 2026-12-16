@@ -1,1 +1,183 @@
-index
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tank Arena (1997)</title>
+    <link rel="stylesheet" href="./js-dos.css">
+    <script src="./js-dos.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #0d0d0d;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        /* js-dos v8 requires a <div> container (it mounts its own canvas + sidebar inside) */
+        #dos-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+
+        #boot-status {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: #0d0d0d;
+            color: #d1d5db;
+            font-size: 14px;
+            text-align: center;
+            padding: 24px;
+            z-index: 50;
+        }
+
+        #boot-status.hidden {
+            display: none;
+        }
+
+        #boot-status .err {
+            color: #f87171;
+            max-width: 640px;
+            line-height: 1.5;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Target container for js-dos v8.5.4 -->
+    <div id="dos-container"></div>
+
+    <!-- Lightweight pre-boot overlay shown only while fetching zip/conf or on fetch errors -->
+    <div id="boot-status">
+        <div id="boot-message">Loading Tank Arena (1997)...</div>
+    </div>
+
+    <script>
+        (async function bootTankArena() {
+            const container = document.getElementById("dos-container");
+            const statusEl = document.getElementById("boot-status");
+            const msgEl = document.getElementById("boot-message");
+
+            // Fallback CDN matching js-dos 8.5.4 (used only if valid local emulator assets are absent)
+            const CDN_EMULATORS_PREFIX = "https://v8.js-dos.com/latest/emulators/";
+
+            // Checks whether a local directory actually hosts real emulators.js + valid WASM binary
+            // (verifies WASM magic bytes 0x00 0x61 0x73 0x6D so HTML redirect stubs are rejected)
+            async function hasValidLocalEmulators(prefix) {
+                try {
+                    const [jsRes, wasmRes] = await Promise.all([
+                        fetch(prefix + "emulators.js", { cache: "no-store" }),
+                        fetch(prefix + "wdosbox.wasm", { cache: "no-store" })
+                    ]);
+                    if (!jsRes.ok || !wasmRes.ok) return false;
+
+                    const jsText = await jsRes.text();
+                    if (!jsText || jsText.trimStart().startsWith("<")) return false;
+
+                    const wasmBuf = await wasmRes.arrayBuffer();
+                    if (wasmBuf.byteLength < 8) return false;
+
+                    const sig = new Uint8Array(wasmBuf, 0, 4);
+                    return sig[0] === 0x00 && sig[1] === 0x61 && sig[2] === 0x73 && sig[3] === 0x6D;
+                } catch (_) {
+                    return false;
+                }
+            }
+
+            // Prefer self-hosted assets in ./emulators/ or ./ before falling back to CDN
+            async function resolvePathPrefix() {
+                if (await hasValidLocalEmulators("./emulators/")) {
+                    return "./emulators/";
+                }
+                if (await hasValidLocalEmulators("./")) {
+                    return "./";
+                }
+                return CDN_EMULATORS_PREFIX;
+            }
+
+            // Fetches dosbox.conf (with fallback to .jsdos.conf / safe inline default)
+            async function loadDosboxConf() {
+                for (const path of ["./dosbox.conf", "./.jsdos.conf"]) {
+                    try {
+                        const res = await fetch(path, { cache: "no-store" });
+                        if (res.ok) {
+                            const text = await res.text();
+                            if (text && !text.trimStart().startsWith("<")) {
+                                return text;
+                            }
+                        }
+                    } catch (_) {
+                        // Try next candidate
+                    }
+                }
+                return "[dosbox]\nmemsize=16\n\n[autoexec]\nmount c .\nc:\nTANK.EXE\nexit\n";
+            }
+
+            // Fetches tankarena.zip as Uint8Array and verifies PKZIP header bytes
+            async function loadGameZip() {
+                const res = await fetch("./tankarena.zip", { cache: "no-store" });
+                if (!res.ok) {
+                    throw new Error("Failed to fetch ./tankarena.zip (HTTP " + res.status + ")");
+                }
+                const bytes = new Uint8Array(await res.arrayBuffer());
+                if (bytes.length < 22 || bytes[0] !== 0x50 || bytes[1] !== 0x4B) {
+                    throw new Error("./tankarena.zip is not a valid ZIP archive.");
+                }
+                return bytes;
+            }
+
+            try {
+                // Prevent browser scrolling when playing with arrow keys or spacebar
+                window.addEventListener("keydown", function (e) {
+                    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", " "].includes(e.key)) {
+                        e.preventDefault();
+                    }
+                }, { passive: false });
+
+                const [pathPrefix, dosboxConf, zipBytes] = await Promise.all([
+                    resolvePathPrefix(),
+                    loadDosboxConf(),
+                    loadGameZip()
+                ]);
+
+                // Hide pre-boot overlay; js-dos v8.5.4 takes over #dos-container immediately
+                statusEl.classList.add("hidden");
+
+                // Initialize js-dos v8.5.4 synchronously using dosboxConf + initFs (Uint8Array)
+                // autoStart: true + countDownStart: 0 skips the "Load Archive" & play screens directly into TANK.EXE
+                window.dosInstance = Dos(container, {
+                    pathPrefix: pathPrefix,
+                    dosboxConf: dosboxConf,
+                    initFs: zipBytes,
+                    autoStart: true,
+                    countDownStart: 0,
+                    backend: "dosbox",
+                    backendLocked: true,
+                    kiosk: false,             // Sidebar stays visible; change to true later to hide it
+                    renderAspect: "4/3",
+                    imageRendering: "pixelated",
+                    onEvent: function (event) {
+                        if (event === "ci-ready") {
+                            container.focus();
+                        }
+                    }
+                });
+            } catch (err) {
+                console.error("Tank Arena boot error:", err);
+                msgEl.className = "err";
+                msgEl.textContent = "Boot failed: " + (err && err.message ? err.message : String(err));
+            }
+        })();
+    </script>
+
+</body>
+</html>

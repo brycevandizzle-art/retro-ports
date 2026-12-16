@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WebOS Dual Browser</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{--bg:#d4d0c8;--th:#000080;--fg:#000;background:var(--bg);color:var(--fg);font:11px/1.3 Tahoma,Arial,sans-serif;height:100vh;display:flex;flex-direction:column}
+  body.nc4{--bg:#dddddd;--th:#333399;font-family:"Geneva","Lucida Grande",sans-serif}
+  .bar{display:flex;align-items:center;gap:4px;padding:3px 5px;border-bottom:1px solid #808080;box-shadow:inset 0 1px 0 #fff;flex-wrap:wrap}
+  button,input{font:inherit;background:#d4d0c8;border:2px outset #fff;padding:2px 7px;cursor:pointer}
+  button:active{border-style:inset}
+  input{background:#fff;border:2px inset #888;padding:3px 6px;cursor:text}
+  .throb{margin-left:auto;width:24px;height:22px;background:var(--th);color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center;border:1px inset #fff}
+  .tabs{display:flex;gap:2px;padding:3px 5px 0;background:#b8b4ac;border-bottom:1px solid #808080;overflow-x:auto}
+  .tab{padding:3px 8px;background:#c4c0b8;border:1px solid #777;border-bottom:0;display:flex;align-items:center;gap:6px;cursor:pointer;max-width:160px}
+  .tab.act{background:#fff;font-weight:bold;padding-bottom:4px;margin-bottom:-1px}
+  .bms{display:flex;gap:5px;padding:2px 6px;background:#e4e0d8;border-bottom:1px solid #999;overflow-x:auto;align-items:center}
+  .bm{background:transparent;border:1px solid transparent;padding:1px 5px;white-space:nowrap} .bm:hover{border-color:#888;background:#fff}
+  .warn{background:#fff6cc;border-bottom:1px solid #c9a600;padding:4px 8px;display:none;align-items:center;gap:6px;flex-wrap:wrap}
+  .warn.show{display:flex}
+  .view{flex:1;position:relative;background:#fff;overflow:hidden}
+  iframe,.reader{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
+  .reader{overflow:auto;padding:14px 18px;font:13px/1.5 Georgia,serif;display:none}
+  .reader.show{display:block}
+  .card{border:1px solid #ccc;background:#f7f8fa;padding:8px 10px;margin:6px 0;font-family:Tahoma,sans-serif;font-size:12px}
+  .stat{height:20px;padding:2px 8px;border-top:1px solid #fff;background:var(--bg);display:flex;justify-content:space-between;align-items:center;color:#333}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button id="b-bk" title="Back">◀</button><button id="b-fw" title="Forward">▶</button><button id="b-re" title="Reload">↻</button><button id="b-hm" title="Home">🏠</button>
+  <span id="addr-lbl" style="font-weight:bold">Address:</span>
+  <input id="url" style="flex:1;min-width:160px" value="about:home" />
+  <button id="b-go">Go</button><button id="b-bm" title="Bookmark Page">★</button>
+  <button id="b-skin" title="Switch IE5 / Netscape 4">IE5 / NC4</button>
+  <div class="throb" id="throb">e</div>
+</div>
+<div class="tabs" id="tabs"></div>
+<div class="bms" id="bms"></div>
+<div class="warn" id="warn">
+  <span id="warn-msg">Site blocks iframe embedding (X-Frame-Options/CSP).</span>
+  <button id="f-read">CORS Reader</button><button id="f-src">Text / Source</button><button id="f-ext">Open New Tab ↗</button>
+</div>
+<div class="view">
+  <iframe id="frame" sandbox="allow-scripts allow-same-origin allow-forms allow-popups"></iframe>
+  <div class="reader" id="reader"></div>
+</div>
+<div class="stat"><span id="st-l">Done</span><span id="st-r">Internet Explorer 5.0</span></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;' }[c]));
+let isNC4 = new URLSearchParams(location.search).get('skin') === 'macos9';
+function applySkin() {
+  document.body.classList.toggle('nc4', isNC4);
+  $('addr-lbl').textContent = isNC4 ? 'Location:' : 'Address:';
+  $('throb').textContent = isNC4 ? 'N' : 'e';
+  $('st-r').textContent = isNC4 ? 'Netscape Communicator 4.7' : 'Microsoft Internet Explorer 5.0';
+}
+applySkin();
+$('b-skin').onclick = () => { isNC4 = !isNC4; applySkin(); };
+
+const pending = new Map();
+window.addEventListener('message', (e) => {
+  const p = pending.get(e.data?.id);
+  if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.result) : p.rej(new Error(e.data.error)); }
+});
+function rpc(action, params) {
+  if (window.parent === window) return Promise.reject(new Error('standalone'));
+  const id = 'br_' + Math.random().toString(36).slice(2);
+  return new Promise((res, rej) => {
+    pending.set(id, { res, rej });
+    window.parent.postMessage({ id, action, params }, '*');
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error('timeout')); } }, 2500);
+  });
+}
+
+let bookmarks = [
+  { name: 'Portal Home', url: 'about:home' },
+  { name: 'GitHub Repos', url: 'github:brycevandizzle-art' },
+  { name: 'Wikipedia', url: 'https://en.m.wikipedia.org/wiki/Retrocomputing' },
+  { name: 'Example.com', url: 'https://example.com' }
+];
+async function loadBMs() {
+  try { const n = await rpc('vfs.read', { path: '/Network_Bridge/bookmarks.json' }); if (n?.content) bookmarks = JSON.parse(n.content); }
+  catch { try { const s = localStorage.getItem('webos_bms'); if (s) bookmarks = JSON.parse(s); } catch {} }
+  renderBMs();
+}
+async function saveBMs() {
+  const txt = JSON.stringify(bookmarks, null, 2);
+  try { localStorage.setItem('webos_bms', txt); } catch {}
+  await rpc('vfs.write', { path: '/Network_Bridge/bookmarks.json', content: txt, mime: 'application/json' }).catch(() => {});
+  renderBMs();
+}
+function renderBMs() {
+  $('bms').innerHTML = '<span style="color:#555">Bookmarks:</span>' + bookmarks.map((b, i) => `<button class="bm" data-u="${esc(b.url)}" data-i="${i}">${esc(b.name)}</button>`).join('');
+  $('bms').querySelectorAll('.bm').forEach((b) => b.onclick = () => navigate(b.dataset.u));
+}
+
+const tabs = [{ title: 'Start Page', url: 'about:home', hist: ['about:home'], hi: 0 }];
+let actTab = 0;
+function renderTabs() {
+  $('tabs').innerHTML = tabs.map((t, i) => `<div class="tab ${i === actTab ? 'act' : ''}" data-i="${i}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.title)}</span><span data-x="${i}" style="font-weight:bold">×</span></div>`).join('') + `<button id="t-add" style="padding:1px 7px">+</button>`;
+  $('tabs').querySelectorAll('.tab').forEach((el) => el.onclick = (e) => {
+    if (e.target.dataset.x !== undefined) {
+      const idx = Number(e.target.dataset.x); if (tabs.length === 1) return;
+      tabs.splice(idx, 1); actTab = Math.min(actTab, tabs.length - 1); renderTabs(); loadCurrent();
+    } else { actTab = Number(el.dataset.i); renderTabs(); loadCurrent(); }
+  });
+  $('t-add').onclick = () => { tabs.push({ title: 'Start Page', url: 'about:home', hist: ['about:home'], hi: 0 }); actTab = tabs.length - 1; renderTabs(); loadCurrent(); };
+}
+
+function showReader(html) { $('frame').style.display = 'none'; $('reader').innerHTML = html; $('reader').classList.add('show'); }
+function showFrame(url) { $('reader').classList.remove('show'); $('frame').style.display = 'block'; $('frame').src = url; }
+
+async function renderGitHub(target) {
+  const clean = target.replace(/^github:/i, '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '');
+  const parts = clean.split('/').filter(Boolean);
+  $('st-l').textContent = `Fetching GitHub API: ${clean}...`;
+  try {
+    if (parts.length <= 1) {
+      const user = parts[0] || 'brycevandizzle-art';
+      const repos = await (await fetch(`https://api.github.com/users/${encodeURIComponent(user)}/repos?sort=updated&per_page=15`)).json();
+      if (!Array.isArray(repos)) throw new Error(repos.message || 'GitHub API error');
+      showReader(`<h2>🐙 GitHub Repositories: ${esc(user)}</h2><p style="color:#555;margin-bottom:8px">Loaded via GitHub REST API (bypasses X-Frame-Options)</p>` +
+        repos.map((r) => `<div class="card"><b><a href="#" data-gh="${esc(r.full_name)}">${esc(r.name)}</a></b> ⭐ ${r.stargazers_count} | ${esc(r.language || 'Code')}<div style="color:#444;margin-top:3px">${esc(r.description || 'No description')}</div></div>`).join(''));
+      $('reader').querySelectorAll('[data-gh]').forEach((a) => a.onclick = (e) => { e.preventDefault(); navigate('github:' + a.dataset.gh); });
+    } else {
+      const [owner, repo] = parts;
+      const r = await (await fetch(`https://api.github.com/repos/${owner}/${repo}`)).json();
+      const rd = await fetch(`https://api.github.com/repos/${owner}/${repo}/readme`, { headers: { Accept: 'application/vnd.github.raw+json' } });
+      const readme = rd.ok ? await rd.text() : '(No README found)';
+      showReader(`<h2>🐙 ${esc(r.full_name || clean)}</h2><p>${esc(r.description || '')} | <a href="${esc(r.html_url || '#')}" target="_blank">Open on GitHub ↗</a></p><pre class="card" style="white-space:pre-wrap;overflow:auto">${esc(readme)}</pre>`);
+    }
+    $('st-l').textContent = 'GitHub API Loaded';
+  } catch (e) { showReader(`<h3>GitHub Error</h3><p>${esc(e.message)}</p>`); }
+}
+
+function renderHome() {
+  showReader(`<h2>${isNC4 ? '🧭 Netscape Netcenter' : '🌍 Internet Explorer Start Page'}</h2>
+    <div class="card"><b>GitHub Quick-Launcher:</b> <input id="gh-u" value="brycevandizzle-art" style="width:200px" /> <button id="gh-go">Browse Repos</button></div>
+    <div class="card"><b>Saved Bookmarks:</b><ul>${bookmarks.map((b) => `<li style="margin:4px 0"><a href="#" data-bu="${esc(b.url)}">${esc(b.name)}</a> <small style="color:#666">(${esc(b.url)})</small></li>`).join('')}</ul></div>`);
+  $('reader').querySelector('#gh-go').onclick = () => navigate('github:' + $('reader').querySelector('#gh-u').value.trim());
+  $('reader').querySelectorAll('[data-bu]').forEach((a) => a.onclick = (e) => { e.preventDefault(); navigate(a.dataset.bu); });
+}
+
+async function fetchFallback(url, asSource = false) {
+  $('st-l').textContent = 'Fetching CORS Reader...';
+  try {
+    let data = await rpc('net.fetch', { url, allowPublicFallback: true }).catch(() => null);
+    if (!data || !data.ok) {
+      const r = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`);
+      const body = await r.text();
+      const doc = new DOMParser().parseFromString(body, 'text/html');
+      doc.querySelectorAll('script,style,svg').forEach((n) => n.remove());
+      data = { ok: r.ok, body, readable: { title: doc.title || url, text: doc.body?.innerText || body } };
+    }
+    if (asSource) showReader(`<h3>HTML Source: ${esc(url)}</h3><pre class="card" style="white-space:pre-wrap">${esc(data.body || '')}</pre>`);
+    else showReader(`<h2>${esc(data.readable?.title || url)}</h2><p style="color:#666;margin-bottom:10px">Fallback Reader Mode • <a href="${esc(url)}" target="_blank">Open Original ↗</a></p><div style="white-space:pre-wrap">${esc(data.readable?.text || '')}</div>`);
+    $('st-l').textContent = 'Fallback Reader Loaded';
+  } catch (e) { showReader(`<h3>Reader Unavailable</h3><p>${esc(e.message)}</p><p><a href="${esc(url)}" target="_blank">Open in New Tab ↗</a></p>`); }
+}
+
+async function navigate(raw, push = true) {
+  const input = String(raw || '').trim();
+  const isSpecial = /^(about:|github:)/i.test(input);
+  const url = isSpecial ? input : (/^https?:\/\//i.test(input) ? input : 'https://' + input);
+  const t = tabs[actTab];
+  if (push && t.url !== url) { t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(url); t.hi = t.hist.length - 1; }
+  t.url = url; t.title = url.replace(/^https?:\/\//, '').slice(0, 22);
+  $('url').value = url; $('warn').classList.remove('show'); renderTabs();
+
+  if (url === 'about:home') { t.title = 'Start Page'; renderTabs(); return renderHome(); }
+  if (/^github:/i.test(url) || /^https?:\/\/(www\.)?github\.com\//i.test(url)) return renderGitHub(url);
+
+  $('st-l').textContent = 'Connecting to ' + url;
+  showFrame(url);
+  $('f-read').onclick = () => fetchFallback(url, false);
+  $('f-src').onclick = () => fetchFallback(url, true);
+  $('f-ext').onclick = () => window.open(url, '_blank');
+
+  const check = await rpc('net.fetch', { url }).catch(() => null);
+  if (check?.frameBlocked || check?.corsBlocked) {
+    $('warn-msg').textContent = check.frameBlocked ? 'Site sets X-Frame-Options/CSP frame block.' : 'Direct embed may be restricted.';
+    $('warn').classList.add('show');
+  }
+  $('st-l').textContent = 'Done';
+}
+
+function loadCurrent() { navigate(tabs[actTab].url, false); }
+$('b-go').onclick = () => navigate($('url').value);
+$('url').onkeydown = (e) => { if (e.key === 'Enter') navigate($('url').value); };
+$('b-hm').onclick = () => navigate('about:home');
+$('b-re').onclick = () => loadCurrent();
+$('b-bk').onclick = () => { const t = tabs[actTab]; if (t.hi > 0) { t.hi--; t.url = t.hist[t.hi]; loadCurrent(); } };
+$('b-fw').onclick = () => { const t = tabs[actTab]; if (t.hi < t.hist.length - 1) { t.hi++; t.url = t.hist[t.hi]; loadCurrent(); } };
+$('b-bm').onclick = () => { const u = tabs[actTab].url; const n = prompt('Bookmark name:', tabs[actTab].title); if (n) { bookmarks.push({ name: n, url: u }); saveBMs(); } };
+renderTabs(); loadBMs(); renderHome();
+</script>
+</body>
+</html>

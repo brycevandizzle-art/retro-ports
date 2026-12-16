@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebOS BIOS v1.04 — Multi-Kernel Bootloader</title>
+<style>
+  body { background: #000; color: #aaa; font-family: 'Courier New', monospace; margin: 0; padding: 24px; user-select: none; }
+  .header { color: #fff; border-bottom: 1px solid #444; padding-bottom: 8px; margin-bottom: 16px; }
+  .accent { color: #00ff66; }
+  .menu { list-style: none; padding: 0; max-width: 600px; }
+  .menu li { padding: 8px 12px; cursor: pointer; border: 1px solid transparent; }
+  .menu li:hover, .menu li.active { background: #0000aa; color: #fff; border-color: #5555ff; }
+  .footer { margin-top: 24px; font-size: 13px; color: #777; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>AWARD MODULAR BIOS v4.51PG — <span class="accent">GITHUB PAGES EDITION</span></div>
+    <div>CPU: Virtual WebAssembly/JS Core | VFS: IndexedDB Ready</div>
+  </div>
+  <div>Select Operating System Personality to Boot:</div>
+  <ul class="menu" id="osList">
+    <li data-os="win9x" class="active">[1] Microsoft Windows 98 Second Edition (C:\WINDOWS)</li>
+    <li data-os="macos9">[2] Apple Mac OS 9.2.2 Platinum (Macintosh HD)</li>
+    <li data-os="winxp">[3] Microsoft Windows XP Professional [Roadmap Slot]</li>
+    <li data-os="ubuntu">[4] Ubuntu Linux 24.04 LTS [Roadmap Slot]</li>
+    <li data-os="raspbian">[5] Raspberry Pi OS (Raspbian) [Roadmap Slot]</li>
+  </ul>
+  <div class="footer" id="status">Auto-booting default selection in <span id="timer">3</span>s... (Click or press 1-5 to override)</div>
+
+<script>
+  const list = document.querySelectorAll('#osList li');
+  let selected = localStorage.getItem('webos_default_boot') || 'win9x';
+  let countdown = 3, halted = false;
+
+  function highlight(os) {
+    list.forEach(li => li.classList.toggle('active', li.dataset.os === os));
+    selected = os;
+  }
+  highlight(selected);
+
+  function bootOS(os) {
+    localStorage.setItem('webos_default_boot', os);
+    document.getElementById('status').innerHTML = `<span class="accent">Loading HAL Kernel & mounting ${os.toUpperCase()}...</span>`;
+    window.location.href = `./boot.html?os=${encodeURIComponent(os)}`;
+  }
+
+  list.forEach(li => li.addEventListener('click', () => bootOS(li.dataset.os)));
+  window.addEventListener('keydown', e => {
+    halted = true;
+    document.getElementById('status').textContent = 'Auto-boot halted. Press ENTER to boot selected OS.';
+    const idx = parseInt(e.key, 10) - 1;
+    if (list[idx]) highlight(list[idx].dataset.os);
+    if (e.key === 'Enter') bootOS(selected);
+  });
+
+  const iv = setInterval(() => {
+    if (halted) return clearInterval(iv);
+    if (--countdown <= 0) { clearInterval(iv); bootOS(selected); }
+    else document.getElementById('timer').textContent = countdown;
+  }, 1000);
+</script>
+</body>
+</html>

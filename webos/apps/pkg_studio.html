@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>WebOS App Store &amp; .wospkg Studio</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#ece9d8;color:#111;font:12px/1.35 Tahoma,Arial,sans-serif;height:100vh;display:flex;flex-direction:column}
+  .hdr{background:linear-gradient(90deg,#1a3b70,#3366aa);color:#fff;padding:8px 12px;display:flex;justify-content:space-between;align-items:center}
+  .tabs{display:flex;gap:4px;background:#d8d4c4;padding:5px 10px;border-bottom:1px solid #999}
+  .tab{padding:4px 12px;border:1px solid #888;background:#e4e0d4;cursor:pointer;font:inherit}
+  .tab.act{background:#fff;font-weight:bold;border-bottom-color:#fff}
+  .pane{flex:1;overflow:auto;padding:10px;display:none;flex-direction:column;gap:8px}
+  .pane.act{display:flex}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:8px}
+  .card{background:#fff;border:1px solid #aaa;padding:9px;display:flex;flex-direction:column;gap:5px;box-shadow:1px 1px 0 #fff}
+  .drop{border:2px dashed #5a7fa6;background:#f4f7fb;padding:10px;text-align:center;color:#2c4d6e}
+  .form{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  input,textarea{font:inherit;border:1px solid #888;padding:4px 6px;background:#fff}
+  textarea{font-family:"Courier New",monospace;font-size:12px;flex:1;min-height:150px;resize:none}
+  button{font:inherit;padding:4px 10px;border:2px outset #fff;background:#d4d0c8;cursor:pointer}
+  button:active{border-style:inset}
+  iframe{border:1px solid #888;background:#fff;height:150px;width:100%}
+</style>
+</head>
+<body>
+<div class="hdr"><b>📦 WebOS App Store &amp; .wospkg Studio</b><span id="stat">Ready</span></div>
+<div class="tabs">
+  <button class="tab act" data-p="store">App Store (Registry)</button>
+  <button class="tab" data-p="studio">.wospkg Package Studio</button>
+</div>
+
+<div class="pane act" id="p-store">
+  <div class="drop" id="drop">Drop a <b>.wospkg</b> or standalone <b>.html</b> file here to load or install into WebOS</div>
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <b>Available Registry Apps &amp; Installed Packages</b>
+    <button id="sync-btn">↻ Sync manifest.json</button>
+  </div>
+  <div class="grid" id="store-grid"></div>
+</div>
+
+<div class="pane" id="p-studio">
+  <div class="form">
+    <input id="f-id" placeholder="id (e.g. synth_pad)" value="hello_webos" />
+    <input id="f-name" placeholder="App Name" value="Hello WebOS" />
+    <input id="f-ico" placeholder="Icon" value="✨" />
+    <input id="f-ver" placeholder="Version" value="1.0.0" />
+    <input id="f-w" type="number" placeholder="Width" value="500" />
+    <input id="f-h" type="number" placeholder="Height" value="360" />
+    <input id="f-ext" placeholder="Extensions (txt,md)" value="" style="grid-column:span 2" />
+  </div>
+  <textarea id="f-html"></textarea>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+    <button id="b-prev">▶ Preview</button>
+    <button id="b-inst" style="font-weight:bold">📥 Install into WebOS</button>
+    <button id="b-exp">💾 Export .wospkg</button>
+  </div>
+  <iframe id="prev-frame" sandbox="allow-scripts"></iframe>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s || '').replace(/[<>&"]/g, (c) => ({ '<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;' }[c]));
+
+$('f-html').value = `<!DOCTYPE html>
+<html><body style="font-family:sans-serif;padding:16px;background:#f4f4f8">
+  <h2>✨ Custom .wospkg App</h2>
+  <p>Running inside sandboxed WebOS window.</p>
+  <button onclick="window.parent.postMessage({id:1,action:'audio.play',params:{sound:'notify'}},'*')">Play Chime</button>
+</body></html>`;
+
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('.tab,.pane').forEach((n) => n.classList.remove('act'));
+  t.classList.add('act'); $('p-' + t.dataset.p).classList.add('act');
+});
+
+const pending = new Map();
+window.addEventListener('message', (e) => {
+  const p = pending.get(e.data?.id);
+  if (p) { pending.delete(e.data.id); e.data.ok ? p.res(e.data.result) : p.rej(new Error(e.data.error)); }
+});
+function rpc(action, params = {}) {
+  if (window.parent === window) return Promise.reject(new Error('standalone'));
+  const id = 'ps_' + Math.random().toString(36).slice(2);
+  return new Promise((res, rej) => {
+    pending.set(id, { res, rej });
+    window.parent.postMessage({ id, action, params }, '*');
+    setTimeout(() => { if (pending.has(id)) { pending.delete(id); rej(new Error('timeout')); } }, 2500);
+  });
+}
+
+function buildPkg() {
+  return {
+    id: $('f-id').value.trim() || 'custom_app',
+    name: $('f-name').value.trim() || 'Custom App',
+    icon: $('f-ico').value.trim() || '📦',
+    version: $('f-ver').value.trim() || '1.0.0',
+    width: Number($('f-w').value) || 560,
+    height: Number($('f-h').value) || 400,
+    associations: $('f-ext').value.split(',').map((s) => s.trim()).filter(Boolean),
+    html: $('f-html').value
+  };
+}
+
+async function installPkg(pkg) {
+  $('stat').textContent = `Installing ${pkg.name}...`;
+  try {
+    await rpc('pkg.install', { pkg });
+    $('stat').textContent = `Installed ${pkg.name} ✓`;
+    loadStore();
+  } catch {
+    $('stat').textContent = 'Standalone mode: use Export .wospkg';
+  }
+}
+
+async function loadStore() {
+  let manifestApps = [], installed = [];
+  try { const m = await (await fetch('../registry/manifest.json', { cache: 'no-cache' })).json(); manifestApps = m.apps || []; } catch {}
+  try { installed = await rpc('pkg.list'); } catch {}
+  const merged = new Map();
+  manifestApps.forEach((a) => merged.set(a.id, a));
+  installed.forEach((a) => merged.set(a.id, { ...merged.get(a.id), ...a, installed: true }));
+
+  const list = [...merged.values()];
+  $('store-grid').innerHTML = list.length ? list.map((a, idx) => `
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b>${esc(a.icon || '📦')} ${esc(a.name)}</b>
+        <small style="color:#555">v${esc(a.version || '1.0')}</small>
+      </div>
+      <div style="font-size:11px;color:#444;flex:1">${esc(a.description || a.category || 'HTML5 WebOS Application')}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <small style="color:#070">${a.installed ? '● Installed' : 'Registry'}</small>
+        <button data-inst="${idx}">${a.installed ? 'Reinstall' : 'Install'}</button>
+      </div>
+    </div>`).join('') : '<div style="color:#666">No registry apps found. Drop a .wospkg or create one in Package Studio.</div>';
+
+  $('store-grid').querySelectorAll('[data-inst]').forEach((b) => b.onclick = () => installPkg(list[b.dataset.inst]));
+}
+
+$('sync-btn').onclick = async () => { await rpc('pkg.sync').catch(() => {}); loadStore(); };
+$('b-prev').onclick = () => { $('prev-frame').srcdoc = $('f-html').value; };
+$('b-inst').onclick = () => installPkg(buildPkg());
+$('b-exp').onclick = () => {
+  const pkg = buildPkg();
+  const txt = JSON.stringify(pkg, null, 2);
+  rpc('vfs.write', { path: `/Network_Bridge/${pkg.id}.wospkg`, content: txt, mime: 'application/vnd.webos.pkg' }).catch(() => {});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = `${pkg.id}.wospkg`; a.click();
+  $('stat').textContent = `Exported ${pkg.id}.wospkg`;
+};
+
+$('drop').ondragover = (e) => { e.preventDefault(); $('drop').style.background = '#dce8f7'; };
+$('drop').ondragleave = () => { $('drop').style.background = '#f4f7fb'; };
+$('drop').ondrop = async (e) => {
+  e.preventDefault(); $('drop').style.background = '#f4f7fb';
+  const file = e.dataTransfer?.files?.[0]; if (!file) return;
+  const txt = await file.text();
+  if (file.name.toLowerCase().endsWith('.wospkg')) {
+    const pkg = JSON.parse(txt);
+    $('f-id').value = pkg.id || ''; $('f-name').value = pkg.name || '';
+    $('f-ico').value = pkg.icon || '📦'; $('f-ver').value = pkg.version || '1.0.0';
+    $('f-html').value = pkg.html || '';
+    await installPkg(pkg);
+  } else {
+    $('f-id').value = file.name.replace(/\.html?$/i, '');
+    $('f-name').value = $('f-id').value;
+    $('f-html').value = txt;
+    document.querySelector('[data-p="studio"]').click();
+  }
+};
+loadStore();
+</script>
+</body>
+</html>

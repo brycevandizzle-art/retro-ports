@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebOS BIOS Bootloader</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #000; color: #c0c0c0; font-family: "Courier New", Consolas, monospace; }
+    #bios-screen { width: 100%; height: 100%; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; background: radial-gradient(circle at center, #081018 0%, #000 85%); }
+    .bios-hdr { border-bottom: 1px solid #444; padding-bottom: 10px; display: flex; justify-content: space-between; color: #55ffff; font-size: 14px; }
+    .bios-log { margin: 14px 0; font-size: 13px; line-height: 1.5; color: #aaa; }
+    .bios-log .ok { color: #55ff55; }
+    .bios-menu { border: 2px double #55ffff; padding: 16px; max-width: 680px; background: #000080; color: #fff; }
+    .bios-menu h2 { font-size: 15px; color: #ffff55; margin-bottom: 10px; }
+    .os-opt { display: flex; justify-content: space-between; width: 100%; text-align: left; background: transparent; border: 0; color: #fff; font: inherit; font-size: 14px; padding: 7px 10px; cursor: pointer; }
+    .os-opt:hover, .os-opt.selected { background: #c0c0c0; color: #000; font-weight: bold; }
+    .os-tag { font-size: 12px; opacity: 0.85; }
+    .bios-opts { margin-top: 12px; font-size: 13px; color: #ccc; display: flex; gap: 16px; align-items: center; }
+    .bios-ftr { border-top: 1px solid #444; padding-top: 8px; font-size: 12px; color: #888; display: flex; justify-content: space-between; }
+    #os-desktop { position: relative; width: 100vw; height: 100vh; overflow: hidden; display: none; user-select: none; }
+    .err-box { margin-top: 14px; padding: 10px; border: 1px solid #ff5555; color: #ff8888; background: #200; font-size: 13px; display: none; }
+  </style>
+</head>
+<body>
+  <div id="bios-screen">
+    <div>
+      <div class="bios-hdr">
+        <span>WEBOS MODULAR BIOS v2.6 (HTML5 / ES6 HAL)</span>
+        <span id="bios-mem">Memory Test: 131072K OK</span>
+      </div>
+      <div class="bios-log" id="bios-log">
+        <div>Detecting Storage Controller ... <span class="ok">[IndexedDB VFS Ready]</span></div>
+        <div>Initializing Window Manager HAL ... <span class="ok">[PID/Z-Stack Ready]</span></div>
+        <div>Scanning /skins/ &amp; /registry/manifest.json ... <span class="ok" id="reg-status">[Pending]</span></div>
+      </div>
+      <div class="bios-menu">
+        <h2>Select Operating System Personality to Boot:</h2>
+        <div id="os-list">
+          <button class="os-opt selected" data-os="win9x"><span>[1] Microsoft Windows 95/98</span><span class="os-tag">PRIMARY FORK A</span></button>
+          <button class="os-opt" data-os="macos9"><span>[2] Apple Mac OS 8/9 Platinum</span><span class="os-tag">PRIMARY FORK B</span></button>
+          <button class="os-opt" data-os="winxp"><span>[3] Microsoft Windows XP (Luna)</span><span class="os-tag">ROADMAP SLOT</span></button>
+          <button class="os-opt" data-os="ubuntu"><span>[4] Ubuntu Linux (GNOME)</span><span class="os-tag">ROADMAP SLOT</span></button>
+          <button class="os-opt" data-os="raspbian"><span>[5] Raspberry Pi OS (LXDE/Kiosk)</span><span class="os-tag">ROADMAP SLOT</span></button>
+        </div>
+        <div class="bios-opts">
+          <label><input type="checkbox" id="remember-os" /> Save default boot target</label>
+          <button id="boot-btn" style="padding:4px 12px;font:inherit;cursor:pointer;">Boot Selected [Enter]</button>
+        </div>
+        <div class="err-box" id="boot-err"></div>
+      </div>
+    </div>
+    <div class="bios-ftr">
+      <span>Arrows / 1-5: Select OS | Enter: Boot | Drag .wospkg onto Desktop to Install</span>
+      <span id="proto-info"></span>
+    </div>
+  </div>
+  <div id="os-desktop"></div>
+
+  <script type="module">
+    import { vfs } from './kernel/vfs.js';
+    import { wm } from './kernel/wm.js';
+
+    const SKIN_MAP = {
+      win9x: { css: './skins/win9x/win9x.css', js: './skins/win9x/win9x_shell.js', title: 'Windows 98' },
+      macos9: { css: './skins/macos9/macos9.css', js: './skins/macos9/macos9_shell.js', title: 'Mac OS 9.2' },
+      winxp: { css: './skins/roadmap/winxp/winxp_shell.js', cssPath: './skins/roadmap/winxp/winxp.css', title: 'Windows XP' },
+      ubuntu: { css: './skins/roadmap/ubuntu/ubuntu_shell.js', cssPath: './skins/roadmap/ubuntu/ubuntu.css', title: 'Ubuntu Desktop' },
+      raspbian: { css: './skins/roadmap/raspbian/raspbian_shell.js', cssPath: './skins/roadmap/raspbian/raspbian.css', title: 'Raspberry Pi OS' }
+    };
+
+    const optEls = [...document.querySelectorAll('.os-opt')];
+    const biosEl = document.getElementById('bios-screen');
+    const deskEl = document.getElementById('os-desktop');
+    const errEl = document.getElementById('boot-err');
+    let selectedIdx = 0;
+
+    document.getElementById('proto-info').textContent = `Origin: ${location.protocol === 'file:' ? 'LOCAL FILE://' : location.origin}`;
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    async function optImport(path) {
+      try { return await import(path); } catch { return null; }
+    }
+
+    function selectIndex(i) {
+      selectedIdx = (i + optEls.length) % optEls.length;
+      optEls.forEach((b, idx) => b.classList.toggle('selected', idx === selectedIdx));
+    }
+
+    async function bootOS(osId) {
+      const cfg = SKIN_MAP[osId];
+      if (!cfg) return;
+      errEl.style.display = 'none';
+      if (document.getElementById('remember-os').checked) localStorage.setItem('webos_default_os', osId);
+
+      await vfs.init();
+      const [pkgMod, netMod, audioMod, compMod] = await Promise.all([
+        optImport('./kernel/pkg_manager.js'),
+        optImport('./kernel/net_bridge.js'),
+        optImport('./kernel/audio_synth.js'),
+        optImport('./kernel/portable_compiler.js')
+      ]);
+
+      const kernel = {
+        os: osId, vfs, wm,
+        pkg: pkgMod?.pkgManager || pkgMod?.default || null,
+        net: netMod?.netBridge || netMod?.default || null,
+        audio: audioMod?.audioSynth || audioMod?.default || null,
+        compiler: compMod?.portableCompiler || compMod?.default || null,
+        desktop: deskEl
+      };
+      window.WebOS_Kernel = kernel;
+      if (kernel.pkg?.init) await kernel.pkg.init(kernel);
+
+      const cssHref = cfg.cssPath || cfg.css;
+      if (cssHref) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = cssHref;
+        document.head.appendChild(link);
+      }
+
+      try {
+        const shellMod = await import(cfg.js || cfg.css);
+        const bootFn = shellMod.boot || shellMod.default?.boot || shellMod.default;
+        if (typeof bootFn !== 'function') throw new Error(`Missing boot() export in ${cfg.js}`);
+        document.title = cfg.title;
+        biosEl.style.display = 'none';
+        deskEl.style.display = 'block';
+        await bootFn(kernel);
+      } catch (err) {
+        biosEl.style.display = 'flex';
+        deskEl.style.display = 'none';
+        errEl.textContent = `BOOT FAILURE [${osId}]: ${err.message}. Ensure skin module exists at ${cfg.js}.`;
+        errEl.style.display = 'block';
+      }
+    }
+
+    optEls.forEach((btn, idx) => {
+      btn.addEventListener('click', () => { selectIndex(idx); bootOS(btn.dataset.os); });
+    });
+    document.getElementById('boot-btn').addEventListener('click', () => bootOS(optEls[selectedIdx].dataset.os));
+    window.addEventListener('keydown', (e) => {
+      if (biosEl.style.display === 'none') return;
+      if (e.key === 'ArrowDown') selectIndex(selectedIdx + 1);
+      else if (e.key === 'ArrowUp') selectIndex(selectedIdx - 1);
+      else if (e.key === 'Enter') bootOS(optEls[selectedIdx].dataset.os);
+      else if (/^[1-5]$/.test(e.key)) { selectIndex(Number(e.key) - 1); bootOS(optEls[selectedIdx].dataset.os); }
+    });
+
+    fetch('./registry/manifest.json').then((r) => r.ok ? r.json() : null).then((m) => {
+      document.getElementById('reg-status').textContent = m ? `[${(m.apps || []).length} Apps Indexed]` : '[Offline / Local]';
+    }).catch(() => { document.getElementById('reg-status').textContent = '[Local Mode]'; });
+
+    const params = new URLSearchParams(location.search);
+    const autoOs = params.get('os') || (!params.has('bios') && localStorage.getItem('webos_default_os'));
+    if (autoOs && SKIN_MAP[autoOs]) bootOS(autoOs);
+  </script>
+</body>
+</html>

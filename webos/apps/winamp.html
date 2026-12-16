@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Winamp 2.9x + SHOUTcast</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#191b22;color:#0f0;font:11px/1.3 Tahoma,Arial,sans-serif;padding:6px;display:flex;flex-direction:column;gap:5px;user-select:none}
+  .win{background:#292c38;border:2px outset #555a6e;box-shadow:0 2px 6px #000}
+  .bar{height:16px;background:linear-gradient(90deg,#1a2236,#3f4c70,#1a2236);color:#ddd;font-size:10px;font-weight:bold;display:flex;align-items:center;justify-content:space-between;padding:0 5px;letter-spacing:.6px;border-bottom:1px solid #111}
+  .deck{padding:6px;display:flex;flex-direction:column;gap:5px}
+  .lcd-row{display:flex;gap:6px;align-items:stretch}
+  .lcd{background:#000;border:2px inset #444;padding:4px 6px;display:flex;flex-direction:column;justify-content:space-between}
+  .time{font:bold 20px/1 "Courier New",monospace;color:#00ff55;letter-spacing:1px}
+  .marq{background:#000;border:1px inset #333;color:#0f0;padding:2px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:"Courier New",monospace}
+  .badges{display:flex;gap:4px;font-size:9px;color:#0c0;margin-top:2px;align-items:center}
+  .badges span{background:#0a150a;border:1px solid #1d3c1d;padding:1px 4px}
+  .ctrl-row{display:flex;gap:3px;align-items:center;flex-wrap:wrap}
+  button,select,input{font:inherit;background:#353948;color:#e5e5e5;border:1px outset #666;padding:2px 6px;cursor:pointer}
+  button:active,button.on{border-style:inset;background:#222530;color:#0f0}
+  input[type=text]{background:#090b10;color:#0f0;border:1px inset #444;cursor:text}
+  input[type=range]{accent-color:#00e640;padding:0;border:0;background:transparent}
+  .eq-grid{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;padding:6px;text-align:center;font-size:9px;color:#ccc}
+  .eq-col{display:flex;flex-direction:column;align-items:center;gap:2px}
+  .eq-col input{writing-mode:vertical-lr;direction:rtl;height:66px;width:18px}
+  .list{height:110px;overflow:auto;background:#080a0e;border:1px inset #444;padding:2px;font-family:"Courier New",monospace}
+  .row{padding:2px 5px;color:#00cc44;cursor:pointer;display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+  .row:hover{background:#182418} .row.act{background:#003b88;color:#fff}
+  .sc-list{height:135px;overflow:auto;background:#080a0e;border:1px inset #444}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar"><span>⚡ WINAMP 2.95</span><span><button id="t-eq" class="on">EQ</button> <button id="t-pl" class="on">PL</button> <button id="t-sc" class="on">SHOUTcast</button></span></div>
+  <div class="deck">
+    <div class="lcd-row">
+      <div class="lcd" style="width:128px"><div class="time" id="tm">00:00</div><canvas id="vis" width="112" height="28"></canvas></div>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between">
+        <div class="marq" id="title">Winamp Ready — Pick a SHOUTcast station or local file</div>
+        <div class="badges"><span id="kbps">--- kbps</span><span id="khz">44 kHz</span><span id="mode">IDLE</span><input id="vol" type="range" min="0" max="1" step="0.02" value="0.75" title="Volume" style="width:70px;margin-left:auto" /></div>
+        <input id="seek" type="range" min="0" max="100" value="0" style="width:100%" />
+      </div>
+    </div>
+    <div class="ctrl-row">
+      <button id="b-prev">|&lt;</button><button id="b-play">▶</button><button id="b-pause">||</button><button id="b-stop">■</button><button id="b-next">&gt;|</button>
+      <button id="b-file">⏏ File</button><button id="b-url">+URL</button>
+      <input id="f-in" type="file" accept="audio/*" multiple class="hidden" />
+    </div>
+  </div>
+</div>
+
+<div class="win" id="p-eq">
+  <div class="bar"><span>EQUALIZER</span><span><button id="eq-on" class="on">ON</button> <select id="eq-pre"><option value="flat">Flat</option><option value="rock">Rock</option><option value="elec">Electronic</option><option value="bass">Bass Boost</option></select></span></div>
+  <div class="eq-grid" id="eq-grid"></div>
+</div>
+
+<div class="win" id="p-pl">
+  <div class="bar"><span>PLAYLIST EDITOR</span><span><button id="sv-pls">.PLS</button> <button id="sv-m3u">.M3U</button> <button id="pl-clr">CLR</button></span></div>
+  <div class="list" id="pl-list"></div>
+</div>
+
+<div class="win" id="p-sc">
+  <div class="bar"><span>SHOUTCAST / ICECAST DIRECTORY</span><span id="sc-stat">Ready</span></div>
+  <div style="padding:5px;display:flex;flex-direction:column;gap:4px">
+    <div class="ctrl-row">
+      <input id="sc-q" type="text" placeholder="Search station or genre..." style="flex:1" />
+      <select id="sc-tag"><option value="">Top Live</option><option>electronic</option><option>synthwave</option><option>jazz</option><option>rock</option><option>lofi</option><option>classical</option><option>ambient</option></select>
+      <button id="sc-go">Browse</button>
+    </div>
+    <div class="sc-list" id="sc-list"></div>
+  </div>
+</div>
+
+<script>
+const BANDS = [60, 170, 310, 600, 1000, 3000, 6000, 12000, 14000, 16000];
+const PRESETS = { flat: [0,0,0,0,0,0,0,0,0,0], rock: [5,3,-2,-3,-1,2,4,5,5,5], elec: [5,4,1,-2,-1,2,4,5,6,5], bass: [7,6,4,1,0,0,0,0,0,0] };
+const $ = (id) => document.getElementById(id);
+
+let ctx, srcNode, preamp, analyser, filters = [], eqEnabled = true, corsFallback = false;
+const audioA = new Audio(), audioB = new Audio();
+let activeAudio = audioA;
+audioA.crossOrigin = 'anonymous';
+const tracks = [];
+let curIdx = -1, peaks = new Array(16).fill(0);
+
+function ensureAudioGraph() {
+  if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  ctx = new AC();
+  srcNode = ctx.createMediaElementSource(audioA);
+  preamp = ctx.createGain();
+  analyser = ctx.createAnalyser();
+  analyser.fftSize = 64;
+  filters = BANDS.map((f) => { const b = ctx.createBiquadFilter(); b.type = 'peaking'; b.frequency.value = f; b.Q.value = 1.2; return b; });
+  let chain = srcNode.connect(preamp);
+  filters.forEach((f) => { chain = chain.connect(f); });
+  chain.connect(analyser).connect(ctx.destination);
+}
+
+const eqGrid = $('eq-grid');
+eqGrid.innerHTML = `<div class="eq-col"><input id="pre-sl" type="range" min="-12" max="12" value="0"><span>PRE</span></div>` +
+  BANDS.map((f, i) => `<div class="eq-col"><input data-b="${i}" type="range" min="-12" max="12" value="0"><span>${f >= 1000 ? (f/1000)+'K' : f}</span></div>`).join('');
+eqGrid.oninput = (e) => {
+  if (e.target.id === 'pre-sl' && preamp) preamp.gain.value = Math.pow(10, e.target.value / 20);
+  if (e.target.dataset.b && filters[e.target.dataset.b]) filters[e.target.dataset.b].gain.value = eqEnabled ? Number(e.target.value) : 0;
+};
+$('eq-on').onclick = (e) => {
+  eqEnabled = !eqEnabled; e.target.classList.toggle('on', eqEnabled);
+  filters.forEach((f, i) => { f.gain.value = eqEnabled ? Number(eqGrid.querySelector(`[data-b="${i}"]`).value) : 0; });
+};
+$('eq-pre').onchange = (e) => {
+  const vals = PRESETS[e.target.value] || PRESETS.flat;
+  vals.forEach((v, i) => { eqGrid.querySelector(`[data-b="${i}"]`).value = v; if (filters[i]) filters[i].gain.value = eqEnabled ? v : 0; });
+};
+
+function renderPL() {
+  $('pl-list').innerHTML = tracks.map((t, i) => `<div class="row ${i === curIdx ? 'act' : ''}" data-i="${i}"><span>${i + 1}. ${t.name}</span><span>${t.bitrate ? t.bitrate + 'k' : 'FILE'}</span></div>`).join('');
+  $('pl-list').querySelectorAll('.row').forEach((r) => r.ondblclick = () => playTrack(Number(r.dataset.i)));
+}
+
+function playTrack(i) {
+  if (i < 0 || i >= tracks.length) return;
+  curIdx = i; const t = tracks[i];
+  audioA.pause(); audioB.pause();
+  corsFallback = false;
+  activeAudio = audioA;
+  ensureAudioGraph();
+  audioA.volume = audioB.volume = Number($('vol').value);
+  $('title').textContent = t.name;
+  $('kbps').textContent = `${t.bitrate || 128} kbps`;
+  $('mode').textContent = 'BUFFERING';
+  audioA.src = t.url;
+  audioA.play().then(() => { $('mode').textContent = 'WEB-AUDIO EQ'; }).catch(() => {
+    corsFallback = true; activeAudio = audioB; audioB.src = t.url;
+    audioB.play().then(() => { $('mode').textContent = 'DIRECT STREAM'; }).catch(() => { $('mode').textContent = 'STREAM ERR'; });
+  });
+  renderPL();
+}
+
+$('b-play').onclick = () => curIdx >= 0 ? activeAudio.play() : playTrack(0);
+$('b-pause').onclick = () => activeAudio.pause();
+$('b-stop').onclick = () => { activeAudio.pause(); activeAudio.currentTime = 0; $('mode').textContent = 'STOPPED'; };
+$('b-prev').onclick = () => playTrack((curIdx - 1 + tracks.length) % Math.max(1, tracks.length));
+$('b-next').onclick = () => playTrack((curIdx + 1) % Math.max(1, tracks.length));
+$('vol').oninput = (e) => { audioA.volume = audioB.volume = Number(e.target.value); };
+$('seek').oninput = (e) => { if (isFinite(activeAudio.duration)) activeAudio.currentTime = (e.target.value / 100) * activeAudio.duration; };
+$('b-file').onclick = () => $('f-in').click();
+$('f-in').onchange = (e) => {
+  for (const f of e.target.files) tracks.push({ name: f.name, url: URL.createObjectURL(f), bitrate: 320 });
+  renderPL(); if (curIdx === -1 && tracks.length) playTrack(0);
+};
+$('b-url').onclick = () => { const u = prompt('Enter MP3/AAC/Icecast Stream URL:'); if (u) { tracks.push({ name: u.split('/').pop() || u, url: u, bitrate: 128 }); renderPL(); playTrack(tracks.length - 1); } };
+$('pl-clr').onclick = () => { tracks.length = 0; curIdx = -1; renderPL(); };
+
+function exportPL(ext) {
+  const txt = ext === 'pls'
+    ? `[playlist]\nNumberOfEntries=${tracks.length}\n` + tracks.map((t, i) => `File${i+1}=${t.url}\nTitle${i+1}=${t.name}\nLength${i+1}=-1`).join('\n')
+    : '#EXTM3U\n' + tracks.map((t) => `#EXTINF:-1,${t.name}\n${t.url}`).join('\n');
+  window.parent?.postMessage({ id: Date.now(), action: 'vfs.write', params: { path: `/Network_Bridge/winamp.${ext}`, content: txt, mime: 'audio/x-scpls' } }, '*');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt])); a.download = `winamp.${ext}`; a.click();
+}
+$('sv-pls').onclick = () => exportPL('pls');
+$('sv-m3u').onclick = () => exportPL('m3u');
+
+async function loadShoutcast() {
+  const q = $('sc-q').value.trim(), tag = $('sc-tag').value;
+  $('sc-stat').textContent = 'Loading...';
+  const qs = `limit=30&hidebroken=true&is_https=true&order=clickcount&reverse=true${q ? '&name='+encodeURIComponent(q) : ''}${tag ? '&tag='+encodeURIComponent(tag) : ''}`;
+  const hosts = ['de1.api.radio-browser.info', 'nl1.api.radio-browser.info', 'at1.api.radio-browser.info'];
+  let list = null;
+  for (const h of hosts) {
+    try { const r = await fetch(`https://${h}/json/stations/search?${qs}`); if (r.ok) { list = await r.json(); break; } } catch {}
+  }
+  if (!list) { $('sc-stat').textContent = 'API Offline'; return; }
+  $('sc-stat').textContent = `${list.length} stations`;
+  $('sc-list').innerHTML = list.map((s, i) => `<div class="row" data-s="${i}"><span>📻 ${s.name.slice(0, 36)}</span><span>${s.codec || 'MP3'} ${s.bitrate || 128}k [${s.countrycode || '--'}]</span></div>`).join('');
+  $('sc-list').querySelectorAll('.row').forEach((r) => r.onclick = () => {
+    const s = list[r.dataset.s];
+    tracks.push({ name: s.name, url: s.url_resolved || s.url, bitrate: s.bitrate || 128 });
+    playTrack(tracks.length - 1);
+  });
+}
+$('sc-go').onclick = loadShoutcast;
+$('sc-tag').onchange = loadShoutcast;
+$('sc-q').onkeydown = (e) => { if (e.key === 'Enter') loadShoutcast(); };
+[['t-eq','p-eq'],['t-pl','p-pl'],['t-sc','p-sc']].forEach(([b,p]) => $(b).onclick = () => { $(b).classList.toggle('on'); $(p).classList.toggle('hidden'); });
+
+const vCtx = $('vis').getContext('2d'), bins = new Uint8Array(32);
+setInterval(() => {
+  const s = Math.floor(activeAudio.currentTime || 0);
+  $('tm').textContent = `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+  if (isFinite(activeAudio.duration)) $('seek').value = Math.round((activeAudio.currentTime / activeAudio.duration) * 100);
+  vCtx.fillStyle = '#000'; vCtx.fillRect(0, 0, 112, 28);
+  if (analyser && !corsFallback) analyser.getByteFrequencyData(bins);
+  for (let i = 0; i < 16; i++) {
+    const val = (!activeAudio.paused && corsFallback) ? Math.random() * 210 : (bins[i] || 0);
+    const h = Math.round((val / 255) * 26);
+    peaks[i] = Math.max(h, peaks[i] - 0.8);
+    for (let y = 0; y < h; y += 2) { vCtx.fillStyle = y > 19 ? '#f33' : y > 11 ? '#ff0' : '#0f0'; vCtx.fillRect(i * 7, 27 - y, 5, 1); }
+    vCtx.fillStyle = '#fff'; vCtx.fillRect(i * 7, 27 - Math.round(peaks[i]), 5, 1);
+  }
+}, 50);
+loadShoutcast();
+</script>
+</body>
+</html>

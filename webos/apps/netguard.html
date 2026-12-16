@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>NetGuard Security Suite</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0b1016;color:#d6e2ef;font:12px/1.4 Consolas,"Courier New",monospace;height:100vh;display:flex;flex-direction:column}
+  .top{background:#121a24;border-bottom:1px solid #26384d;padding:6px 10px;display:flex;justify-content:space-between;align-items:center}
+  .brand{color:#00e5a3;font-weight:bold;letter-spacing:.8px}
+  .tabs{display:flex;gap:4px;background:#0e141c;padding:5px 8px;border-bottom:1px solid #26384d;flex-wrap:wrap}
+  .tab{background:#172230;color:#9db3c9;border:1px solid #2b3f57;padding:4px 10px;cursor:pointer;font:inherit}
+  .tab.act{background:#00e5a3;color:#05140e;font-weight:bold;border-color:#00e5a3}
+  .pane{flex:1;overflow:auto;padding:10px;display:none;flex-direction:column;gap:8px}
+  .pane.act{display:flex}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  input,select,textarea{background:#070b10;color:#d6e2ef;border:1px solid #2b3f57;padding:5px 7px;font:inherit}
+  button{background:#1b3b4b;color:#fff;border:1px solid #2f6c88;padding:5px 11px;cursor:pointer;font:inherit}
+  button:hover{background:#235166}
+  .box{background:#0e151e;border:1px solid #223245;padding:8px;white-space:pre-wrap;word-break:break-word;overflow:auto}
+  .ok{color:#00e5a3} .warn{color:#ffbe3b} .bad{color:#ff5470}
+  canvas{background:#060a0f;border:1px solid #223245;width:100%;max-width:620px;height:130px}
+</style>
+</head>
+<body>
+<div class="top"><span class="brand">🛡️ NETGUARD // WHITE-HAT RECON &amp; DIAGNOSTICS</span><button id="save-rep">Save Report to VFS</button></div>
+<div class="tabs">
+  <button class="tab act" data-p="hdr">HTTP Security</button>
+  <button class="tab" data-p="doh">DoH Recon</button>
+  <button class="tab" data-p="rtc">WebRTC &amp; Leak</button>
+  <button class="tab" data-p="mon">Latency Radar</button>
+  <button class="tab" data-p="cry">Crypto / JWT</button>
+</div>
+
+<div class="pane act" id="p-hdr">
+  <div class="row"><input id="h-url" value="https://api.github.com" style="flex:1" /><button id="h-run">Audit Headers &amp; TLS</button></div>
+  <div class="box" id="h-out" style="flex:1">Enter an HTTPS endpoint (CORS-enabled endpoints expose full headers; restricted endpoints verify TLS/reachability).</div>
+</div>
+
+<div class="pane" id="p-doh">
+  <div class="row">
+    <input id="d-dom" value="github.com" style="flex:1" />
+    <select id="d-typ"><option value="AUDIT">Full Audit (A/AAAA/MX/TXT/SPF/DMARC)</option><option>A</option><option>AAAA</option><option>MX</option><option>TXT</option><option>NS</option><option>CNAME</option></select>
+    <select id="d-prv"><option value="cloudflare">Cloudflare DoH</option><option value="google">Google DoH</option></select>
+    <button id="d-run">Resolve</button>
+  </div>
+  <div class="box" id="d-out" style="flex:1">Ready for DNS-over-HTTPS query.</div>
+</div>
+
+<div class="pane" id="p-rtc">
+  <div class="row"><button id="r-run">Run STUN ICE &amp; Fingerprint Audit</button></div>
+  <div class="box" id="r-out" style="flex:1">Inspects WebRTC local/public ICE candidate exposure, browser fingerprint entropy, and storage surface.</div>
+</div>
+
+<div class="pane" id="p-mon">
+  <div class="row"><input id="m-url" value="https://cloudflare.com" style="flex:1" /><button id="m-tog">Start Monitor</button><span id="m-stat">Idle</span></div>
+  <canvas id="m-can" width="600" height="130"></canvas>
+  <div class="box" id="m-out" style="flex:1">Continuous HTTP/HTTPS ping radar measuring RTT, jitter, and uptime.</div>
+</div>
+
+<div class="pane" id="p-cry">
+  <textarea id="c-in" rows="4" placeholder="Paste text, Base64, Hex, URL-encoded string, or JWT token..."></textarea>
+  <div class="row">
+    <button data-c="b64e">Base64 Enc</button><button data-c="b64d">Base64 Dec</button>
+    <button data-c="hexe">Hex Enc</button><button data-c="urle">URL Enc</button><button data-c="urld">URL Dec</button>
+    <button data-c="jwt">Decode JWT</button><button data-c="sha256">SHA-256</button><button data-c="sha512">SHA-512</button>
+  </div>
+  <div class="box" id="c-out" style="flex:1">Output appears here.</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]));
+let lastReport = { generatedAt: new Date().toISOString() };
+
+document.querySelectorAll('.tab').forEach((t) => t.onclick = () => {
+  document.querySelectorAll('.tab,.pane').forEach((n) => n.classList.remove('act'));
+  t.classList.add('act'); $('p-' + t.dataset.p).classList.add('act');
+});
+
+$('save-rep').onclick = () => {
+  const txt = JSON.stringify(lastReport, null, 2);
+  window.parent?.postMessage({ id: Date.now(), action: 'vfs.write', params: { path: '/Network_Bridge/netguard_report.json', content: txt, mime: 'application/json' } }, '*');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt])); a.download = 'netguard_report.json'; a.click();
+};
+
+const SEC_HDRS = [
+  ['strict-transport-security', 'HSTS'],
+  ['content-security-policy', 'CSP'],
+  ['x-frame-options', 'X-Frame-Options'],
+  ['x-content-type-options', 'X-Content-Type-Options'],
+  ['referrer-policy', 'Referrer-Policy'],
+  ['permissions-policy', 'Permissions-Policy'],
+  ['access-control-allow-origin', 'CORS ACAO']
+];
+
+$('h-run').onclick = async () => {
+  let u = $('h-url').value.trim();
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  $('h-out').innerHTML = 'Auditing ' + esc(u) + '...';
+  const t0 = performance.now();
+  try {
+    const res = await fetch(u, { cache: 'no-store' });
+    const rtt = Math.round(performance.now() - t0);
+    const hdrs = {}; res.headers.forEach((v, k) => { hdrs[k.toLowerCase()] = v; });
+    let score = u.startsWith('https://') ? 20 : 0;
+    const rows = SEC_HDRS.map(([k, lbl]) => {
+      const val = hdrs[k];
+      if (val && k !== 'access-control-allow-origin') score += 13;
+      const cls = val ? (k === 'access-control-allow-origin' && val === '*' ? 'warn' : 'ok') : 'bad';
+      return `<div class="${cls}">[${val ? 'PASS' : 'MISS'}] ${lbl}: ${esc(val || 'Not exposed / Missing')}</div>`;
+    }).join('');
+    const grade = score >= 85 ? 'A' : score >= 70 ? 'B' : score >= 50 ? 'C' : 'D';
+    lastReport.httpAudit = { url: u, status: res.status, rttMs: rtt, grade, headers: hdrs };
+    $('h-out').innerHTML = `<b>Target:</b> ${esc(u)} | HTTP ${res.status} (${rtt} ms) | <b>TLS:</b> ${u.startsWith('https://') ? '<span class="ok">HTTPS</span>' : '<span class="bad">PLAINTEXT</span>'} | <b>Grade:</b> ${grade}\n\n${rows}\n<b>Exposed Headers:</b>\n${esc(JSON.stringify(hdrs, null, 2))}`;
+  } catch (err) {
+    try {
+      await fetch(u, { mode: 'no-cors', cache: 'no-store' });
+      const rtt = Math.round(performance.now() - t0);
+      $('h-out').innerHTML = `<span class="ok">[REACHABLE]</span> ${esc(u)} responded in ${rtt} ms.\n<span class="warn">[CORS POLICY]</span> Target enforces Same-Origin/CORS, preventing browser JS from reading raw response headers.\nTLS Check: ${u.startsWith('https://') ? 'HTTPS active (browser verified cert)' : 'Insecure HTTP'}`;
+    } catch { $('h-out').innerHTML = `<span class="bad">[UNREACHABLE]</span> ${esc(err.message)}`; }
+  }
+};
+
+async function queryDoh(dom, typ, prv) {
+  const url = prv === 'google'
+    ? `https://dns.google/resolve?name=${encodeURIComponent(dom)}&type=${typ}`
+    : `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(dom)}&type=${typ}`;
+  const r = await fetch(url, { headers: { Accept: 'application/dns-json' } });
+  return r.json();
+}
+
+$('d-run').onclick = async () => {
+  const dom = $('d-dom').value.trim().replace(/^https?:\/\//i, '').split('/')[0];
+  const typ = $('d-typ').value, prv = $('d-prv').value;
+  $('d-out').textContent = `Querying ${prv} DoH for ${dom}...`;
+  const jobs = typ === 'AUDIT' ? [[dom,'A'],[dom,'AAAA'],[dom,'MX'],[dom,'TXT'],[`_dmarc.${dom}`,'TXT']] : [[dom, typ]];
+  const results = await Promise.all(jobs.map(async ([d, t]) => ({ d, t, data: await queryDoh(d, t, prv).catch((e) => ({ error: e.message })) })));
+  lastReport.doh = results;
+  $('d-out').innerHTML = results.map(({ d, t, data }) => {
+    if (data.error) return `<span class="bad">${esc(d)} [${t}] ERR: ${esc(data.error)}</span>`;
+    const ans = (data.Answer || []).map((a) => `  <span class="ok">${esc(a.data)}</span> (TTL ${a.TTL}s)`).join('\n') || '  <span class="warn">(no records)</span>';
+    return `<b>${esc(d)} [${t}]</b>\n${ans}`;
+  }).join('\n\n');
+};
+
+$('r-run').onclick = async () => {
+  $('r-out').textContent = 'Gathering STUN ICE candidates (2s)...';
+  const cands = new Set();
+  try {
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    pc.createDataChannel('probe');
+    pc.onicecandidate = (e) => { if (e.candidate?.candidate) cands.add(e.candidate.candidate); };
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((r) => setTimeout(r, 2000));
+    pc.close();
+  } catch (e) { cands.add('WebRTC blocked/unavailable: ' + e.message); }
+  const fp = {
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    cores: navigator.hardwareConcurrency,
+    memoryGB: navigator.deviceMemory || 'hidden',
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    screen: `${screen.width}x${screen.height}x${screen.colorDepth}`,
+    cookies: navigator.cookieEnabled,
+    webdriver: Boolean(navigator.webdriver)
+  };
+  lastReport.webrtc = { candidates: [...cands], fingerprint: fp };
+  const iceList = [...cands].map((c) => {
+    const cls = c.includes('typ srflx') ? 'warn' : c.includes('.local') ? 'ok' : 'd';
+    return `<div class="${cls}">• ${esc(c)}</div>`;
+  }).join('') || '<div class="ok">No ICE candidates exposed.</div>';
+  $('r-out').innerHTML = `<b>ICE Candidates:</b>\n${iceList}\n<b>Browser Fingerprint &amp; Surface:</b>\n${esc(JSON.stringify(fp, null, 2))}`;
+};
+
+let monTimer = null, samples = [];
+$('m-tog').onclick = () => {
+  if (monTimer) { clearInterval(monTimer); monTimer = null; $('m-tog').textContent = 'Start Monitor'; return; }
+  samples = []; $('m-tog').textContent = 'Stop Monitor';
+  const tick = async () => {
+    let u = $('m-url').value.trim(); if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    const t0 = performance.now();
+    let ok = true, rtt = 0;
+    try { await fetch(u + (u.includes('?') ? '&' : '?') + '_ng=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }); rtt = Math.round(performance.now() - t0); }
+    catch { ok = false; rtt = Math.round(performance.now() - t0); }
+    samples.push({ ok, rtt }); if (samples.length > 40) samples.shift();
+    const valid = samples.filter((s) => s.ok).map((s) => s.rtt);
+    const avg = valid.length ? Math.round(valid.reduce((a, b) => a + b, 0) / valid.length) : 0;
+    let jit = 0; for (let i = 1; i < valid.length; i++) jit += Math.abs(valid[i] - valid[i - 1]);
+    jit = valid.length > 1 ? Math.round(jit / (valid.length - 1)) : 0;
+    const up = Math.round((valid.length / samples.length) * 100);
+    $('m-stat').textContent = `RTT:${rtt}ms Avg:${avg}ms Jitter:${jit}ms Up:${up}%`;
+    const c = $('m-can').getContext('2d'); c.clearRect(0, 0, 600, 130);
+    const maxR = Math.max(100, ...valid);
+    samples.forEach((s, i) => {
+      const h = s.ok ? Math.max(4, (s.rtt / maxR) * 115) : 120;
+      c.fillStyle = !s.ok ? '#ff5470' : s.rtt > avg * 1.6 ? '#ffbe3b' : '#00e5a3';
+      c.fillRect(i * 15 + 2, 128 - h, 11, h);
+    });
+    $('m-out').textContent = `Endpoint: ${u} | Samples: ${samples.length} | Min: ${valid.length ? Math.min(...valid) : 0}ms | Max: ${valid.length ? Math.max(...valid) : 0}ms | Avg: ${avg}ms | Jitter: ${jit}ms | Uptime: ${up}%`;
+  };
+  tick(); monTimer = setInterval(tick, 1200);
+};
+
+document.querySelectorAll('[data-c]').forEach((b) => b.onclick = async () => {
+  const v = $('c-in').value, act = b.dataset.c;
+  try {
+    if (act === 'b64e') $('c-out').textContent = btoa(String.fromCharCode(...new TextEncoder().encode(v)));
+    else if (act === 'b64d') $('c-out').textContent = new TextDecoder().decode(Uint8Array.from(atob(v.trim()), (c) => c.charCodeAt(0)));
+    else if (act === 'hexe') $('c-out').textContent = [...new TextEncoder().encode(v)].map((x) => x.toString(16).padStart(2, '0')).join(' ');
+    else if (act === 'urle') $('c-out').textContent = encodeURIComponent(v);
+    else if (act === 'urld') $('c-out').textContent = decodeURIComponent(v);
+    else if (act === 'jwt') {
+      const [h, p, s] = v.trim().split('.');
+      const dec = (x) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(x.replace(/-/g,'+').replace(/_/g,'/')), (c) => c.charCodeAt(0))));
+      const payload = dec(p);
+      const exp = payload.exp ? new Date(payload.exp * 1000).toISOString() + (Date.now() > payload.exp * 1000 ? ' [EXPIRED]' : ' [VALID]') : 'None';
+      $('c-out').textContent = `HEADER:\n${JSON.stringify(dec(h), null, 2)}\n\nPAYLOAD:\n${JSON.stringify(payload, null, 2)}\n\nEXP: ${exp}\nSIG: ${s || '(none)'}`;
+    } else {
+      const alg = act === 'sha512' ? 'SHA-512' : 'SHA-256';
+      const buf = await crypto.subtle.digest(alg, new TextEncoder().encode(v));
+      $('c-out').textContent = `${alg}:\n` + [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    }
+  } catch (e) { $('c-out').textContent = 'Error: ' + e.message; }
+});
+</script>
+</body>
+</html>

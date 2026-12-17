@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault AI Vault &amp; Hierarchical Inventory</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --elev: #1e293b; --bdr: #2b384e;
+    --txt: #f1f5f9; --mut: #94a3b8; --acc: #3b82f6; --ok: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); padding: 12px; font-size: 13px; }
+  .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 10px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .btn { padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--elev); color: var(--txt); font-weight: 600; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--acc); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .btn.ok { background: rgba(16,185,129,0.18); border-color: var(--ok); color: #6ee7b7; }
+  .btn.bad { background: rgba(239,68,68,0.16); border-color: var(--bad); color: #fca5a5; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 8px; margin-bottom: 10px; }
+  .kpi { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 10px 12px; }
+  .kpi .lbl { font-size: 11px; color: var(--mut); text-transform: uppercase; }
+  .kpi .val { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .layout { display: grid; grid-template-columns: 270px 1fr; gap: 10px; align-items: start; }
+  @media (max-width: 780px) { .layout { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .panel h3 { font-size: 12px; text-transform: uppercase; color: var(--mut); letter-spacing: 0.4px; display: flex; justify-content: space-between; align-items: center; }
+  select, input, textarea { background: var(--elev); border: 1px solid var(--bdr); color: var(--txt); border-radius: 7px; padding: 7px 9px; font-size: 12px; width: 100%; }
+  .tier-list { display: flex; flex-direction: column; gap: 5px; max-height: 165px; overflow-y: auto; }
+  .tier-item { padding: 7px 9px; border-radius: 7px; background: var(--elev); border: 1px solid transparent; cursor: pointer; display: flex; justify-content: space-between; font-size: 12px; }
+  .tier-item.active { border-color: var(--acc); background: rgba(59,130,246,0.16); }
+  .layers { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  .layer-slot { border: 1px dashed var(--bdr); border-radius: 8px; padding: 8px; text-align: center; background: var(--elev); cursor: pointer; }
+  .layer-slot img { width: 100%; height: 74px; object-fit: cover; border-radius: 6px; margin-bottom: 4px; display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 5px 9px; border-radius: 999px; border: 1px solid var(--bdr); background: var(--elev); font-size: 12px; cursor: pointer; }
+  .chip.verified { border-color: var(--ok); background: rgba(16,185,129,0.18); color: #6ee7b7; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border-bottom: 1px solid var(--bdr); padding: 8px 6px; text-align: left; }
+  th { color: var(--mut); font-weight: 600; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.8); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 999; }
+  .modal-bg.open { display: flex; }
+  .modal { width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; background: var(--card); border: 1px solid var(--bdr); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="row" style="flex:1;min-width:220px">
+      <input id="searchBox" placeholder="🔍 Search SKU, UPC, item name, or tote barcode..." style="max-width:310px" />
+      <button class="btn" id="btnScanPeek">📷 Scan-to-Peek</button>
+      <select id="labelFmt" style="width:auto">
+        <option value="2x1">Label: 2"×1"</option>
+        <option value="4x6">Label: 4"×6"</option>
+        <option value="avery5160">Avery 5160 (30-up)</option>
+      </select>
+      <button class="btn" id="btnPrintTote">🏷️ Print Tote</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnExportCat">📄 Insurance PDF/HTML</button>
+      <button class="btn" id="btnExportCsv">📊 CSV</button>
+      <button class="btn pri" id="btnNewItem">+ Add Item</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Grand Total Units</div><div class="val" id="kpiUnits">0</div></div>
+    <div class="kpi"><div class="lbl">Total Cost Basis</div><div class="val" id="kpiCost">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Est. Insurance / Resale</div><div class="val" id="kpiIns" style="color:var(--ok)">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Total Retail Value</div><div class="val" id="kpiRetail" style="color:var(--acc)">$0.00</div></div>
+  </div>
+
+  <div class="layout">
+    <!-- Left Column: 4-Tier Hierarchy Explorer -->
+    <aside class="panel">
+      <h3><span>1. Zones / Buildings</span><button class="btn" id="btnAddZone" style="padding:3px 8px">+ Zone</button></h3>
+      <div class="tier-list" id="zoneList"></div>
+      <h3><span>2. Racks / Shelving</span><button class="btn" id="btnAddRack" style="padding:3px 8px">+ Rack</button></h3>
+      <div class="tier-list" id="rackList"></div>
+      <h3><span>3. Containers / Totes</span><button class="btn" id="btnAddTote" style="padding:3px 8px">+ Tote</button></h3>
+      <div class="tier-list" id="toteList"></div>
+      <div id="scopeRollup" style="font-size:11px;color:var(--mut);padding:8px;background:var(--elev);border-radius:8px">Select a Zone/Rack/Tote to view roll-up.</div>
+    </aside>
+
+    <!-- Right Column: Tote Visual Layer Inspector & Items Table -->
+    <main style="display:flex;flex-direction:column;gap:10px">
+      <section class="panel" id="toteInspector">
+        <h3><span id="toteTitle">Container Inspector</span><span id="toteBadges" style="color:var(--txt)"></span></h3>
+        <div class="row" style="justify-content:space-between">
+          <label style="font-size:12px">Fullness: <strong id="fullnessLbl">0%</strong>
+            <input type="range" id="fullnessRange" min="0" max="100" step="25" value="0" style="width:130px;vertical-align:middle" />
+          </label>
+          <div class="row">
+            <button class="btn" id="btnTogHeavy">🏋️ Heavy</button>
+            <button class="btn" id="btnTogFragile">🍷 Fragile</button>
+          </div>
+        </div>
+        <div class="layers" id="layerGrid"></div>
+        <div class="row">
+          <button class="btn" id="btnVoice">🎙️ Voice Dictate Items</button>
+          <select id="aiEngine" style="width:auto">
+            <option value="gemini">AI: Gemini Flash (Key)</option>
+            <option value="ollama">AI: Local Ollama</option>
+            <option value="webgpu">AI: WebGPU Offline</option>
+          </select>
+          <button class="btn ok" id="btnRunAI">✨ Scan Photo w/ AI</button>
+          <button class="btn" id="btnAiKey">🔑 AI Key</button>
+        </div>
+        <div id="aiStatus" style="font-size:12px;color:var(--mut)">Manual-first: add items directly, dictate by voice, or scan a layer photo into tap-to-verify chips.</div>
+        <div class="chips" id="aiChips"></div>
+      </section>
+
+      <section class="panel" style="overflow-x:auto">
+        <h3><span>4. Items in Scope</span><span id="itemCountLbl">0 items</span></h3>
+        <table>
+          <thead><tr><th>Item / SKU</th><th>Status</th><th class="num">Qty</th><th class="num">Cost</th><th class="num">Insurance</th><th class="num">Retail</th><th>Actions</th></tr></thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+  <!-- Scan-to-Peek Modal -->
+  <div class="modal-bg" id="peekModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>📷 Scan-to-Peek Closed Tote</strong><button class="btn" id="btnClosePeek">✕</button></div>
+      <video id="peekVideo" playsinline muted style="width:100%;max-height:220px;background:#000;border-radius:8px"></video>
+      <div class="row"><input id="peekInput" placeholder="Or type/scan tote barcode (e.g. TOTE-A1-01)" style="flex:1" /><button class="btn pri" id="btnDoPeek">Peek</button></div>
+      <div id="peekResult" style="font-size:12px;color:var(--mut)">Point camera at tote barcode or use USB scanner.</div>
+    </div>
+  </div>
+
+  <!-- Item Create / Edit Modal -->
+  <div class="modal-bg" id="itemModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong id="itemModalTitle">Add Inventory Item</strong><button class="btn" id="btnCloseItem">✕</button></div>
+      <div class="chips" id="catChips"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>Item Name</label><input id="itName" /></div>
+        <div><label>Category</label><input id="itCat" value="Collectibles" /></div>
+        <div><label>SKU</label><input id="itSku" /></div>
+        <div><label>UPC / Barcode</label><input id="itUpc" /></div>
+        <div><label>Quantity</label><input id="itQty" type="number" min="0" value="1" /></div>
+        <div><label>Tax Class</label><select id="itTax"><option value="standard">Standard</option><option value="reduced">Reduced</option><option value="exempt">Exempt</option></select></div>
+        <div><label>Unit Cost ($)</label><input id="itCost" value="0.00" /></div>
+        <div><label>Est. Insurance/Resale ($)</label><input id="itIns" value="0.00" /></div>
+        <div><label>Retail Price ($)</label><input id="itRetail" value="0.00" /></div>
+        <div><label>Workflow Stage</label><select id="itStatus"><option value="in_storage">In Storage</option><option value="needs_pull">Needs Pull</option><option value="on_floor">On Floor</option><option value="sold">Sold</option></select></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>eBay SKU (Reserved Hook)</label><input id="itEbay" placeholder="Optional" /></div>
+        <div><label>PriceCharting / ASIN Hook</label><input id="itPcId" placeholder="Optional" /></div>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:6px">
+        <button class="btn pri" id="btnSaveItem">💾 Save Item</button>
+      </div>
+    </div>
+  </div>
+  <script type="module">
+import { startVoiceDictation, analyzePhotoWithAI, fileToCompressedDataUrl } from './inventory_ai.js';
+import { openPrintLabels, startCameraScan } from './inventory_labels.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+const LAYERS = [
+  { key: 'top', label: 'Top Layer' },
+  { key: 'mid', label: 'Middle Layer' },
+  { key: 'bot', label: 'Bottom Layer' },
+  { key: 'closed', label: 'Closed Shelf View' }
+];
+const QUICK_CATS = ['Collectibles', 'Electronics', 'Auto Parts', 'Apparel', 'Tools', 'Supplies'];
+
+const state = {
+  zones: [], racks: [], containers: [], items: [],
+  zoneId: null, rackId: null, toteId: null,
+  currency: 'USD', role: 'owner', editingItemId: null,
+  draftChips: [], stopCam: null
+};
+
+async function loadAll() {
+  const [zones, racks, containers, items, sess, prof] = await Promise.all([
+    WebOS.vfs.all('zones'), WebOS.vfs.all('racks'), WebOS.vfs.all('containers'), WebOS.vfs.all('items'),
+    WebOS.license.session().catch(() => ({ role: 'owner' })),
+    WebOS.vfs.read('/etc/store_profile.json').catch(() => null)
+  ]);
+  state.zones = zones; state.racks = racks; state.containers = containers; state.items = items;
+  state.role = sess?.role || 'owner';
+  if (prof?.content) { try { state.currency = JSON.parse(prof.content).currency || 'USD'; } catch {} }
+
+  if (!state.zoneId || !zones.some((z) => z.id === state.zoneId)) state.zoneId = zones[0]?.id || null;
+  const zoneRacks = racks.filter((r) => r.zone_id === state.zoneId);
+  if (!state.rackId || !zoneRacks.some((r) => r.id === state.rackId)) state.rackId = zoneRacks[0]?.id || null;
+  const rackTotes = containers.filter((c) => c.rack_id === state.rackId || (!c.rack_id && c.zone_id === state.zoneId));
+  if (!state.toteId || !rackTotes.some((c) => c.id === state.toteId)) state.toteId = rackTotes[0]?.id || containers[0]?.id || null;
+  renderAll();
+}
+
+function calcRollup(list) {
+  let units = 0, cost = 0, ins = 0, retail = 0;
+  for (const it of list) {
+    const q = Number.isInteger(it.qty) ? it.qty : 0;
+    units += q;
+    cost += (it.unit_cost_cents || 0) * q;
+    ins += (it.est_resale_cents || 0) * q;
+    retail += (it.retail_price_cents || 0) * q;
+  }
+  return { units, cost, ins, retail };
+}
+
+function maskCost(cents) {
+  return state.role === 'cashier' ? '••••' : money.format(cents, state.currency);
+}
+
+function renderAll() {
+  const grand = calcRollup(state.items);
+  $('kpiUnits').textContent = grand.units;
+  $('kpiCost').textContent = maskCost(grand.cost);
+  $('kpiIns').textContent = money.format(grand.ins, state.currency);
+  $('kpiRetail').textContent = money.format(grand.retail, state.currency);
+
+  $('zoneList').innerHTML = state.zones.map((z) => `<div class="tier-item ${z.id === state.zoneId ? 'active' : ''}" data-z="${esc(z.id)}"><span>${esc(z.name)}</span><span>${esc(z.code || '')}</span></div>`).join('') || '<div style="color:var(--mut);font-size:12px">No zones</div>';
+  const racks = state.racks.filter((r) => r.zone_id === state.zoneId);
+  $('rackList').innerHTML = racks.map((r) => `<div class="tier-item ${r.id === state.rackId ? 'active' : ''}" data-r="${esc(r.id)}"><span>${esc(r.name)}</span></div>`).join('') || '<div style="color:var(--mut);font-size:12px">No racks</div>';
+  const totes = state.containers.filter((c) => c.rack_id === state.rackId || (!state.rackId && c.zone_id === state.zoneId));
+  $('toteList').innerHTML = totes.map((c) => `<div class="tier-item ${c.id === state.toteId ? 'active' : ''}" data-t="${esc(c.id)}"><span>${esc(c.name)}</span><span>${c.fullness || 0}%</span></div>`).join('') || '<div style="color:var(--mut);font-size:12px">No containers</div>';
+
+  $('zoneList').querySelectorAll('[data-z]').forEach((el) => el.onclick = () => { state.zoneId = el.dataset.z; state.rackId = null; state.toteId = null; renderAll(); });
+  $('rackList').querySelectorAll('[data-r]').forEach((el) => el.onclick = () => { state.rackId = el.dataset.r; state.toteId = null; renderAll(); });
+  $('toteList').querySelectorAll('[data-t]').forEach((el) => el.onclick = () => { state.toteId = el.dataset.t; renderAll(); });
+
+  const tote = state.containers.find((c) => c.id === state.toteId);
+  $('toteTitle').textContent = tote ? `📦 ${tote.name} (${tote.barcode || tote.id})` : 'Select or create a Container/Tote';
+  $('toteBadges').textContent = tote ? (tote.tags || []).join(' · ') : '';
+  $('fullnessRange').value = tote?.fullness || 0;
+  $('fullnessLbl').textContent = `${tote?.fullness || 0}%`;
+
+  const photos = tote?.photos || {};
+  $('layerGrid').innerHTML = LAYERS.map((l) => {
+    const img = photos[l.key];
+    return `<label class="layer-slot">${img ? `<img src="${esc(img)}" alt="${esc(l.label)}" />` : '<div style="font-size:22px;margin:14px 0">📸</div>'}
+      <div style="font-size:11px;font-weight:600">${esc(l.label)}</div>
+      <input type="file" accept="image/*" capture="environment" data-layer="${l.key}" hidden /></label>`;
+  }).join('');
+
+  $('layerGrid').querySelectorAll('input[data-layer]').forEach((inp) => {
+    inp.onchange = async (e) => {
+      if (!tote || !e.target.files?.[0]) return;
+      const dataUrl = await fileToCompressedDataUrl(e.target.files[0]);
+      tote.photos = { ...(tote.photos || {}), [inp.dataset.layer]: dataUrl };
+      await WebOS.vfs.put('containers', tote);
+      renderAll();
+    };
+  });
+
+  const q = $('searchBox').value.trim().toLowerCase();
+  const visibleItems = q
+    ? state.items.filter((it) => `${it.name} ${it.sku} ${it.upc} ${it.category}`.toLowerCase().includes(q))
+    : state.items.filter((it) => it.container_id === state.toteId);
+
+  const scope = calcRollup(visibleItems);
+  $('scopeRollup').innerHTML = `<strong>Scope Roll-up:</strong> ${scope.units} units · Ins: ${esc(money.format(scope.ins, state.currency))} · Retail: ${esc(money.format(scope.retail, state.currency))}`;
+  $('itemCountLbl').textContent = `${visibleItems.length} item(s)`;
+  $('itemsBody').innerHTML = visibleItems.map((it) => `<tr>
+    <td><strong>${esc(it.name)}</strong><div style="color:var(--mut);font-size:11px">${esc(it.sku || it.id)} · ${esc(it.category || '')}</div></td>
+    <td>${esc(it.status || 'in_storage')}</td>
+    <td class="num"><strong>${it.qty || 0}</strong></td>
+    <td class="num">${esc(maskCost(it.unit_cost_cents || 0))}</td>
+    <td class="num">${esc(money.format(it.est_resale_cents || 0, state.currency))}</td>
+    <td class="num">${esc(money.format(it.retail_price_cents || 0, state.currency))}</td>
+    <td><div class="row">
+      <button class="btn" data-d="-1" data-id="${esc(it.id)}">-1</button>
+      <button class="btn" data-d="1" data-id="${esc(it.id)}">+1</button>
+      <button class="btn" data-edit="${esc(it.id)}">✏️</button>
+      <button class="btn" data-lbl="${esc(it.id)}">🏷️</button>
+    </div></td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--mut)">No items in this container.</td></tr>';
+
+  $('itemsBody').querySelectorAll('[data-d]').forEach((b) => b.onclick = async () => {
+    await WebOS.vfs.applyStockDelta({ item_id: b.dataset.id, delta_qty: Number(b.dataset.d), reason: 'vault_quick_adj' });
+    WebOS.playSound('tap');
+    await loadAll();
+  });
+  $('itemsBody').querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => openItemModal(state.items.find((x) => x.id === b.dataset.edit)));
+  $('itemsBody').querySelectorAll('[data-lbl]').forEach((b) => {
+    const it = state.items.find((x) => x.id === b.dataset.lbl);
+    if (it) b.onclick = () => openPrintLabels([{ ...it, title: it.name, subtitle: it.sku, priceText: money.format(it.retail_price_cents || 0, state.currency) }], $('labelFmt').value);
+  });
+  renderChips();
+}
+
+function renderChips() {
+  $('aiChips').innerHTML = state.draftChips.map((c) => `
+    <button class="chip ${c.verified ? 'verified' : ''}" data-chip="${esc(c.id)}">
+      ${c.verified ? '✓' : '+'} ${c.qty}× ${esc(c.name)} ${c.ocr_text ? `(${esc(c.ocr_text)})` : ''}
+    </button>`).join('');
+  $('aiChips').querySelectorAll('[data-chip]').forEach((b) => {
+    b.onclick = async () => {
+      const chip = state.draftChips.find((x) => x.id === b.dataset.chip);
+      if (!chip || chip.verified) return;
+      const lim = await WebOS.license.checkLimit('items', state.items.length);
+      if (!lim.allowed) return WebOS.notify('Demo Limit Reached', `Free Demo allows ${lim.limit} items. Activate Pro in SysDoctor.`, 'warn');
+      if (!state.toteId) return WebOS.notify('No Tote Selected', 'Select or create a container first.', 'warn');
+      await WebOS.vfs.put('items', {
+        id: `itm_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, container_id: state.toteId,
+        sku: chip.ocr_text || `SKU-${Date.now().toString().slice(-5)}`, upc: '', name: chip.name,
+        category: chip.tags?.[0] || 'General', qty: chip.qty, unit_cost_cents: 0,
+        est_resale_cents: chip.est_resale_cents || 0, retail_price_cents: chip.est_resale_cents || 0,
+        tax_class: 'standard', status: 'in_storage', external_ids: {}, valuation_history: [], seo_meta: {}, network_policy: { visibility: 'private' }, updated_at: Date.now()
+      });
+      chip.verified = true;
+      WebOS.playSound('chime');
+      await loadAll();
+    };
+  });
+}
+
+$('btnAddZone').onclick = async () => {
+  const name = prompt('Zone / Building Name (e.g., Main Warehouse):');
+  if (!name) return;
+  const z = { id: `zone_${Date.now()}`, name: name.trim(), code: name.trim().slice(0, 4).toUpperCase(), created_at: Date.now() };
+  await WebOS.vfs.put('zones', z); state.zoneId = z.id; await loadAll();
+};
+
+$('btnAddRack').onclick = async () => {
+  if (!state.zoneId) return alert('Create/select a Zone first.');
+  const name = prompt('Rack / Shelving Name (e.g., Rack B2):');
+  if (!name) return;
+  const r = { id: `rack_${Date.now()}`, zone_id: state.zoneId, name: name.trim() };
+  await WebOS.vfs.put('racks', r); state.rackId = r.id; await loadAll();
+};
+
+$('btnAddTote').onclick = async () => {
+  const lim = await WebOS.license.checkLimit('containers', state.containers.length);
+  if (!lim.allowed) return WebOS.notify('Demo Limit Reached', `Free Demo allows ${lim.limit} containers. Activate Pro in SysDoctor.`, 'warn');
+  if (!state.zoneId) return alert('Create/select a Zone first.');
+  const name = prompt('Container / Tote / Pallet Name:');
+  if (!name) return;
+  const code = `TOTE-${Date.now().toString().slice(-5)}`;
+  const c = { id: `tote_${Date.now()}`, zone_id: state.zoneId, rack_id: state.rackId, name: name.trim(), barcode: code, fullness: 0, tags: [], photos: {} };
+  await WebOS.vfs.put('containers', c); state.toteId = c.id; await loadAll();
+};
+
+$('fullnessRange').onchange = async (e) => {
+  const tote = state.containers.find((c) => c.id === state.toteId);
+  if (!tote) return;
+  tote.fullness = Number(e.target.value);
+  await WebOS.vfs.put('containers', tote); renderAll();
+};
+
+async function toggleToteTag(tag) {
+  const tote = state.containers.find((c) => c.id === state.toteId);
+  if (!tote) return;
+  const set = new Set(tote.tags || []);
+  if (set.has(tag)) set.delete(tag); else set.add(tag);
+  tote.tags = [...set];
+  await WebOS.vfs.put('containers', tote); renderAll();
+}
+$('btnTogHeavy').onclick = () => toggleToteTag('Heavy');
+$('btnTogFragile').onclick = () => toggleToteTag('Fragile');
+
+$('btnVoice').onclick = () => {
+  $('aiStatus').textContent = '🎙️ Listening... say items like "two Game Boy Color, three USB cables"';
+  startVoiceDictation({
+    onInterim: (t) => { $('aiStatus').textContent = `🎙️ "${t}"`; },
+    onFinal: (t, chips) => { state.draftChips = chips; $('aiStatus').textContent = `Heard: "${t}". Tap chips below to save:`; renderChips(); },
+    onError: (e) => { $('aiStatus').textContent = e.message; }
+  });
+};
+
+$('btnAiKey').onclick = async () => {
+  const k = prompt('Enter Gemini API Key (stored encrypted in IndexedDB AES-GCM vault):');
+  if (k !== null) { await WebOS.license.setSecret('gemini_api_key', k.trim()); WebOS.notify('AI Key Saved', 'Encrypted in vault_secrets.', 'info'); }
+};
+
+$('btnRunAI').onclick = async () => {
+  const tote = state.containers.find((c) => c.id === state.toteId);
+  const photo = tote?.photos?.top || tote?.photos?.mid || tote?.photos?.bot || tote?.photos?.closed;
+  if (!photo) return WebOS.notify('Photo Required', 'Capture at least one tote layer photo first.', 'warn');
+  const engine = $('aiEngine').value;
+  $('aiStatus').textContent = `Analyzing photo with ${engine}...`;
+  try {
+    const apiKey = engine === 'gemini' ? await WebOS.license.getSecret('gemini_api_key') : '';
+    state.draftChips = await analyzePhotoWithAI({ dataUrl: photo, engine, apiKey });
+    $('aiStatus').textContent = `AI extracted ${state.draftChips.length} candidate(s). Tap each verified chip to add:`;
+    renderChips();
+  } catch (err) { $('aiStatus').textContent = `AI Fallback (Manual Active): ${err.message}`; }
+};
+
+function openItemModal(item = null) {
+  state.editingItemId = item?.id || null;
+  $('itemModalTitle').textContent = item ? 'Edit Item' : 'Add Inventory Item';
+  $('itName').value = item?.name || '';
+  $('itCat').value = item?.category || 'Collectibles';
+  $('itSku').value = item?.sku || `SKU-${Date.now().toString().slice(-5)}`;
+  $('itUpc').value = item?.upc || '';
+  $('itQty').value = item?.qty ?? 1;
+  $('itTax').value = item?.tax_class || 'standard';
+  $('itCost').value = ((item?.unit_cost_cents || 0) / 100).toFixed(2);
+  $('itIns').value = ((item?.est_resale_cents || 0) / 100).toFixed(2);
+  $('itRetail').value = ((item?.retail_price_cents || 0) / 100).toFixed(2);
+  $('itStatus').value = item?.status || 'in_storage';
+  $('itEbay').value = item?.external_ids?.ebay_sku || '';
+  $('itPcId').value = item?.external_ids?.pricecharting_id || '';
+  $('catChips').innerHTML = QUICK_CATS.map((c) => `<button class="chip" data-c="${c}">${c}</button>`).join('');
+  $('catChips').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { $('itCat').value = b.dataset.c; });
+  $('itemModal').classList.add('open');
+}
+
+$('btnNewItem').onclick = async () => {
+  const lim = await WebOS.license.checkLimit('items', state.items.length);
+  if (!lim.allowed) return WebOS.notify('Demo Limit Reached', `Free Demo allows ${lim.limit} items. Activate Pro in SysDoctor.`, 'warn');
+  if (!state.toteId) return alert('Create/select a Container/Tote first.');
+  openItemModal(null);
+};
+$('btnCloseItem').onclick = () => $('itemModal').classList.remove('open');
+
+$('btnSaveItem').onclick = async () => {
+  const prev = state.editingItemId ? state.items.find((x) => x.id === state.editingItemId) : null;
+  const rec = {
+    ...(prev || {}),
+    id: state.editingItemId || `itm_${Date.now()}`,
+    container_id: prev?.container_id || state.toteId,
+    name: $('itName').value.trim() || 'Unnamed Item',
+    category: $('itCat').value.trim() || 'General',
+    sku: $('itSku').value.trim(),
+    upc: $('itUpc').value.trim(),
+    qty: Math.max(0, parseInt($('itQty').value, 10) || 0),
+    tax_class: $('itTax').value,
+    unit_cost_cents: money.dollarsToCents($('itCost').value),
+    est_resale_cents: money.dollarsToCents($('itIns').value),
+    retail_price_cents: money.dollarsToCents($('itRetail').value),
+    status: $('itStatus').value,
+    external_ids: { ...(prev?.external_ids || {}), upc: $('itUpc').value.trim(), ebay_sku: $('itEbay').value.trim(), pricecharting_id: $('itPcId').value.trim() },
+    valuation_history: prev?.valuation_history || [],
+    seo_meta: prev?.seo_meta || {},
+    network_policy: prev?.network_policy || { visibility: 'private' },
+    updated_at: Date.now()
+  };
+  await WebOS.vfs.put('items', rec);
+  $('itemModal').classList.remove('open');
+  WebOS.playSound('chime');
+  await loadAll();
+};
+
+function peekCode(code) {
+  const clean = String(code || '').trim().toLowerCase();
+  const tote = state.containers.find((c) => c.barcode?.toLowerCase() === clean || c.id.toLowerCase() === clean);
+  if (tote) {
+    state.zoneId = tote.zone_id; state.rackId = tote.rack_id; state.toteId = tote.id;
+    renderAll();
+    const inside = state.items.filter((i) => i.container_id === tote.id);
+    $('peekResult').innerHTML = `<strong>Found ${esc(tote.name)}</strong> (${inside.length} SKU(s), fullness ${tote.fullness || 0}%)`;
+    WebOS.playSound('scan');
+    return;
+  }
+  const item = state.items.find((i) => i.upc?.toLowerCase() === clean || i.sku?.toLowerCase() === clean);
+  if (item) {
+    $('searchBox').value = clean;
+    renderAll();
+    $('peekResult').innerHTML = `<strong>Item Match:</strong> ${esc(item.name)} (Qty: ${item.qty})`;
+    WebOS.playSound('scan');
+    return;
+  }
+  $('peekResult').textContent = `No tote or item matched "${code}".`;
+}
+
+$('btnScanPeek').onclick = async () => {
+  $('peekModal').classList.add('open');
+  state.stopCam = await startCameraScan($('peekVideo'), (c) => { $('peekInput').value = c; peekCode(c); }, (e) => { $('peekResult').textContent = e.message; });
+};
+$('btnClosePeek').onclick = () => { state.stopCam?.(); $('peekModal').classList.remove('open'); };
+$('btnDoPeek').onclick = () => peekCode($('peekInput').value);
+
+$('btnPrintTote').onclick = () => {
+  const tote = state.containers.find((c) => c.id === state.toteId);
+  if (!tote) return alert('Select a tote first.');
+  const count = state.items.filter((i) => i.container_id === tote.id).reduce((s, i) => s + (i.qty || 0), 0);
+  openPrintLabels([{ ...tote, title: tote.name, subtitle: `Units: ${count} · ${(tote.tags || []).join('/')}`, priceText: `${tote.fullness || 0}% Full` }], $('labelFmt').value);
+};
+
+$('btnExportCat').onclick = () => window.parent?.WebOS_Compiler?.exportInsuranceCatalog(window.parent.WebOS_VFS, { currency: state.currency });
+$('btnExportCsv').onclick = () => window.parent?.WebOS_Compiler?.exportInventoryCSV(window.parent.WebOS_VFS);
+$('searchBox').oninput = renderAll;
+
+WebOS.events.on(WebOS.EVENTS.BARCODE_SCANNED, (d) => { if (d?.code) peekCode(d.code); });
+WebOS.events.on(WebOS.EVENTS.SALE_COMPLETED, loadAll);
+WebOS.events.on(WebOS.EVENTS.PULL_REQUESTED, loadAll);
+try { window.parent.addEventListener('os:vfs-change', loadAll); } catch {}
+
+loadAll();
+</script>
+</body>
+</html>

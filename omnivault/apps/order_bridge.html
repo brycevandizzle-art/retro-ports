@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Marketplace Order &amp; Floor Bridge</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --elev: #1e293b; --bdr: #2b384e;
+    --txt: #f1f5f9; --mut: #94a3b8; --acc: #3b82f6; --ok: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); padding: 12px; font-size: 13px; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 12px; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .btn { padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--elev); color: var(--txt); font-weight: 600; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--acc); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .btn.ok { background: rgba(16,185,129,0.18); border-color: var(--ok); color: #6ee7b7; }
+  .btn.warn { background: rgba(245,158,11,0.18); border-color: var(--warn); color: #fcd34d; }
+  select, input, textarea { background: var(--elev); border: 1px solid var(--bdr); color: var(--txt); border-radius: 7px; padding: 7px 9px; font-size: 12px; }
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+  .col { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 430px; }
+  .col h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--mut); display: flex; justify-content: space-between; border-bottom: 1px solid var(--bdr); padding-bottom: 6px; }
+  .ticket { background: var(--elev); border: 1px solid var(--bdr); border-radius: 8px; padding: 9px; display: flex; flex-direction: column; gap: 5px; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--bdr); }
+  .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.82); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 999; }
+  .modal-bg.open { display: flex; }
+  .modal { width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--bdr); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="row">
+      <select id="mktSource">
+        <option value="Auto">Source: Auto-Detect CSV</option>
+        <option value="eBay">eBay Seller Hub CSV</option>
+        <option value="Etsy">Etsy Orders CSV</option>
+        <option value="Amazon">Amazon Unshipped CSV</option>
+      </select>
+      <label class="btn pri" style="cursor:pointer">📥 Import Order CSV<input type="file" id="csvInput" accept=".csv,.txt" hidden /></label>
+      <button class="btn" id="btnSimCsv">🧪 Sample eBay/Etsy CSV</button>
+      <button class="btn" id="btnWebhook">🔌 Webhook/Email Bridge (v2)</button>
+    </div>
+    <div class="row">
+      <button class="btn warn" id="btnPrintPickList">🖨 Print Pick List</button>
+    </div>
+  </div>
+
+  <div class="stages">
+    <section class="col">
+      <h2><span>1. In Storage (Vault Ready)</span><span class="badge" id="cnt_storage">0</span></h2>
+      <div id="col_storage" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+    <section class="col">
+      <h2><span>2. Needs Pull (Pick Tickets)</span><span class="badge" id="cnt_pull">0</span></h2>
+      <div id="col_pull" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+    <section class="col">
+      <h2><span>3. On Sales / Shipping Floor</span><span class="badge" id="cnt_floor">0</span></h2>
+      <div id="col_floor" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+    <section class="col">
+      <h2><span>4. Sold / Shipped</span><span class="badge" id="cnt_sold">0</span></h2>
+      <div id="col_sold" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+  </div>
+
+  <div class="modal-bg" id="hookModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>🔌 Webhook / Email Bridge (v2 JSON Ingest)</strong><button class="btn" id="btnCloseHook">✕</button></div>
+      <div style="font-size:12px;color:var(--mut)">Paste normalized JSON order payload(s) from Cloudflare Email Worker, Zapier, or Make webhook:</div>
+      <textarea id="hookJson" rows="7">[{"source":"Etsy","external_order_id":"ETSY-77412","buyer_name":"Jordan Lee","sku":"GBA-SP-101","qty":1,"total_cents":14500,"marketplace_remitted_tax":true}]</textarea>
+      <button class="btn pri" id="btnIngestHook">Ingest &amp; Match Inventory</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  const money = WebOS.money;
+
+  let state = { orders: [], items: [], containers: [], racks: [], zones: [] };
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], val = '', inQ = false;
+    const clean = text.replace(/^\uFEFF/, '');
+    for (let i = 0; i < clean.length; i++) {
+      const c = clean[i], nxt = clean[i + 1];
+      if (inQ) {
+        if (c === '"' && nxt === '"') { val += '"'; i++; }
+        else if (c === '"') inQ = false;
+        else val += c;
+      } else {
+        if (c === '"') inQ = true;
+        else if (c === ',') { row.push(val.trim()); val = ''; }
+        else if (c === '\n' || c === '\r') {
+          if (c === '\r' && nxt === '\n') i++;
+          row.push(val.trim());
+          if (row.some(Boolean)) rows.push(row);
+          row = []; val = '';
+        } else val += c;
+      }
+    }
+    if (val || row.length) { row.push(val.trim()); if (row.some(Boolean)) rows.push(row); }
+    if (rows.length < 2) return [];
+    const headers = rows[0].map((h) => h.toLowerCase());
+    return rows.slice(1).map((r) => {
+      const obj = {};
+      headers.forEach((h, i) => { obj[h] = r[i] ?? ''; });
+      return obj;
+    });
+  }
+
+  function mapCsvRow(row, srcHint) {
+    const pick = (...keys) => {
+      for (const k of keys) {
+        const hit = Object.keys(row).find((h) => h.includes(k));
+        if (hit && row[hit]) return row[hit];
+      }
+      return '';
+    };
+    const source = srcHint !== 'Auto' ? srcHint : (row['order-id'] ? 'Amazon' : row['order id'] ? 'Etsy' : 'eBay');
+    return {
+      source,
+      external_order_id: pick('order number', 'order id', 'order-id', 'id') || `MKT-${Date.now().toString().slice(-6)}`,
+      buyer_name: pick('buyer name', 'buyer username', 'full name', 'buyer-name', 'ship name') || 'Marketplace Buyer',
+      sku: pick('custom label', 'sku', 'seller-sku'),
+      title: pick('item title', 'item name', 'product-name', 'title'),
+      qty: Math.max(1, parseInt(pick('quantity', 'quantity-purchased', 'qty'), 10) || 1),
+      total_cents: money.dollarsToCents(pick('total price', 'sold for', 'order total', 'item-price', 'price') || '0'),
+      marketplace_remitted_tax: true
+    };
+  }
+
+  function findMatchedItem(order) {
+    const sku = String(order.sku || '').trim().toLowerCase();
+    const title = String(order.title || '').trim().toLowerCase();
+    if (sku) {
+      const bySku = state.items.find((i) =>
+        i.sku?.toLowerCase() === sku || i.external_ids?.ebay_sku?.toLowerCase() === sku || i.upc?.toLowerCase() === sku
+      );
+      if (bySku) return bySku;
+    }
+    if (title) return state.items.find((i) => i.name?.toLowerCase().includes(title) || title.includes(i.name?.toLowerCase()));
+    return null;
+  }
+
+  function getLoc(containerId) {
+    const c = state.containers.find((x) => x.id === containerId);
+    if (!c) return 'Unassigned Floor';
+    const r = state.racks.find((x) => x.id === c.rack_id);
+    const z = state.zones.find((x) => x.id === (r?.zone_id || c.zone_id));
+    return [z?.name, r?.name, c.name].filter(Boolean).join(' › ');
+  }
+
+  async function ingestOrders(normalizedList) {
+    let added = 0;
+    for (const raw of normalizedList) {
+      const dup = state.orders.find((o) => o.external_order_id === raw.external_order_id && o.source === raw.source);
+      if (dup) continue;
+      const item = findMatchedItem(raw);
+      const order = {
+        id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        source: raw.source || 'eBay',
+        external_order_id: raw.external_order_id,
+        buyer_name: raw.buyer_name || 'Buyer',
+        sku: raw.sku || item?.sku || '',
+        title: raw.title || item?.name || 'Unmatched SKU',
+        item_id: item?.id || null,
+        qty: raw.qty || 1,
+        total_cents: raw.total_cents || (item ? (item.retail_price_cents || 0) * (raw.qty || 1) : 0),
+        marketplace_remitted_tax: Boolean(raw.marketplace_remitted_tax ?? true),
+        stock_deducted: false,
+        stage: 'needs_pull',
+        created_at: Date.now()
+      };
+      if (item && (item.qty || 0) >= order.qty) {
+        await WebOS.vfs.applyStockDelta({ item_id: item.id, delta_qty: -order.qty, reason: `${order.source.toLowerCase()}_order`, ref_id: order.external_order_id });
+        order.stock_deducted = true;
+      }
+      await WebOS.vfs.put('orders', order);
+      added++;
+    }
+    if (added) {
+      WebOS.playSound('chime');
+      await WebOS.events.emit(WebOS.EVENTS.PULL_REQUESTED, { count: added });
+    }
+    await loadAll();
+    WebOS.notify('Orders Imported', `${added} marketplace order(s) queued to Needs Pull.`, 'info');
+  }
+
+  async function loadAll() {
+    const [orders, items, containers, racks, zones] = await Promise.all([
+      WebOS.vfs.all('orders'), WebOS.vfs.all('items'), WebOS.vfs.all('containers'), WebOS.vfs.all('racks'), WebOS.vfs.all('zones')
+    ]);
+    state = { orders, items, containers, racks, zones };
+    render();
+  }
+
+  function render() {
+    const inStorage = state.items.filter((i) => (i.status || 'in_storage') === 'in_storage' && (i.qty || 0) > 0);
+    const pullOrders = state.orders.filter((o) => o.stage === 'needs_pull');
+    const floorOrders = state.orders.filter((o) => o.stage === 'on_floor');
+    const floorItems = state.items.filter((i) => i.status === 'on_floor');
+    const soldOrders = state.orders.filter((o) => o.stage === 'sold');
+
+    $('cnt_storage').textContent = inStorage.length;
+    $('cnt_pull').textContent = pullOrders.length;
+    $('cnt_floor').textContent = floorOrders.length + floorItems.length;
+    $('cnt_sold').textContent = soldOrders.length;
+
+    $('col_storage').innerHTML = inStorage.map((it) => `
+      <div class="ticket">
+        <div><strong>${esc(it.name)}</strong> <span class="badge">Qty: ${it.qty}</span></div>
+        <div style="font-size:11px;color:var(--mut)">${esc(it.sku || it.id)} · ${esc(getLoc(it.container_id))}</div>
+        <button class="btn" data-pull-item="${esc(it.id)}">→ Move to Needs Pull</button>
+      </div>`).join('') || '<div style="color:var(--mut)">No storage-only items.</div>';
+
+    $('col_pull').innerHTML = pullOrders.map((o) => {
+      const it = state.items.find((i) => i.id === o.item_id);
+      return `<div class="ticket">
+        <div class="row" style="justify-content:space-between"><strong>${esc(o.source)} #${esc(o.external_order_id)}</strong><span class="badge">${o.qty}×</span></div>
+        <div>${esc(it?.name || o.title)} (${esc(o.sku || 'No SKU')})</div>
+        <div style="font-size:11px;color:var(--warn)">📍 Pull From: ${esc(it ? getLoc(it.container_id) : 'UNMATCHED — Locate Manually')}</div>
+        <div style="font-size:11px;color:var(--mut)">Buyer: ${esc(o.buyer_name)} · ${o.stock_deducted ? '✅ Stock Deducted' : '⚠ Deduct on Pull'}</div>
+        <button class="btn warn" data-stage="${esc(o.id)}" data-next="on_floor">✓ Pulled → On Floor</button>
+      </div>`;
+    }).join('') || '<div style="color:var(--mut)">No pending pick tickets.</div>';
+
+    $('col_floor').innerHTML = [
+      ...floorOrders.map((o) => `
+        <div class="ticket">
+          <div class="row" style="justify-content:space-between"><strong>${esc(o.source)} #${esc(o.external_order_id)}</strong><span class="badge">${esc(money.format(o.total_cents || 0))}</span></div>
+          <div>${o.qty}× ${esc(o.title || o.sku)} · Buyer: ${esc(o.buyer_name)}</div>
+          <button class="btn ok" data-stage="${esc(o.id)}" data-next="sold">📦 Mark Shipped / Sold</button>
+        </div>`),
+      ...floorItems.map((it) => `
+        <div class="ticket">
+          <div><strong>${esc(it.name)}</strong> <span class="badge">Floor Qty: ${it.qty}</span></div>
+          <div style="font-size:11px;color:var(--mut)">${esc(it.sku)} · Ready for POS counter</div>
+          <button class="btn" data-ret-storage="${esc(it.id)}">↩ Return to Storage</button>
+        </div>`)
+    ].join('') || '<div style="color:var(--mut)">Shipping / sales floor empty.</div>';
+
+    $('col_sold').innerHTML = soldOrders.slice(-15).reverse().map((o) => `
+      <div class="ticket">
+        <div class="row" style="justify-content:space-between"><strong>${esc(o.source)} #${esc(o.external_order_id)}</strong><span class="badge">${esc(money.format(o.total_cents || 0))}</span></div>
+        <div style="font-size:11px;color:var(--mut)">${o.qty}× ${esc(o.title || o.sku)} · ${esc(o.tracking || 'Shipped')}</div>
+      </div>`).join('') || '<div style="color:var(--mut)">No shipped orders yet.</div>';
+
+    document.querySelectorAll('[data-pull-item]').forEach((b) => b.onclick = async () => {
+      const it = state.items.find((x) => x.id === b.dataset.pullItem);
+      if (!it) return;
+      it.status = 'on_floor';
+      await WebOS.vfs.put('items', it);
+      await WebOS.events.emit(WebOS.EVENTS.PULL_REQUESTED, { item_id: it.id });
+      await loadAll();
+    });
+    document.querySelectorAll('[data-ret-storage]').forEach((b) => b.onclick = async () => {
+      const it = state.items.find((x) => x.id === b.dataset.retStorage);
+      if (!it) return;
+      it.status = 'in_storage';
+      await WebOS.vfs.put('items', it);
+      await loadAll();
+    });
+    document.querySelectorAll('[data-stage]').forEach((b) => b.onclick = async () => {
+      const o = state.orders.find((x) => x.id === b.dataset.stage);
+      if (!o) return;
+      const next = b.dataset.next;
+      if (next === 'sold') o.tracking = prompt('Tracking number (optional):', o.tracking || '') || 'Shipped';
+      o.stage = next;
+      await WebOS.vfs.put('orders', o);
+      WebOS.playSound('tap');
+      await loadAll();
+    });
+  }
+
+  $('csvInput').onchange = async (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const rows = parseCsv(await f.text());
+    await ingestOrders(rows.map((r) => mapCsvRow(r, $('mktSource').value)));
+  };
+
+  $('btnSimCsv').onclick = async () => {
+    const sample = `Order Number,Buyer Name,Custom Label,Item Title,Quantity,Total Price\n"14-10021-88412","Sam Carter","GBA-SP-101","Game Boy Advance SP AGS-101",1,"$145.00"\n"14-10021-88419","Taylor Reed","USBC-GAN-65W","65W GaN Fast USB-C Charger",2,"$59.98"`;
+    const rows = parseCsv(sample);
+    await ingestOrders(rows.map((r) => mapCsvRow(r, 'eBay')));
+  };
+
+  $('btnWebhook').onclick = () => $('hookModal').classList.add('open');
+  $('btnCloseHook').onclick = () => $('hookModal').classList.remove('open');
+  $('btnIngestHook').onclick = async () => {
+    try {
+      const list = JSON.parse($('hookJson').value);
+      await ingestOrders(Array.isArray(list) ? list : [list]);
+      $('hookModal').classList.remove('open');
+    } catch (err) { alert(`Invalid JSON: ${err.message}`); }
+  };
+
+  $('btnPrintPickList').onclick = () => {
+    const picks = state.orders.filter((o) => o.stage === 'needs_pull');
+    const lines = picks.map((o) => {
+      const it = state.items.find((i) => i.id === o.item_id);
+      return `${o.qty}x ${o.sku || o.title} | ${it ? getLoc(it.container_id) : 'UNMATCHED'} (#${o.external_order_id})`;
+    });
+    WebOS.hal.print({ header: 'WAREHOUSE PICK LIST', lines: lines.length ? lines : ['No pending pulls'], footer: `Generated ${new Date().toLocaleTimeString()}` });
+  };
+
+  WebOS.events.on(WebOS.EVENTS.SALE_COMPLETED, loadAll);
+  try { window.parent.addEventListener('os:vfs-change', loadAll); } catch {}
+  loadAll();
+})();
+</script>
+</body>
+</html>

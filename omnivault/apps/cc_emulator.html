@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Universal Hardware &amp; Card Emulator</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --elev: #1e293b; --bdr: #2b384e;
+    --txt: #f1f5f9; --mut: #94a3b8; --acc: #3b82f6; --ok: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); padding: 14px; font-size: 13px; }
+  .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--bdr); }
+  .top h1 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--elev); color: var(--txt); font-weight: 600; cursor: pointer; font-size: 12px; }
+  .pill:hover { border-color: var(--acc); }
+  .pill.ok { background: rgba(16,185,129,0.18); border-color: var(--ok); color: #6ee7b7; }
+  .pill.warn { background: rgba(245,158,11,0.16); border-color: var(--warn); color: #fcd34d; }
+  .pill.bad { background: rgba(239,68,68,0.16); border-color: var(--bad); color: #fca5a5; }
+  .pill.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--mut); display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  select, input { background: var(--elev); border: 1px solid var(--bdr); color: var(--txt); border-radius: 7px; padding: 6px 9px; font-size: 12px; }
+  .hw-row { display: grid; grid-template-columns: 125px 1fr auto; gap: 6px; align-items: center; padding: 6px 8px; background: var(--elev); border-radius: 8px; }
+  .hw-row .lbl { font-weight: 600; font-size: 12px; }
+  .vfd { background: #041d15; border: 2px solid #064e3b; border-radius: 8px; padding: 10px 12px; font-family: 'Courier New', monospace; color: #34d399; font-size: 15px; line-height: 1.4; letter-spacing: 1px; text-shadow: 0 0 6px rgba(52,211,153,0.45); }
+  .drawer-box { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 8px; border: 1px dashed var(--bdr); background: var(--elev); }
+  .drawer-box.open { border-color: var(--ok); background: rgba(16,185,129,0.12); }
+  .tape { background: #fff; color: #111; font-family: 'Courier New', monospace; font-size: 11px; padding: 12px; border-radius: 6px; max-height: 220px; overflow-y: auto; white-space: pre-wrap; box-shadow: inset 0 2px 8px rgba(0,0,0,0.18); }
+  .log { background: #060a14; border: 1px solid var(--bdr); border-radius: 8px; padding: 8px; font-family: monospace; font-size: 11px; max-height: 185px; overflow-y: auto; color: #cbd5e1; }
+  .pending-banner { padding: 9px; border-radius: 8px; background: rgba(59,130,246,0.16); border: 1px solid var(--acc); display: none; }
+  .pending-banner.active { display: block; }
+  .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--elev); border: 1px solid var(--bdr); }
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>🧪 Universal Hardware &amp; Card Terminal Studio <span class="badge" id="modeBadge">MODE: EMULATOR</span></h1>
+    <div class="row">
+      <button class="pill pri" id="btnToggleMode">Switch to Live Hardware</button>
+      <button class="pill" id="btnSoftReset">🔌 Soft Reboot HAL</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- Panel 1: Universal Peripheral Configuration -->
+    <section class="card">
+      <h2><span>1. Peripheral &amp; Printer Matrix</span><span class="badge" id="usbStatus">All Virtual Ready</span></h2>
+      <div class="hw-row">
+        <span class="lbl">🧾 Receipt Printer</span>
+        <select id="cfgReceipt">
+          <option value="emu_80mm">Emulated 80mm ESC/POS</option>
+          <option value="emu_58mm">Emulated 58mm ESC/POS</option>
+          <option value="webusb">Physical WebUSB ESC/POS</option>
+          <option value="webserial">Physical Serial COM ESC/POS</option>
+          <option value="webble">Physical Bluetooth BLE</option>
+          <option value="browser">OS / Browser Print Spool</option>
+        </select>
+        <button class="pill" id="btnPairReceipt">Pair / Test</button>
+      </div>
+      <div class="hw-row">
+        <span class="lbl">🏷️ Label Printer</span>
+        <select id="cfgLabel">
+          <option value="2x1">Thermal 2"×1" (ZPL/Emu)</option>
+          <option value="4x6">Shipping 4"×6" (ZPL/Emu)</option>
+          <option value="avery5160">Full-Sheet Avery 5160</option>
+        </select>
+        <button class="pill" id="btnTestLabel">Test Label</button>
+      </div>
+      <div class="hw-row">
+        <span class="lbl">📄 Full-Sheet</span>
+        <select id="cfgSheet">
+          <option value="pdf_print">Standard Letter / A4 Print</option>
+          <option value="html_archive">Standalone HTML Catalog</option>
+        </select>
+        <button class="pill" id="btnTestSheet">Test Sheet</button>
+      </div>
+      <div class="hw-row">
+        <span class="lbl">🔫 Barcode Scanner</span>
+        <select id="cfgScanner">
+          <option value="wedge">USB HID Keyboard-Wedge</option>
+          <option value="serial">Serial RS-232 COM</option>
+          <option value="camera">Mobile Camera / Virtual</option>
+        </select>
+        <button class="pill" id="btnPairSerial">COM</button>
+      </div>
+      <div class="hw-row">
+        <span class="lbl">💵 RJ11 Drawer</span>
+        <select id="cfgDrawer">
+          <option value="0">Pin 2 Kick (0x1B 0x70 0x00)</option>
+          <option value="1">Pin 5 Kick (0x1B 0x70 0x01)</option>
+        </select>
+        <button class="pill" id="btnKickDrawer">Kick Pulse</button>
+      </div>
+      <div class="row" style="margin-top:2px">
+        <input id="scanCode" value="GBC-ATOMIC-01" style="flex:1" placeholder="Barcode / SKU / Tote ID" />
+        <select id="scanPreset">
+          <option value="">Presets...</option>
+          <option value="GBC-ATOMIC-01">GBC-ATOMIC-01 ($89.99)</option>
+          <option value="045496715557">GBA-SP UPC (045496715557)</option>
+          <option value="880011223344">65W USB-C ($29.99)</option>
+          <option value="TOTE-A1-01">TOTE-A1-01 (Peek Tote)</option>
+        </select>
+        <button class="pill pri" id="btnFireScan">🔫 Fire Scan</button>
+      </div>
+    </section>
+
+    <!-- Panel 2: Payment Terminal & Latency Debug Triggers -->
+    <section class="card">
+      <h2><span>2. Card Terminal Debug Engine (PCI-Safe)</span><span class="badge" id="termState">IDLE</span></h2>
+      <div class="pending-banner" id="pendingBanner">
+        <strong id="pendingTitle">Incoming POS Terminal Request</strong>
+        <div id="pendingAmt" style="margin-top:3px;color:#93c5fd"></div>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <label style="font-size:12px">Simulated Latency: <strong id="latVal">350</strong> ms</label>
+        <input type="range" id="latSlider" min="0" max="5000" step="50" value="350" style="width:175px" />
+      </div>
+      <div style="font-size:11px;color:var(--mut)">Click to respond immediately to active POS charge OR pre-arm next terminal response:</div>
+      <div class="row">
+        <button class="pill ok" data-outcome="approve">✅ Approve Chip (Visa •••• 4242)</button>
+        <button class="pill warn" data-outcome="partial">🌓 Partial Approval (50%)</button>
+        <button class="pill bad" data-outcome="decline_funds">❌ Decline: Insufficient Funds</button>
+        <button class="pill bad" data-outcome="decline_fraud">🚫 Decline: Expired / Fraud</button>
+        <button class="pill" data-outcome="timeout">⏱ Network Timeout</button>
+        <button class="pill pri" id="btnBatchSim">🏦 Test Batch Settlement</button>
+      </div>
+      <div class="row" style="font-size:12px;color:var(--mut)">
+        <span>Armed Next Outcome: <strong id="armedLabel" style="color:var(--txt)">Auto-Approve (Visa 4242)</strong></span>
+        <button class="pill" id="btnClearArmed" style="padding:3px 8px;font-size:11px">Reset</button>
+      </div>
+      <div class="vfd" id="vfdDisplay">OMNIVAULT POS READY <br>NEXT CUSTOMER PLEASE</div>
+      <div class="drawer-box" id="drawerBox">
+        <span>💵 Cash Drawer Sensor: <strong id="drawerState">CLOSED</strong></span>
+        <span class="badge" id="drawerPulseHex">0x1B 0x70 0x00</span>
+      </div>
+    </section>
+    <!-- Panel 3: Virtual 80mm Receipt Tape & Print Preview -->
+    <section class="card">
+      <h2><span>3. Thermal Receipt Tape &amp; Print Spool</span><button class="pill" id="btnClearTape" style="padding:3px 8px;font-size:11px">Clear</button></h2>
+      <div class="tape" id="receiptTape">=== OMNIVAULT VIRTUAL 80MM THERMAL SPOOL ===
+Ready for ESC/POS receipts, ZPL labels &amp; Z-Reports...</div>
+      <div class="row" style="justify-content:space-between;font-size:11px;color:var(--mut)">
+        <span>Last ESC/POS Frame:</span>
+        <span id="lastHex">NONE</span>
+      </div>
+    </section>
+
+    <!-- Panel 4: Live SHA-256 Ledger & IndexedDB Inspector -->
+    <section class="card">
+      <h2><span>4. SHA-256 &amp; IndexedDB Payload Inspector</span><button class="pill" id="btnRefreshDb" style="padding:3px 8px;font-size:11px">↻ Refresh</button></h2>
+      <div class="row" style="justify-content:space-between">
+        <span id="chainBadge" class="badge">Chain: Checking...</span>
+        <select id="dbStorePick" style="padding:4px 8px">
+          <option value="receipts">Store: receipts</option>
+          <option value="deltas">Store: deltas (+N/-N)</option>
+          <option value="items">Store: items</option>
+          <option value="shifts">Store: shifts</option>
+          <option value="orders">Store: orders</option>
+          <option value="audit_log">Store: audit_log</option>
+        </select>
+      </div>
+      <pre class="log" id="dbInspector">Loading IndexedDB telemetry...</pre>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  let parentHAL = null;
+  try { parentHAL = window.parent?.WebOS_HAL || null; } catch {}
+
+  let armedOutcome = 'approve';
+  let latencyMs = 350;
+  let pendingResolve = null;
+  let pendingReq = null;
+
+  const outcomeLabels = {
+    approve: 'Auto-Approve (Visa •••• 4242)',
+    partial: 'Partial Approval (50% of total)',
+    decline_funds: 'Decline: Insufficient Funds',
+    decline_fraud: 'Decline: Expired / Suspected Fraud',
+    timeout: 'Simulate Network Timeout'
+  };
+
+  function appendTape(text) {
+    const tape = $('receiptTape');
+    tape.textContent += `\n\n[${new Date().toLocaleTimeString()}]\n${text}`;
+    tape.scrollTop = tape.scrollHeight;
+  }
+
+  function buildTerminalResult(req, outcome) {
+    const amt = req.amount_cents || 0;
+    if (req.type === 'BATCH_SETTLE') {
+      return { status: 'settled', batch_id: `BAT_${Date.now().toString().slice(-6)}`, settled_cents: req.expected_total_cents || 0, card_count: 'ALL', ts: Date.now() };
+    }
+    if (outcome === 'approve') {
+      return { status: 'approved', approved_cents: amt, payment_intent_id: `pi_emu_${Date.now()}`, card_brand: 'Visa', last4: '4242', auth_code: String(Math.floor(100000 + Math.random() * 899999)), entry_mode: 'emv_chip' };
+    }
+    if (outcome === 'partial') {
+      const part = Math.max(1, Math.floor(amt / 2));
+      return { status: req.allow_partial === false ? 'declined' : 'partial', approved_cents: req.allow_partial === false ? 0 : part, payment_intent_id: `pi_part_${Date.now()}`, card_brand: 'Mastercard', last4: '8819', auth_code: 'PART50', entry_mode: 'emv_tap', reason: 'Partial auth approved' };
+    }
+    if (outcome === 'decline_funds') return { status: 'declined', approved_cents: 0, reason: '51: Insufficient Funds', card_brand: 'Visa', last4: '0099' };
+    if (outcome === 'decline_fraud') return { status: 'declined', approved_cents: 0, reason: '54/59: Expired Card / Fraud Block', card_brand: 'Amex', last4: '1004' };
+    return { status: 'timeout', approved_cents: 0, reason: 'Gateway Timeout (504)' };
+  }
+
+  function handleTerminalRequest(req) {
+    return new Promise((resolve) => {
+      pendingReq = req;
+      pendingResolve = resolve;
+      $('termState').textContent = 'AWAITING RESPONSE';
+      $('pendingBanner').classList.add('active');
+      $('pendingTitle').textContent = req.type === 'BATCH_SETTLE' ? 'EOD Batch Settlement Request' : `Card Charge: ${WebOS.money.format(req.amount_cents || 0, req.currency || 'USD')}`;
+      $('pendingAmt').textContent = `Ref: ${req.invoice_id || req.business_date || req.reqId} · Auto-replying in ${latencyMs}ms (${armedOutcome})`;
+      $('vfdDisplay').innerHTML = `${esc((req.type === 'BATCH_SETTLE' ? 'BATCH SETTLE...' : 'INSERT / TAP CARD').padEnd(20, ' '))}<br>${esc(WebOS.money.format(req.amount_cents || 0).padEnd(20, ' '))}`;
+
+      setTimeout(() => {
+        if (!pendingResolve) return;
+        const res = buildTerminalResult(req, armedOutcome);
+        finishTerminal(res);
+      }, latencyMs);
+    });
+  }
+
+  function finishTerminal(res) {
+    if (!pendingResolve) return;
+    const fn = pendingResolve;
+    pendingResolve = null; pendingReq = null;
+    $('termState').textContent = res.status.toUpperCase();
+    $('pendingBanner').classList.remove('active');
+    $('vfdDisplay').innerHTML = `${esc(('CARD ' + res.status.toUpperCase()).slice(0, 20))}<br>${esc((res.auth_code ? 'AUTH ' + res.auth_code : res.reason || 'DONE').slice(0, 20))}`;
+    WebOS.playSound(res.status === 'approved' || res.status === 'settled' || res.status === 'partial' ? 'chime' : 'error');
+    fn(res);
+    setTimeout(refreshDb, 350);
+  }
+
+  if (parentHAL) {
+    parentHAL.terminalHandler = handleTerminalRequest;
+    window.addEventListener('beforeunload', () => { if (parentHAL.terminalHandler === handleTerminalRequest) parentHAL.terminalHandler = null; });
+  }
+
+  async function savePeripherals() {
+    const cfg = {
+      receipt: $('cfgReceipt').value,
+      label: $('cfgLabel').value,
+      sheet: $('cfgSheet').value,
+      scanner: $('cfgScanner').value,
+      drawerPin: Number($('cfgDrawer').value) || 0
+    };
+    await WebOS.vfs.write('/etc/hal_peripherals.json', JSON.stringify(cfg, null, 2), 'application/json');
+  }
+
+  async function loadPeripherals() {
+    try {
+      const node = await WebOS.vfs.read('/etc/hal_peripherals.json');
+      if (node?.content) {
+        const c = JSON.parse(node.content);
+        if (c.receipt) $('cfgReceipt').value = c.receipt;
+        if (c.label) $('cfgLabel').value = c.label;
+        if (c.sheet) $('cfgSheet').value = c.sheet;
+        if (c.scanner) $('cfgScanner').value = c.scanner;
+        if (c.drawerPin !== undefined) $('cfgDrawer').value = String(c.drawerPin);
+      }
+    } catch {}
+  }
+
+  ['cfgReceipt', 'cfgLabel', 'cfgSheet', 'cfgScanner', 'cfgDrawer'].forEach((id) => $(id).addEventListener('change', savePeripherals));
+
+  $('latSlider').oninput = (e) => {
+    latencyMs = Number(e.target.value);
+    $('latVal').textContent = latencyMs;
+    if (parentHAL) parentHAL.emulatorConfig.latencyMs = latencyMs;
+  };
+
+  document.querySelectorAll('[data-outcome]').forEach((btn) => {
+    btn.onclick = () => {
+      armedOutcome = btn.dataset.outcome;
+      $('armedLabel').textContent = outcomeLabels[armedOutcome];
+      if (pendingResolve && pendingReq) finishTerminal(buildTerminalResult(pendingReq, armedOutcome));
+    };
+  });
+
+  $('btnClearArmed').onclick = () => { armedOutcome = 'approve'; $('armedLabel').textContent = outcomeLabels.approve; };
+  $('btnClearTape').onclick = () => { $('receiptTape').textContent = '=== SPOOL CLEARED ==='; };
+  $('scanPreset').onchange = (e) => { if (e.target.value) $('scanCode').value = e.target.value; };
+  $('btnFireScan').onclick = async () => {
+    const code = $('scanCode').value.trim();
+    if (!code) return;
+    await WebOS.hal.scan(code, 'CODE128');
+    WebOS.playSound('scan');
+    $('vfdDisplay').innerHTML = `SCANNED BARCODE:<br>${esc(code.slice(0, 20))}`;
+  };
+
+  $('btnKickDrawer').onclick = async () => {
+    const pin = Number($('cfgDrawer').value) || 0;
+    await WebOS.hal.kickDrawer(pin);
+    WebOS.playSound('drawer');
+  };
+
+  $('btnPairReceipt').onclick = async () => {
+    const sel = $('cfgReceipt').value;
+    try {
+      if (sel === 'webusb' && parentHAL) await parentHAL.connectUSB();
+      else if (sel === 'webserial' && parentHAL) await parentHAL.connectSerial();
+      else if (sel === 'webble' && parentHAL) await parentHAL.connectBLE();
+      await WebOS.hal.print({ header: 'OMNIVAULT HARDWARE TEST', lines: [`Profile: ${sel}`, 'ESC/POS Check: OK', new Date().toLocaleString()], footer: 'Printer Ready' });
+    } catch (err) { WebOS.notify('Printer Pair Error', err.message, 'error'); }
+  };
+
+  $('btnTestLabel').onclick = () => {
+    const fmt = $('cfgLabel').value;
+    appendTape(`[LABEL PRINT TEST · ${fmt.toUpperCase()}]\nSKU: GBC-ATOMIC-01 | $89.99\n[|||| ||| || ||||] 045496730819`);
+  };
+
+  $('btnTestSheet').onclick = () => {
+    appendTape(`[FULL-SHEET SPOOL · ${$('cfgSheet').value.toUpperCase()}]\nDocument queued for Letter/A4 PDF print engine.`);
+  };
+
+  $('btnPairSerial').onclick = async () => {
+    try { if (parentHAL) await parentHAL.connectSerial(9600); }
+    catch (err) { WebOS.notify('Serial Error', err.message, 'error'); }
+  };
+
+  $('btnBatchSim').onclick = async () => {
+    const res = await WebOS.hal.settleBatch({ business_date: new Date().toISOString().slice(0, 10), expected_total_cents: 12500 });
+    appendTape(`[CC BATCH SETTLEMENT]\nStatus: ${res.status}\nBatch ID: ${res.batch_id}\nSettled: ${WebOS.money.format(res.settled_cents || 0)}`);
+  };
+
+  $('btnSoftReset').onclick = async () => {
+    const r = await WebOS.doctor.rebootHardware();
+    appendTape(`[HAL SOFT REBOOT]\nChain Valid: ${r.chain.ok} (${r.chain.count} receipts)`);
+  };
+
+  $('btnToggleMode').onclick = async () => {
+    if (!parentHAL) return;
+    const next = parentHAL.mode === 'emulator' ? 'hardware' : 'emulator';
+    await parentHAL.setMode(next);
+    $('modeBadge').textContent = `MODE: ${next.toUpperCase()}`;
+    $('btnToggleMode').textContent = next === 'emulator' ? 'Switch to Live Hardware' : 'Switch to Emulator';
+  };
+
+  async function refreshDb() {
+    const store = $('dbStorePick').value;
+    const [chain, recs] = await Promise.all([WebOS.vfs.verifyChain(), WebOS.vfs.all(store)]);
+    $('chainBadge').textContent = chain.ok ? `SHA-256 Chain: VALID (${chain.count})` : `Chain BROKEN @ ${chain.brokenAt}`;
+    $('chainBadge').style.color = chain.ok ? '#6ee7b7' : '#fca5a5';
+    $('dbInspector').textContent = JSON.stringify({ store, count: recs.length, headHash: chain.headHash, latestRecords: recs.slice(-4).reverse() }, null, 2);
+  }
+  $('btnRefreshDb').onclick = refreshDb;
+  $('dbStorePick').onchange = refreshDb;
+
+  try {
+    window.parent.addEventListener('hal:receipt-printed', (e) => {
+      const p = e.detail?.payload || {};
+      if (p.lines) appendTape(`${p.header || 'RECEIPT'}\n${'-'.repeat(32)}\n${p.lines.join('\n')}\n${'-'.repeat(32)}\n${p.footer || ''}`);
+    });
+    window.parent.addEventListener('hal:raw-bytes', (e) => { $('lastHex').textContent = `${e.detail?.len || 0}B: ${(e.detail?.hex || '').slice(0, 46)}...`; });
+    window.parent.addEventListener('hal:drawer-kicked', (e) => {
+      $('drawerBox').classList.add('open');
+      $('drawerState').textContent = 'OPEN (KICKED)';
+      $('drawerPulseHex').textContent = e.detail?.pulseHex || '0x1B 0x70 0x00';
+      setTimeout(() => { $('drawerBox').classList.remove('open'); $('drawerState').textContent = 'CLOSED'; }, 2400);
+    });
+    window.parent.addEventListener('hal:pole-display', (e) => {
+      $('vfdDisplay').innerHTML = `${esc(e.detail?.line1 || '')}<br>${esc(e.detail?.line2 || '')}`;
+    });
+  } catch {}
+
+  loadPeripherals();
+  refreshDb();
+})();
+</script>
+</body>
+</html>

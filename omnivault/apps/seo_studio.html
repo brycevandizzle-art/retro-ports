@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault SEO &amp; Listing Studio</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:14px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:13px; display:flex; flex-direction:column; gap:9px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  label { font-size:11px; color:var(--mut); font-weight:600; text-transform:uppercase; }
+  input, select, textarea { width:100%; background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:7px 9px; font-size:12px; }
+  .btn { padding:7px 12px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:600; cursor:pointer; font-size:12px; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:rgba(16,185,129,0.18); border-color:var(--ok); color:#6ee7b7; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; }
+  .chip { padding:3px 8px; border-radius:999px; background:var(--elev); border:1px solid var(--bdr); font-size:11px; }
+  .kpi { padding:10px; border-radius:8px; background:var(--elev); display:flex; justify-content:space-between; font-size:13px; }
+</style>
+</head>
+<body>
+  <div class="row" style="margin-bottom:12px">
+    <select id="itemPick" style="max-width:340px"></select>
+    <div class="row">
+      <button class="btn" id="btnAutoBuild">⚡ Auto-Generate Offline</button>
+      <button class="btn ok" id="btnAiPolish">✨ AI Polish (Ollama/Gemini)</button>
+      <button class="btn pri" id="btnSaveSeo">💾 Save to Item SEO Meta</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="row"><label>eBay 80-Char Cassini Title</label><span id="titleLen" style="font-size:11px;color:var(--ok)">0 / 80</span></div>
+      <input id="ebayTitle" maxlength="95" placeholder="Brand Model Variant Key Specs Condition" />
+      <label>Etsy 13 Tags (max 20 chars each, comma-separated)</label>
+      <input id="etsyTagsInput" placeholder="retro handheld, game boy color, tested working..." />
+      <div class="chips" id="tagChips"></div>
+      <label>Listing Description</label>
+      <textarea id="descOut" rows="4" placeholder="Clean buyer-ready description..."></textarea>
+    </section>
+
+    <section class="card">
+      <label>Marketplace Fee &amp; Net Profit Calculator (Integer Cents)</label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label>Channel</label><select id="feeChan">
+          <option value="ebay">eBay (13.25% + $0.30)</option>
+          <option value="etsy">Etsy (9.5% + $0.45)</option>
+          <option value="amazon">Amazon (15.0%)</option>
+          <option value="pos">In-Store Card (2.9% + $0.30)</option>
+        </select></div>
+        <div><label>Sale Price ($)</label><input id="calcSale" value="0.00" /></div>
+        <div><label>Item Cost ($)</label><input id="calcCost" value="0.00" /></div>
+        <div><label>Shipping Cost ($)</label><input id="calcShip" value="5.50" /></div>
+      </div>
+      <div class="kpi"><span>Platform Fee</span><strong id="outFee">$0.00</strong></div>
+      <div class="kpi"><span>Net Profit</span><strong id="outProfit" style="color:var(--ok)">$0.00 (0%)</strong></div>
+      <label>Google Product JSON-LD Snippet</label>
+      <textarea id="jsonLdOut" rows="5" readonly></textarea>
+      <button class="btn" id="btnCopyLd">📋 Copy JSON-LD</button>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  const money = WebOS.money;
+  let items = [];
+
+  const FEES = {
+    ebay: { bps: 1325, fixedCents: 30 },
+    etsy: { bps: 950, fixedCents: 45 },
+    amazon: { bps: 1500, fixedCents: 0 },
+    pos: { bps: 290, fixedCents: 30 }
+  };
+
+  async function load() {
+    items = await WebOS.vfs.all('items');
+    $('itemPick').innerHTML = items.map((i) => `<option value="${esc(i.id)}">${esc(i.name)} (${esc(i.sku || i.id)})</option>`).join('') || '<option value="">No items in Vault</option>';
+    selectItem();
+  }
+
+  function currentItem() { return items.find((i) => i.id === $('itemPick').value) || null; }
+
+  function selectItem() {
+    const it = currentItem();
+    if (!it) return;
+    $('calcSale').value = ((it.retail_price_cents || 0) / 100).toFixed(2);
+    $('calcCost').value = ((it.unit_cost_cents || 0) / 100).toFixed(2);
+    $('ebayTitle').value = it.seo_meta?.ebay_title || `${it.name} ${it.category || ''} ${it.sku || ''}`.trim().slice(0, 80);
+    $('etsyTagsInput').value = (it.seo_meta?.etsy_tags || [it.category || 'collectible', it.sku || 'vintage', 'tested', 'fast shipping']).join(', ');
+    $('descOut').value = it.seo_meta?.description || `${it.name}\nSKU: ${it.sku || it.id}\nProfessionally inspected and stored in OmniVault inventory.`;
+    updateAll();
+  }
+
+  function parseEtsyTags() {
+    return $('etsyTagsInput').value.split(',').map((t) => t.trim().slice(0, 20)).filter(Boolean).slice(0, 13);
+  }
+
+  function updateAll() {
+    const t = $('ebayTitle').value;
+    $('titleLen').textContent = `${t.length} / 80`;
+    $('titleLen').style.color = t.length > 80 ? 'var(--warn)' : 'var(--ok)';
+
+    const tags = parseEtsyTags();
+    $('tagChips').innerHTML = tags.map((tg) => `<span class="chip">${esc(tg)} (${tg.length})</span>`).join('');
+
+    const saleCents = money.dollarsToCents($('calcSale').value);
+    const costCents = money.dollarsToCents($('calcCost').value);
+    const shipCents = money.dollarsToCents($('calcShip').value);
+    const f = FEES[$('feeChan').value];
+    const feeCents = Math.round((saleCents * f.bps) / 10000) + f.fixedCents;
+    const profitCents = saleCents - feeCents - costCents - shipCents;
+    const marginPct = saleCents > 0 ? Math.round((profitCents / saleCents) * 100) : 0;
+    $('outFee').textContent = money.format(feeCents);
+    $('outProfit').textContent = `${money.format(profitCents)} (${marginPct}%)`;
+    $('outProfit').style.color = profitCents >= 0 ? 'var(--ok)' : '#ef4444';
+
+    const it = currentItem();
+    const ld = {
+      '@context': 'https://schema.org/', '@type': 'Product',
+      name: $('ebayTitle').value.trim(), sku: it?.sku || '', gtin13: it?.upc || undefined,
+      description: $('descOut').value.trim(),
+      offers: { '@type': 'Offer', priceCurrency: 'USD', price: (saleCents / 100).toFixed(2), availability: (it?.qty || 0) > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock' }
+    };
+    $('jsonLdOut').value = JSON.stringify(ld, null, 2);
+  }
+
+  $('btnAutoBuild').onclick = () => {
+    const it = currentItem(); if (!it) return;
+    const words = `${it.name} ${it.category || ''} ${it.sku || ''} Tested Ready to Ship`.replace(/\s+/g, ' ').trim();
+    $('ebayTitle').value = words.slice(0, 80);
+    updateAll();
+  };
+
+  $('btnAiPolish').onclick = async () => {
+    const it = currentItem(); if (!it) return;
+    try {
+      const prompt = `Create JSON {"ebay_title":"<=80 chars","etsy_tags":["up to 13 short tags"],"description":"2 sentences"} for product: ${it.name}, category: ${it.category}, SKU: ${it.sku}`;
+      const res = await WebOS.net.ollama(prompt);
+      const m = (res.text || '').match(/\{[\s\S]*\}/);
+      if (m) {
+        const parsed = JSON.parse(m[0]);
+        if (parsed.ebay_title) $('ebayTitle').value = String(parsed.ebay_title).slice(0, 80);
+        if (Array.isArray(parsed.etsy_tags)) $('etsyTagsInput').value = parsed.etsy_tags.slice(0, 13).join(', ');
+        if (parsed.description) $('descOut').value = String(parsed.description);
+        updateAll();
+      }
+    } catch (err) { WebOS.notify('AI Optional', `Ollama unavailable (${err.message}). Manual builder works offline!`, 'warn'); }
+  };
+
+  $('btnSaveSeo').onclick = async () => {
+    const it = currentItem(); if (!it) return;
+    it.seo_meta = { ebay_title: $('ebayTitle').value.trim().slice(0, 80), etsy_tags: parseEtsyTags(), description: $('descOut').value.trim(), json_ld: $('jsonLdOut').value, updated_at: Date.now() };
+    await WebOS.vfs.put('items', it);
+    WebOS.playSound('chime');
+    WebOS.notify('SEO Saved', `Saved listing SEO metadata to ${it.name}.`, 'info');
+  };
+
+  $('btnCopyLd').onclick = () => { navigator.clipboard?.writeText($('jsonLdOut').value); WebOS.notify('Copied', 'JSON-LD copied to clipboard.', 'info'); };
+  $('itemPick').onchange = selectItem;
+  ['ebayTitle', 'etsyTagsInput', 'descOut', 'feeChan', 'calcSale', 'calcCost', 'calcShip'].forEach((id) => $(id).addEventListener('input', updateAll));
+  load();
+})();
+</script>
+</body>
+</html>

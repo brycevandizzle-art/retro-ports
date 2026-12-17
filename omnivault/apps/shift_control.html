@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Shift Control &amp; EOD Store Close</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --elev: #1e293b; --bdr: #2b384e;
+    --txt: #f1f5f9; --mut: #94a3b8; --acc: #3b82f6; --ok: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); padding: 14px; font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; color: var(--mut); display: flex; justify-content: space-between; align-items: center; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--elev); color: var(--txt); font-weight: 600; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--acc); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #042f2e; font-weight: 700; }
+  .btn.warn { background: rgba(245,158,11,0.18); border-color: var(--warn); color: #fcd34d; }
+  input, select { background: var(--elev); border: 1px solid var(--bdr); color: var(--txt); border-radius: 7px; padding: 7px 9px; font-size: 12px; }
+  .denom-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .denom-box { background: var(--elev); border: 1px solid var(--bdr); border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .denom-box label { font-size: 11px; color: var(--mut); font-weight: 600; }
+  .denom-box input { width: 100%; text-align: right; font-weight: 700; }
+  .status-box { padding: 10px; border-radius: 8px; background: var(--elev); border: 1px solid var(--bdr); font-size: 12px; line-height: 1.5; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--elev); border: 1px solid var(--bdr); }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 1. Open Shift & Petty Cash -->
+    <section class="card">
+      <h2><span>1. Cashier Shift &amp; Petty Cash</span><span class="badge" id="shiftBadge">Checking...</span></h2>
+      <div id="openPanel" style="display:none;flex-direction:column;gap:8px">
+        <div class="row">
+          <input id="openPin" type="password" placeholder="Cashier PIN" maxlength="6" style="width:120px" />
+          <input id="openFloat" value="200.00" placeholder="Opening Float ($)" style="flex:1" />
+          <button class="btn ok" id="btnOpenShift">▶ Open Shift</button>
+        </div>
+      </div>
+
+      <div id="activePanel" style="display:none;flex-direction:column;gap:8px">
+        <div class="status-box" id="activeSummary"></div>
+        <div style="font-size:12px;font-weight:600;margin-top:2px">Paid-In / Paid-Out Petty Cash Log</div>
+        <div class="row">
+          <select id="pettyType"><option value="paid_out">Paid-Out (-)</option><option value="paid_in">Paid-In (+)</option></select>
+          <input id="pettyAmt" placeholder="Amount ($)" style="width:95px" />
+          <input id="pettyReason" placeholder="Reason (e.g., Postage)" style="flex:1" />
+          <button class="btn" id="btnAddPetty">Log &amp; Kick</button>
+        </div>
+        <div id="pettyLog" style="font-size:11px;color:var(--mut);max-height:90px;overflow-y:auto"></div>
+      </div>
+    </section>
+
+    <!-- 2. Blind Close Denomination Counter -->
+    <section class="card">
+      <h2><span>2. Blind Close Denomination Count</span><span class="badge" id="blindTotal">$0.00</span></h2>
+      <div style="font-size:11px;color:var(--mut)">Expected drawer total stays hidden until your physical bill &amp; coin count is submitted.</div>
+      <div class="denom-grid" id="denomGrid"></div>
+      <div class="row" style="justify-content:space-between">
+        <button class="btn" id="btnClearDenom">Zero Counts</button>
+        <button class="btn warn" id="btnCloseShift" disabled>🔒 Submit Blind Close &amp; Reveal Variance</button>
+      </div>
+      <div class="status-box" id="varianceBox" style="display:none"></div>
+    </section>
+
+    <!-- 3. End-of-Night Store Close & CC Batch Wizard -->
+    <section class="card" style="grid-column: 1 / -1">
+      <h2><span>3. End-of-Day Store Close &amp; CC Batch Settlement Wizard</span><span class="badge" id="eodDateBadge"></span></h2>
+      <div class="row">
+        <input id="eodDate" type="date" />
+        <input id="eodPin" type="password" placeholder="Owner / Manager PIN" style="width:160px" />
+        <input id="eodBackupPass" type="password" placeholder="Optional Backup Passphrase" style="flex:1;min-width:170px" />
+        <button class="btn pri" id="btnRunEod">🏦 Settle CC Batch, Lock Date &amp; Print Z-Report</button>
+      </div>
+      <div class="status-box" id="eodOutput">Select business date and enter Owner/Manager PIN to reconcile all shifts, settle card terminal batch, verify SHA-256 chain, print Z-Report, and trigger daily backup.</div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  const money = WebOS.money;
+
+  const DENOMS = [
+    { key: 'b100', label: '$100 Bills', cents: 10000 },
+    { key: 'b50', label: '$50 Bills', cents: 5000 },
+    { key: 'b20', label: '$20 Bills', cents: 2000 },
+    { key: 'b10', label: '$10 Bills', cents: 1000 },
+    { key: 'b5', label: '$5 Bills', cents: 500 },
+    { key: 'b1', label: '$1 Bills', cents: 100 },
+    { key: 'c25', label: 'Quarters (25¢)', cents: 25 },
+    { key: 'c10', label: 'Dimes (10¢)', cents: 10 },
+    { key: 'c5', label: 'Nickels (5¢)', cents: 5 },
+    { key: 'c1', label: 'Pennies (1¢)', cents: 1 }
+  ];
+
+  let activeShift = null;
+  let allReceipts = [];
+
+  $('eodDate').value = new Date().toISOString().slice(0, 10);
+  $('eodDateBadge').textContent = `Business Date: ${$('eodDate').value}`;
+  $('eodDate').onchange = () => { $('eodDateBadge').textContent = `Business Date: ${$('eodDate').value}`; };
+
+  $('denomGrid').innerHTML = DENOMS.map((d) => `
+    <div class="denom-box">
+      <label>${esc(d.label)}</label>
+      <input type="number" min="0" value="0" data-denom="${d.key}" data-cents="${d.cents}" />
+    </div>`).join('');
+
+  function getCountedCents() {
+    let sum = 0;
+    const counts = {};
+    document.querySelectorAll('[data-denom]').forEach((inp) => {
+      const q = Math.max(0, parseInt(inp.value, 10) || 0);
+      counts[inp.dataset.denom] = q;
+      sum += q * Number(inp.dataset.cents);
+    });
+    return { sum, counts };
+  }
+
+  document.querySelectorAll('[data-denom]').forEach((inp) => {
+    inp.oninput = () => { $('blindTotal').textContent = money.format(getCountedCents().sum); };
+  });
+
+  $('btnClearDenom').onclick = () => {
+    document.querySelectorAll('[data-denom]').forEach((i) => { i.value = 0; });
+    $('blindTotal').textContent = '$0.00';
+  };
+
+  async function refresh() {
+    const [shifts, receipts] = await Promise.all([WebOS.vfs.all('shifts'), WebOS.vfs.all('receipts')]);
+    allReceipts = receipts;
+    activeShift = shifts.find((s) => s.status === 'open') || null;
+    if (activeShift) {
+      $('shiftBadge').textContent = `OPEN: ${activeShift.cashier_name}`;
+      $('openPanel').style.display = 'none';
+      $('activePanel').style.display = 'flex';
+      $('btnCloseShift').disabled = false;
+      $('activeSummary').innerHTML = `<strong>Shift ID:</strong> ${esc(activeShift.id)} · Date: ${esc(activeShift.business_date)}<br>
+        <strong>Cashier:</strong> ${esc(activeShift.cashier_name)} · <strong>Opening Float:</strong> ${esc(money.format(activeShift.opening_float_cents))}`;
+      $('pettyLog').innerHTML = (activeShift.petty_cash || []).map((p) =>
+        `<div>• [${new Date(p.ts).toLocaleTimeString()}] ${esc(p.type)}: ${esc(money.format(p.amount_cents))} — ${esc(p.reason)}</div>`
+      ).join('') || 'No petty cash entries.';
+    } else {
+      $('shiftBadge').textContent = 'NO OPEN SHIFT';
+      $('openPanel').style.display = 'flex';
+      $('activePanel').style.display = 'none';
+      $('btnCloseShift').disabled = true;
+    }
+  }
+
+  $('btnOpenShift').onclick = async () => {
+    const pin = $('openPin').value.trim();
+    const res = pin ? await WebOS.license.verifyPin(pin) : { ok: true, user: await WebOS.license.session() };
+    if (!res.ok || !res.user?.id && !res.user?.userId) return alert(res.error || 'Enter valid cashier PIN');
+    const floatCents = money.dollarsToCents($('openFloat').value);
+    const shift = {
+      id: `SHF-${Date.now().toString().slice(-6)}`,
+      business_date: new Date().toISOString().slice(0, 10),
+      cashier_id: res.user.id || res.user.userId,
+      cashier_name: res.user.name || 'Operator',
+      opening_float_cents: floatCents,
+      petty_cash: [],
+      status: 'open',
+      opened_at: Date.now()
+    };
+    await WebOS.vfs.put('shifts', shift);
+    await WebOS.hal.kickDrawer(0);
+    WebOS.playSound('drawer');
+    $('openPin').value = '';
+    await refresh();
+  };
+
+  $('btnAddPetty').onclick = async () => {
+    if (!activeShift) return;
+    const amt = money.dollarsToCents($('pettyAmt').value);
+    if (amt <= 0) return alert('Enter valid amount.');
+    activeShift.petty_cash = activeShift.petty_cash || [];
+    activeShift.petty_cash.push({ type: $('pettyType').value, amount_cents: amt, reason: $('pettyReason').value.trim() || 'Petty cash', ts: Date.now() });
+    await WebOS.vfs.put('shifts', activeShift);
+    await WebOS.hal.kickDrawer(0);
+    $('pettyAmt').value = ''; $('pettyReason').value = '';
+    await refresh();
+  };
+
+  function calcShiftExpectedCash(shift) {
+    let cashSales = 0;
+    for (const r of allReceipts) {
+      if (r.shift_id !== shift.id) continue;
+      for (const t of (r.tenders || [])) {
+        if (t.method === 'cash') cashSales += t.amount_cents || 0; // negative on cash refunds
+      }
+    }
+    let pettyNet = 0;
+    for (const p of (shift.petty_cash || [])) {
+      pettyNet += p.type === 'paid_in' ? p.amount_cents : -p.amount_cents;
+    }
+    return (shift.opening_float_cents || 0) + cashSales + pettyNet;
+  }
+
+  $('btnCloseShift').onclick = async () => {
+    if (!activeShift) return;
+    const { sum: counted, counts } = getCountedCents();
+    const expected = calcShiftExpectedCash(activeShift);
+    const variance = counted - expected;
+    const closed = {
+      ...activeShift, status: 'closed', closed_at: Date.now(),
+      denominations: counts, counted_cash_cents: counted,
+      expected_cash_cents: expected, variance_cents: variance
+    };
+    await WebOS.vfs.put('shifts', closed);
+    await WebOS.hal.kickDrawer(0);
+    WebOS.playSound('chime');
+    $('varianceBox').style.display = 'block';
+    $('varianceBox').innerHTML = `<strong>Shift Closed (${esc(closed.id)})</strong><br>
+      Counted Cash: <strong>${esc(money.format(counted))}</strong> | Expected Cash: <strong>${esc(money.format(expected))}</strong><br>
+      Over / Short Variance: <strong style="color:${variance === 0 ? 'var(--ok)' : 'var(--warn)'}">${variance >= 0 ? '+' : ''}${esc(money.format(variance))}</strong>`;
+    await WebOS.events.emit(WebOS.EVENTS.SHIFT_CLOSED, { shift_id: closed.id, variance_cents: variance });
+    await refresh();
+  };
+
+  $('btnRunEod').onclick = async () => {
+    const pin = $('eodPin').value.trim();
+    const auth = await WebOS.license.verifyPin(pin, 'owner');
+    if (!auth.ok) { WebOS.playSound('error'); return alert(auth.error || 'Owner / Manager PIN required'); }
+
+    const bDate = $('eodDate').value;
+    const shifts = await WebOS.vfs.all('shifts');
+    if (shifts.some((s) => s.business_date === bDate && s.status === 'open')) {
+      return alert('Close all open cashier shifts for this business date before Store Close.');
+    }
+    const receipts = (await WebOS.vfs.all('receipts')).filter((r) => (r.business_date || new Date(r.ts).toISOString().slice(0, 10)) === bDate);
+    let cardTotal = 0;
+    for (const r of receipts) for (const t of (r.tenders || [])) if (t.method === 'card') cardTotal += t.amount_cents || 0;
+
+    const batch = await WebOS.hal.settleBatch({ business_date: bDate, expected_total_cents: cardTotal });
+    const chain = await WebOS.vfs.verifyChain();
+
+    const closedNode = await WebOS.vfs.read('/etc/closed_dates.json').catch(() => null);
+    const closedMap = closedNode?.content ? JSON.parse(closedNode.content) : {};
+    closedMap[bDate] = { closedAt: Date.now(), by: auth.user.name, batch_id: batch.batch_id, chainHead: chain.headHash };
+    await WebOS.vfs.write('/etc/closed_dates.json', JSON.stringify(closedMap, null, 2), 'application/json');
+
+    await WebOS.hal.print({ header: `Z-REPORT ${bDate}`, lines: [`Receipts: ${receipts.length}`, `Card Batch: ${batch.batch_id}`, `Card Total: ${money.format(cardTotal)}`, `Chain OK: ${chain.ok}`], footer: 'Business Date Locked' });
+    await window.parent?.WebOS_Compiler?.exportZReport(window.parent.WebOS_VFS, { businessDate: bDate, batchResult: batch });
+    await WebOS.vfs.snapshot(`eod_${bDate}`);
+
+    const pass = $('eodBackupPass').value;
+    if (pass && pass.length >= 6 && window.parent?.WebOS_License) {
+      const enc = await window.parent.WebOS_License.exportEncryptedBackup(pass);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(enc)], { type: 'application/json' }));
+      a.download = `OmniVault_EOD_Backup_${bDate}.json`;
+      a.click();
+    }
+
+    WebOS.playSound('sale');
+    $('eodOutput').innerHTML = `✅ <strong>Store Close Complete for ${esc(bDate)}</strong><br>
+      CC Batch: <strong>${esc(batch.batch_id)}</strong> (${esc(money.format(cardTotal))}) · SHA-256 Chain: <strong>${chain.ok ? 'VERIFIED' : 'ALERT'}</strong> · Z-Report &amp; Snapshot Saved.`;
+  };
+
+  WebOS.events.on(WebOS.EVENTS.SALE_COMPLETED, refresh);
+  refresh();
+})();
+</script>
+</body>
+</html>

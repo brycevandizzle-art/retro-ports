@@ -1,6 +1,12 @@
+/*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
 // kernel/portable_compiler.js — OmniVault Valuation Catalog & Z-Report Compiler
 
-import { Money } from './vfs.js';
+import { Money } from './schema.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -58,7 +64,7 @@ export class PortableCompiler {
       const loc = [zone?.name, rack?.name, cont?.name].filter(Boolean).join(' › ') || 'Unassigned';
       return `<tr>
         <td>${esc(it.sku || it.id)}</td>
-        <td><strong>${esc(it.name)}</strong><div class="muted">${esc(it.category || '')}</div></td>
+        <td><strong>${esc(it.fullName || it.name)}</strong><div class="muted">${esc(it.category || '')} · ${esc(it.archetype || '')}</div></td>
         <td>${esc(loc)}</td>
         <td class="num">${qty}</td>
         <td class="num">${esc(Money.format(cost, currency))}</td>
@@ -89,8 +95,9 @@ export class PortableCompiler {
 
   async exportZReport(vfs, { businessDate, currency = 'USD', batchResult = null } = {}) {
     const targetDate = businessDate || new Date().toISOString().slice(0, 10);
-    const [allShifts, allReceipts, chain] = await Promise.all([
-      vfs.getAllRecords('shifts'), vfs.getAllRecords('receipts'), vfs.verifyReceiptChain()
+    const [allShifts, allReceipts, rcpChain, audChain] = await Promise.all([
+      vfs.getAllRecords('shifts'), vfs.getAllRecords('receipts'),
+      vfs.verifyReceiptChain(), vfs.verifyAuditChain()
     ]);
     const shifts = allShifts.filter((s) => s.business_date === targetDate);
     const receipts = allReceipts.filter((r) => (r.business_date || new Date(r.ts).toISOString().slice(0, 10)) === targetDate);
@@ -119,7 +126,7 @@ export class PortableCompiler {
       <title>OmniVault EOD Z-Report ${esc(targetDate)}</title><style>${PRINT_CSS}</style></head><body>
       <div class="bar">
         <div><h1>End-of-Day Z-Report — ${esc(targetDate)}</h1>
-        <div class="muted">Audit Chain: ${chain.ok ? 'VERIFIED' : 'ALERT'} (${chain.count} receipts) | Head: ${esc(String(chain.headHash || '').slice(0, 20))}...</div></div>
+        <div class="muted">Receipts Chain: ${rcpChain.ok ? 'VERIFIED' : 'ALERT'} (${rcpChain.count}) | Audit Chain: ${audChain.ok ? 'VERIFIED' : 'ALERT'} (${audChain.count}) | Head: ${esc(String(rcpChain.headHash || '').slice(0, 18))}...</div></div>
         <button class="btn no-print" onclick="window.print()">Print / Save PDF</button>
       </div>
       <div class="kpis">
@@ -146,7 +153,7 @@ export class PortableCompiler {
   async exportInventoryCSV(vfs) {
     const items = await vfs.getAllRecords('items');
     const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const header = ['id', 'sku', 'upc', 'name', 'category', 'container_id', 'qty', 'unit_cost_cents', 'est_resale_cents', 'retail_price_cents', 'status'];
+    const header = ['id', 'sku', 'upc', 'fullName', 'posShortName', 'kdsCode', 'archetype', 'category', 'container_id', 'qty', 'subUnitQty', 'unit_cost_cents', 'est_resale_cents', 'retail_price_cents'];
     const lines = [header.join(','), ...items.map((it) => header.map((k) => csvCell(it[k])).join(','))];
     return downloadFile(lines.join('\n'), `OmniVault_Inventory_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
   }

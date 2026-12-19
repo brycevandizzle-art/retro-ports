@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Enterprise POS Register</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root {
+    --bg: #0b1120; --card: #111827; --elev: #1e293b; --bdr: #2b384e;
+    --txt: #f1f5f9; --mut: #94a3b8; --acc: #3b82f6; --ok: #10b981; --warn: #f59e0b; --bad: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--txt); height: 100vh; display: flex; flex-direction: column; overflow: hidden; font-size: 13px; }
+  .topbar { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px; background: var(--card); border-bottom: 1px solid var(--bdr); align-items: center; justify-content: space-between; }
+  .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  .btn { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--bdr); background: var(--elev); color: var(--txt); font-weight: 600; font-size: 12px; cursor: pointer; }
+  .btn:hover { border-color: var(--acc); }
+  .btn.pri { background: var(--acc); border-color: var(--acc); color: #fff; }
+  .btn.ok { background: var(--ok); border-color: var(--ok); color: #042f2e; font-weight: 700; }
+  .btn.warn { background: rgba(245,158,11,0.16); border-color: var(--warn); color: #fcd34d; }
+  .btn.bad { background: rgba(239,68,68,0.16); border-color: var(--bad); color: #fca5a5; }
+  input, select { background: var(--elev); border: 1px solid var(--bdr); color: var(--txt); border-radius: 8px; padding: 8px 10px; font-size: 12px; }
+  .pos-main { flex: 1; display: grid; grid-template-columns: 1fr 390px; overflow: hidden; }
+  @media (max-width: 840px) { .pos-main { grid-template-columns: 1fr; grid-template-rows: 1fr auto; overflow-y: auto; } body { height: auto; min-height: 100vh; overflow: auto; } }
+  .catalog { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 9px; }
+  .tile { background: var(--card); border: 1px solid var(--bdr); border-radius: 10px; padding: 11px; text-align: left; cursor: pointer; color: var(--txt); display: flex; flex-direction: column; gap: 5px; min-height: 98px; justify-content: space-between; }
+  .tile:hover { border-color: var(--acc); transform: translateY(-1px); }
+  .tile.oos { opacity: 0.45; }
+  .tile .price { font-size: 15px; font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums; }
+  .tile .meta { font-size: 11px; color: var(--mut); }
+  .ticket { background: var(--card); border-left: 1px solid var(--bdr); display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+  .ticket-head { padding: 10px 12px; border-bottom: 1px solid var(--bdr); display: flex; justify-content: space-between; align-items: center; }
+  .cart-lines { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .cart-line { background: var(--elev); border-radius: 8px; padding: 8px 10px; display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+  .ticket-foot { padding: 12px; border-top: 1px solid var(--bdr); background: var(--card); display: flex; flex-direction: column; gap: 8px; }
+  .tot-row { display: flex; justify-content: space-between; font-size: 13px; color: var(--mut); }
+  .tot-row.grand { font-size: 20px; font-weight: 800; color: var(--txt); padding-top: 4px; border-top: 1px solid var(--bdr); }
+  .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.82); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 999; }
+  .modal-bg.open { display: flex; }
+  .modal { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; background: var(--card); border: 1px solid var(--bdr); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="row">
+      <button class="btn warn" id="btnShiftBadge">Shift: Checking...</button>
+      <input id="scanInput" placeholder="🔫 Scan UPC / SKU or search..." style="width:220px" />
+      <select id="taxSelect"></select>
+      <select id="fxSelect" style="width:88px"></select>
+      <button class="btn" id="btnFxOverride" title="Lock manual FX rate">FX</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnCustomer">👤 Customer / Resale</button>
+      <button class="btn" id="btnReturns">↩ Returns</button>
+      <button class="btn" id="btnNoSale">💵 Drawer</button>
+      <button class="btn bad" id="btnVoidCart">🗑 Void</button>
+    </div>
+  </header>
+
+  <div class="pos-main">
+    <section class="catalog">
+      <div class="row" id="catFilters"></div>
+      <div class="grid" id="itemGrid"></div>
+    </section>
+
+    <aside class="ticket">
+      <div class="ticket-head">
+        <div>
+          <strong id="ticketCust">Walk-In Customer</strong>
+          <div id="ticketFlags" style="font-size:11px;color:var(--mut)">Standard Tax</div>
+        </div>
+        <button class="btn" id="btnRecoverWal" style="display:none;padding:4px 8px;font-size:11px">⚡ Recover WAL</button>
+      </div>
+      <div class="cart-lines" id="cartLines"></div>
+      <div class="ticket-foot">
+        <div class="row">
+          <input id="discInput" placeholder="Discount ($ or 10%)" style="flex:1" />
+          <label style="font-size:11px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkResale" /> Resale Exempt</label>
+          <label style="font-size:11px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkMktTax" /> Mkt Tax</label>
+        </div>
+        <div class="tot-row"><span>Subtotal</span><span id="lblSub">$0.00</span></div>
+        <div class="tot-row"><span>Discounts</span><span id="lblDisc">-$0.00</span></div>
+        <div class="tot-row"><span id="lblTaxName">Tax</span><span id="lblTax">$0.00</span></div>
+        <div class="tot-row grand"><span>TOTAL</span><span id="lblTotal">$0.00</span></div>
+        <div class="tot-row" id="fxRow" style="display:none;color:var(--acc)"><span>FX Due</span><span id="lblFxTotal"></span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-top:4px">
+          <button class="btn ok" id="btnPayCash">💵 Cash</button>
+          <button class="btn pri" id="btnPayCard">💳 Card</button>
+          <button class="btn" id="btnPaySplit">🔀 Split / Credit</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Customer CRM & Resale Modal -->
+  <div class="modal-bg" id="custModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>👤 Customer CRM &amp; Tax-Exempt Resale</strong><button class="btn" data-close="custModal">✕</button></div>
+      <div id="custList" style="max-height:170px;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
+      <hr style="border-color:var(--bdr)" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <input id="cName" placeholder="Full Name / Business" />
+        <input id="cPhone" placeholder="Phone / Email" />
+        <input id="cResale" placeholder="Resale Tax-Exempt ID (optional)" />
+        <input id="cCredit" placeholder="Store Credit ($)" value="0.00" />
+      </div>
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn" id="btnWalkIn">Clear to Walk-In</button>
+        <button class="btn pri" id="btnSaveCust">Save &amp; Attach</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Split Tender & Card Terminal Modal -->
+  <div class="modal-bg" id="payModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>💳 Tender &amp; Split Checkout</strong><button class="btn" data-close="payModal">✕</button></div>
+      <div style="font-size:18px;font-weight:800">Remaining Due: <span id="payRemaining" style="color:var(--ok)">$0.00</span></div>
+      <div id="tenderList" style="font-size:12px;color:var(--mut)">No tenders applied yet.</div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:8px">
+        <input id="tenderAmt" placeholder="Amount ($)" />
+        <button class="btn ok" id="btnAddCashTender">+ Cash Tender</button>
+      </div>
+      <div class="row">
+        <button class="btn pri" id="btnChargeCard" style="flex:1">💳 Send Remaining to Card Terminal</button>
+        <button class="btn" id="btnUseCredit">🎟 Use Store Credit</button>
+      </div>
+      <div id="payStatus" style="font-size:12px;color:var(--warn)"></div>
+      <button class="btn ok" id="btnFinalizeSale" disabled style="padding:11px;font-size:14px">✅ Complete Sale &amp; Print Receipt</button>
+    </div>
+  </div>
+
+  <!-- Returns & Store Credit Voucher Modal -->
+  <div class="modal-bg" id="retModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>↩ Receipt Return &amp; Restock Router</strong><button class="btn" data-close="retModal">✕</button></div>
+      <div class="row">
+        <input id="retSearch" placeholder="Scan QR or enter Receipt ID (e.g. RCP-...)" style="flex:1" />
+        <button class="btn pri" id="btnFindReceipt">Find</button>
+      </div>
+      <div id="retDetails" style="font-size:12px;color:var(--mut)">Enter receipt ID or select from recent receipts below.</div>
+      <div id="recentReceipts" style="max-height:130px;overflow-y:auto;display:flex;flex-direction:column;gap:5px"></div>
+      <div class="row">
+        <select id="retCondition" style="flex:1"><option value="restock">Restock back to Original Tote</option><option value="damaged">Damaged / Write-Off (Do Not Restock)</option></select>
+        <select id="retMethod" style="flex:1"><option value="store_credit">Issue Store Credit Voucher</option><option value="cash">Cash Refund</option><option value="card">Card Reversal Token</option></select>
+      </div>
+      <button class="btn warn" id="btnProcessReturn" disabled>Process Selected Return</button>
+    </div>
+  </div>
+  <script type="module">
+import { loadTaxAndFxConfig, refreshLiveFxRates, computeCartTotals } from './pos_tax.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+
+const state = {
+  items: [], containers: [], racks: [], zones: [], customers: [], openShift: null,
+  session: { role: 'owner', name: 'Owner', userId: 'usr_owner' },
+  taxProfiles: [], activeTaxId: '', fxMicros: {}, fxCurrency: 'USD', fxOverrideMicros: null,
+  catFilter: 'ALL', cart: [], customer: null,
+  tenders: [], lastTotals: null, selectedReceipt: null
+};
+
+async function initPos() {
+  const [items, containers, racks, zones, customers, shifts, sess, taxCfg] = await Promise.all([
+    WebOS.vfs.all('items'), WebOS.vfs.all('containers'), WebOS.vfs.all('racks'), WebOS.vfs.all('zones'),
+    WebOS.vfs.all('customers'), WebOS.vfs.all('shifts'),
+    WebOS.license.session().catch(() => ({ role: 'owner', name: 'Owner' })),
+    loadTaxAndFxConfig()
+  ]);
+  state.items = items; state.containers = containers; state.racks = racks; state.zones = zones;
+  state.customers = customers; state.session = sess || state.session;
+  state.openShift = shifts.find((s) => s.status === 'open') || null;
+  state.taxProfiles = taxCfg.profiles;
+  state.activeTaxId = state.activeTaxId || taxCfg.activeProfileId;
+  state.fxMicros = taxCfg.fxMicros;
+
+  $('taxSelect').innerHTML = state.taxProfiles.map((p) => `<option value="${esc(p.id)}" ${p.id === state.activeTaxId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  $('fxSelect').innerHTML = Object.keys(state.fxMicros).map((c) => `<option value="${esc(c)}" ${c === state.fxCurrency ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  $('btnShiftBadge').textContent = state.openShift ? `Shift: ${state.openShift.cashier_name || 'Open'}` : '⚠ No Open Shift (Click)';
+  $('btnShiftBadge').className = `btn ${state.openShift ? 'ok' : 'warn'}`;
+
+  const wal = await WebOS.doctor.recoverCartWAL();
+  if (wal?.cart?.lines?.length && !state.cart.length) {
+    $('btnRecoverWal').style.display = 'inline-block';
+    $('btnRecoverWal').onclick = () => { state.cart = wal.cart.lines; $('btnRecoverWal').style.display = 'none'; renderCart(); };
+  }
+  renderCatalog();
+  renderCart();
+}
+
+function getLocationLabel(containerId) {
+  const c = state.containers.find((x) => x.id === containerId);
+  if (!c) return 'Floor';
+  const r = state.racks.find((x) => x.id === c.rack_id);
+  const z = state.zones.find((x) => x.id === (r?.zone_id || c.zone_id));
+  return [z?.code || z?.name, c.name].filter(Boolean).join(' › ');
+}
+
+function renderCatalog() {
+  const cats = ['ALL', ...new Set(state.items.map((i) => i.category || 'General'))];
+  $('catFilters').innerHTML = cats.map((c) => `<button class="btn ${state.catFilter === c ? 'pri' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+  $('catFilters').querySelectorAll('[data-cat]').forEach((b) => b.onclick = () => { state.catFilter = b.dataset.cat; renderCatalog(); });
+
+  const q = $('scanInput').value.trim().toLowerCase();
+  const visible = state.items.filter((i) =>
+    (state.catFilter === 'ALL' || (i.category || 'General') === state.catFilter) &&
+    (!q || `${i.name} ${i.sku} ${i.upc}`.toLowerCase().includes(q))
+  );
+
+  $('itemGrid').innerHTML = visible.map((it) => `
+    <button class="tile ${(it.qty || 0) <= 0 ? 'oos' : ''}" data-add="${esc(it.id)}">
+      <div>
+        <div style="font-weight:700">${esc(it.name)}</div>
+        <div class="meta">${esc(it.sku || it.id)} · ${esc(getLocationLabel(it.container_id))}</div>
+      </div>
+      <div class="row" style="justify-content:space-between;width:100%">
+        <span class="price">${esc(money.format(it.retail_price_cents || 0))}</span>
+        <span class="meta">Qty: ${it.qty || 0}</span>
+      </div>
+    </button>`).join('') || '<div style="color:var(--mut)">No inventory items found. Add items in Inventory or load Demo Store.</div>';
+
+  $('itemGrid').querySelectorAll('[data-add]').forEach((b) => b.onclick = () => addToCart(b.dataset.add));
+}
+
+async function addToCart(itemId) {
+  const it = state.items.find((x) => x.id === itemId);
+  if (!it) return;
+  if ((it.qty || 0) <= 0) return WebOS.notify('Out of Stock', `${it.name} has 0 units available.`, 'warn');
+  const existing = state.cart.find((l) => l.item_id === it.id);
+  if (existing) {
+    if (existing.qty + 1 > it.qty) return WebOS.notify('Stock Limit', `Only ${it.qty} in ${getLocationLabel(it.container_id)}.`, 'warn');
+    existing.qty += 1;
+  } else {
+    state.cart.push({ item_id: it.id, sku: it.sku, name: it.name, container_id: it.container_id, qty: 1, unit_price_cents: it.retail_price_cents || 0, tax_class: it.tax_class || 'standard', discount_cents: 0 });
+  }
+  WebOS.playSound('scan');
+  await saveWalAndRender();
+  WebOS.hal.poleDisplay(it.name, money.format(it.retail_price_cents || 0));
+}
+
+async function saveWalAndRender() {
+  renderCart();
+  await WebOS.doctor.saveCartWAL({ lines: state.cart, customerId: state.customer?.id || null });
+}
+
+function parseOrderDiscount() {
+  const raw = $('discInput').value.trim();
+  if (!raw) return { pct: 0, cents: 0 };
+  if (raw.endsWith('%')) return { pct: Math.max(0, Math.min(100, parseFloat(raw) || 0)), cents: 0 };
+  return { pct: 0, cents: Math.max(0, money.dollarsToCents(raw)) };
+}
+
+function renderCart() {
+  const profile = state.taxProfiles.find((p) => p.id === state.activeTaxId) || state.taxProfiles[0];
+  const disc = parseOrderDiscount();
+  const rateMicros = state.fxOverrideMicros || state.fxMicros[state.fxCurrency] || 1000000;
+  const totals = computeCartTotals({
+    lines: state.cart,
+    orderDiscountPct: disc.pct,
+    orderDiscountCents: disc.cents,
+    profile,
+    taxExemptResale: $('chkResale').checked,
+    marketplaceRemitted: $('chkMktTax').checked,
+    fxCurrency: state.fxCurrency,
+    fxRateMicros: rateMicros
+  });
+  state.lastTotals = totals;
+
+  $('cartLines').innerHTML = totals.lines.map((l, idx) => `
+    <div class="cart-line">
+      <div><strong>${esc(l.name)}</strong><div style="font-size:11px;color:var(--mut)">${esc(money.format(l.unit_price_cents))} × ${l.qty} = ${esc(money.format(l.line_total_cents))}</div></div>
+      <div class="row">
+        <button class="btn" style="padding:4px 8px" data-q="-1" data-i="${idx}">-</button>
+        <strong>${l.qty}</strong>
+        <button class="btn" style="padding:4px 8px" data-q="1" data-i="${idx}">+</button>
+        <button class="btn bad" style="padding:4px 8px" data-rm="${idx}">✕</button>
+      </div>
+    </div>`).join('') || '<div style="color:var(--mut);padding:18px;text-align:center">Scan barcode or tap item tile to begin sale.</div>';
+
+  $('cartLines').querySelectorAll('[data-q]').forEach((b) => b.onclick = async () => {
+    const l = state.cart[Number(b.dataset.i)];
+    if (!l) return;
+    const next = l.qty + Number(b.dataset.q);
+    if (next <= 0) state.cart.splice(Number(b.dataset.i), 1);
+    else l.qty = next;
+    await saveWalAndRender();
+  });
+  $('cartLines').querySelectorAll('[data-rm]').forEach((b) => b.onclick = async () => { state.cart.splice(Number(b.dataset.rm), 1); await saveWalAndRender(); });
+
+  $('lblSub').textContent = money.format(totals.subtotal_cents);
+  $('lblDisc').textContent = `-${money.format(totals.discount_cents)}`;
+  $('lblTaxName').textContent = totals.marketplace_remitted ? 'Tax (Mkt Remitted)' : (totals.tax_exempt_resale ? 'Tax (Resale Exempt)' : `Tax (${profile?.name || ''})`);
+  $('lblTax').textContent = money.format(totals.tax_cents);
+  $('lblTotal').textContent = money.format(totals.total_cents);
+
+  if (state.fxCurrency !== 'USD') {
+    $('fxRow').style.display = 'flex';
+    $('lblFxTotal').textContent = `${money.format(totals.fx_total_cents, state.fxCurrency)} @ ${(rateMicros / 1000000).toFixed(4)}`;
+  } else $('fxRow').style.display = 'none';
+}
+
+async function requireManagerPin(actionLabel) {
+  if (state.session?.role === 'owner') return true;
+  const pin = prompt(`Manager PIN required for: ${actionLabel}`);
+  if (!pin) return false;
+  const res = await WebOS.license.verifyPin(pin, 'owner');
+  if (!res.ok) { WebOS.playSound('error'); alert(res.error || 'Override denied'); return false; }
+  return true;
+}
+
+async function ensureOpenShift() {
+  if (state.openShift) return state.openShift;
+  if (!confirm('No cashier shift is open. Open Shift Control now?')) return null;
+  WebOS.wm.open('com.omnivault.shift_control');
+  return null;
+}
+
+async function finalizeSale(tenders) {
+  const shift = await ensureOpenShift();
+  if (!shift) return;
+  const t = state.lastTotals;
+  const receiptId = `RCP-${Date.now().toString().slice(-8)}`;
+  const receipt = await WebOS.vfs.recordReceipt({
+    id: receiptId,
+    type: 'sale',
+    shift_id: shift.id,
+    business_date: shift.business_date,
+    cashier_id: state.session.userId || 'usr_owner',
+    customer_id: state.customer?.id || null,
+    resale_cert_id: state.customer?.resale_cert_id || null,
+    lines: t.lines,
+    subtotal_cents: t.subtotal_cents,
+    discount_cents: t.discount_cents,
+    tax_cents: t.tax_cents,
+    total_cents: t.total_cents,
+    fx_currency: t.fx_currency,
+    fx_rate_micros: t.fx_rate_micros,
+    fx_total_cents: t.fx_total_cents,
+    tenders
+  });
+
+  for (const l of t.lines) {
+    await WebOS.vfs.applyStockDelta({ item_id: l.item_id, delta_qty: -l.qty, reason: 'pos_sale', ref_id: receipt.id, actor_id: state.session.userId || 'cashier' });
+  }
+  const hasCash = tenders.some((x) => x.method === 'cash');
+  if (hasCash) await WebOS.hal.kickDrawer(0);
+
+  await WebOS.hal.print({
+    header: `OMNIVAULT RECEIPT #${receipt.id}`,
+    lines: [
+      ...t.lines.map((l) => `${l.qty}x ${l.name.slice(0, 18)}  ${money.format(l.line_total_cents)}`),
+      `SUBTOTAL: ${money.format(t.subtotal_cents)}`,
+      `TAX:      ${money.format(t.tax_cents)}`,
+      `TOTAL:    ${money.format(t.total_cents)}`,
+      ...tenders.map((td) => `PAID ${td.method.toUpperCase()}: ${money.format(td.amount_cents)} ${td.last4 ? '••••' + td.last4 : ''}`),
+      `QR:${receipt.id}`,
+      `HASH:${receipt.sha256_hash.slice(0, 20)}`
+    ],
+    footer: 'Keep receipt for 1-tap returns'
+  });
+
+  WebOS.playSound('sale');
+  WebOS.hal.poleDisplay('THANK YOU!', money.format(t.total_cents));
+  state.cart = []; state.tenders = [];
+  await WebOS.doctor.clearCartWAL();
+  $('payModal').classList.remove('open');
+  await WebOS.events.emit(WebOS.EVENTS.SALE_COMPLETED, { receipt_id: receipt.id, total_cents: t.total_cents });
+  await initPos();
+}
+
+$('btnPayCash').onclick = async () => {
+  if (!state.cart.length) return;
+  if (!(await ensureOpenShift())) return;
+  await finalizeSale([{ method: 'cash', amount_cents: state.lastTotals.total_cents }]);
+};
+
+$('btnPayCard').onclick = async () => {
+  if (!state.cart.length) return;
+  if (!(await ensureOpenShift())) return;
+  const due = state.lastTotals.total_cents;
+  const res = await WebOS.hal.charge({ amount_cents: due, currency: state.fxCurrency, invoice_id: `INV_${Date.now()}`, allow_partial: true });
+  if (res.status === 'approved') return finalizeSale([{ method: 'card', amount_cents: res.approved_cents, payment_intent_id: res.payment_intent_id, card_brand: res.card_brand, last4: res.last4, auth_code: res.auth_code }]);
+  if (res.status === 'partial') {
+    state.tenders = [{ method: 'card', amount_cents: res.approved_cents, payment_intent_id: res.payment_intent_id, card_brand: res.card_brand, last4: res.last4, auth_code: res.auth_code }];
+    openSplitModal(`Partial Card Approval (${money.format(res.approved_cents)}). Collect remaining balance:`);
+    return;
+  }
+  WebOS.playSound('error');
+  WebOS.notify('Terminal Declined', res.reason || res.status, 'error');
+};
+
+function openSplitModal(note = '') {
+  if (!state.cart.length) return;
+  $('payStatus').textContent = note;
+  $('payModal').classList.add('open');
+  refreshSplitModal();
+}
+
+function refreshSplitModal() {
+  const paid = state.tenders.reduce((s, t) => s + t.amount_cents, 0);
+  const rem = Math.max(0, (state.lastTotals?.total_cents || 0) - paid);
+  $('payRemaining').textContent = money.format(rem);
+  $('tenderAmt').value = (rem / 100).toFixed(2);
+  $('tenderList').innerHTML = state.tenders.map((t) => `<div>• ${esc(t.method.toUpperCase())}: ${esc(money.format(t.amount_cents))} ${esc(t.last4 ? '••••' + t.last4 : '')}</div>`).join('') || 'No tenders applied yet.';
+  $('btnFinalizeSale').disabled = rem > 0;
+}
+
+$('btnPaySplit').onclick = () => { state.tenders = []; openSplitModal(); };
+$('btnAddCashTender').onclick = () => {
+  const c = money.dollarsToCents($('tenderAmt').value);
+  if (c <= 0) return;
+  state.tenders.push({ method: 'cash', amount_cents: c });
+  refreshSplitModal();
+};
+$('btnChargeCard').onclick = async () => {
+  const paid = state.tenders.reduce((s, t) => s + t.amount_cents, 0);
+  const rem = Math.max(0, state.lastTotals.total_cents - paid);
+  if (rem <= 0) return;
+  $('payStatus').textContent = 'Waiting for Card Terminal...';
+  const res = await WebOS.hal.charge({ amount_cents: rem, currency: state.fxCurrency, invoice_id: `SPLIT_${Date.now()}`, allow_partial: true });
+  if (res.status === 'approved' || res.status === 'partial') {
+    state.tenders.push({ method: 'card', amount_cents: res.approved_cents, payment_intent_id: res.payment_intent_id, card_brand: res.card_brand, last4: res.last4, auth_code: res.auth_code });
+    $('payStatus').textContent = `Card ${res.status}: ${money.format(res.approved_cents)}`;
+  } else $('payStatus').textContent = `Card failed: ${res.reason || res.status}`;
+  refreshSplitModal();
+};
+$('btnUseCredit').onclick = async () => {
+  const avail = state.customer?.store_credit_cents || 0;
+  if (avail <= 0) return alert('Attach a Customer with Store Credit first.');
+  const paid = state.tenders.reduce((s, t) => s + t.amount_cents, 0);
+  const rem = Math.max(0, state.lastTotals.total_cents - paid);
+  const use = Math.min(avail, rem);
+  if (use > 0) { state.tenders.push({ method: 'store_credit', amount_cents: use }); state.customer.store_credit_cents -= use; await WebOS.vfs.put('customers', state.customer); }
+  refreshSplitModal();
+};
+$('btnFinalizeSale').onclick = () => finalizeSale(state.tenders);
+
+$('btnCustomer').onclick = () => {
+  $('custList').innerHTML = state.customers.map((c) => `<button class="btn" style="text-align:left" data-cid="${esc(c.id)}">${esc(c.name)} · Credit: ${esc(money.format(c.store_credit_cents || 0))} ${c.resale_cert_id ? `· Resale: ${esc(c.resale_cert_id)}` : ''}</button>`).join('');
+  $('custList').querySelectorAll('[data-cid]').forEach((b) => b.onclick = () => {
+    state.customer = state.customers.find((c) => c.id === b.dataset.cid);
+    $('ticketCust').textContent = state.customer.name;
+    if (state.customer.resale_cert_id) $('chkResale').checked = true;
+    $('custModal').classList.remove('open');
+    renderCart();
+  });
+  $('custModal').classList.add('open');
+};
+$('btnWalkIn').onclick = () => { state.customer = null; $('ticketCust').textContent = 'Walk-In Customer'; $('chkResale').checked = false; $('custModal').classList.remove('open'); renderCart(); };
+$('btnSaveCust').onclick = async () => {
+  const rec = { id: `cus_${Date.now()}`, name: $('cName').value.trim() || 'Customer', phone: $('cPhone').value.trim(), resale_cert_id: $('cResale').value.trim(), store_credit_cents: money.dollarsToCents($('cCredit').value) };
+  await WebOS.vfs.put('customers', rec);
+  state.customers.push(rec); state.customer = rec; $('ticketCust').textContent = rec.name;
+  if (rec.resale_cert_id) $('chkResale').checked = true;
+  $('custModal').classList.remove('open'); renderCart();
+};
+
+$('btnReturns').onclick = async () => {
+  const all = (await WebOS.vfs.all('receipts')).filter((r) => r.type !== 'return').slice(-8).reverse();
+  $('recentReceipts').innerHTML = all.map((r) => `<button class="btn" style="text-align:left" data-rid="${esc(r.id)}">${esc(r.id)} · ${esc(money.format(r.total_cents))} · ${new Date(r.ts).toLocaleTimeString()}</button>`).join('');
+  $('recentReceipts').querySelectorAll('[data-rid]').forEach((b) => b.onclick = () => loadReturnReceipt(b.dataset.rid));
+  $('retModal').classList.add('open');
+};
+async function loadReturnReceipt(id) {
+  const r = await WebOS.vfs.get('receipts', id.trim());
+  if (!r) { $('retDetails').textContent = `Receipt not found: ${id}`; $('btnProcessReturn').disabled = true; return; }
+  state.selectedReceipt = r;
+  $('retDetails').innerHTML = `<strong>${esc(r.id)}</strong> (${esc(money.format(r.total_cents))})<br>` +
+    (r.lines || []).map((l, i) => `<label style="display:block;margin-top:4px"><input type="checkbox" class="ret-chk" data-i="${i}" checked /> ${l.qty}× ${esc(l.name)} (${esc(money.format(l.line_total_cents))})</label>`).join('');
+  $('btnProcessReturn').disabled = false;
+}
+$('btnFindReceipt').onclick = () => loadReturnReceipt($('retSearch').value);
+$('btnProcessReturn').onclick = async () => {
+  if (!(await requireManagerPin('Process Return / Refund'))) return;
+  const r = state.selectedReceipt; if (!r) return;
+  const chosen = [...document.querySelectorAll('.ret-chk:checked')].map((c) => r.lines[Number(c.dataset.i)]).filter(Boolean);
+  if (!chosen.length) return;
+  const refundCents = chosen.reduce((s, l) => s + (l.line_total_cents || 0), 0);
+  const restock = $('retCondition').value === 'restock';
+  const method = $('retMethod').value;
+  for (const l of chosen) {
+    if (restock) await WebOS.vfs.applyStockDelta({ item_id: l.item_id, delta_qty: l.qty, reason: 'pos_return_restock', ref_id: r.id });
+    else await WebOS.vfs.audit({ entity: 'items', entity_id: l.item_id, action: 'damaged_return_writeoff', after: { qty: l.qty, receipt: r.id } });
+  }
+  if (method === 'store_credit' && r.customer_id) {
+    const cus = await WebOS.vfs.get('customers', r.customer_id);
+    if (cus) { cus.store_credit_cents = (cus.store_credit_cents || 0) + refundCents; await WebOS.vfs.put('customers', cus); }
+  } else if (method === 'cash') await WebOS.hal.kickDrawer(0);
+  await WebOS.vfs.recordReceipt({ id: `RET-${Date.now().toString().slice(-8)}`, type: 'return', orig_receipt_id: r.id, shift_id: state.openShift?.id || null, business_date: new Date().toISOString().slice(0, 10), lines: chosen, total_cents: -refundCents, tenders: [{ method, amount_cents: -refundCents }] });
+  $('retModal').classList.remove('open');
+  WebOS.playSound('chime');
+  WebOS.notify('Return Processed', `Refund ${money.format(refundCents)} (${restock ? 'Restocked' : 'Damaged Write-Off'}).`, 'info');
+  await initPos();
+};
+
+$('btnNoSale').onclick = async () => { if (await requireManagerPin('No-Sale Drawer Kick')) { await WebOS.hal.kickDrawer(0); WebOS.playSound('drawer'); } };
+$('btnVoidCart').onclick = async () => { if (state.cart.length && await requireManagerPin('Void Active Basket')) { state.cart = []; await WebOS.doctor.clearCartWAL(); renderCart(); } };
+$('btnShiftBadge').onclick = () => WebOS.wm.open('com.omnivault.shift_control');
+$('taxSelect').onchange = (e) => { state.activeTaxId = e.target.value; renderCart(); };
+$('fxSelect').onchange = (e) => { state.fxCurrency = e.target.value; state.fxOverrideMicros = null; renderCart(); };
+$('btnFxOverride').onclick = async () => {
+  await refreshLiveFxRates('USD');
+  const cur = ((state.fxOverrideMicros || state.fxMicros[state.fxCurrency] || 1000000) / 1000000).toFixed(4);
+  const val = prompt(`Manual FX rate for ${state.fxCurrency} (1 USD = ?):`, cur);
+  if (val && parseFloat(val) > 0) { state.fxOverrideMicros = Math.round(parseFloat(val) * 1000000); renderCart(); }
+};
+$('discInput').oninput = renderCart;
+$('chkResale').onchange = async (e) => { if (e.target.checked && !(await requireManagerPin('Resale Tax Exemption'))) { e.target.checked = false; } renderCart(); };
+$('chkMktTax').onchange = renderCart;
+$('scanInput').oninput = renderCatalog;
+$('scanInput').onkeydown = (e) => {
+  if (e.key !== 'Enter') return;
+  const q = e.target.value.trim().toLowerCase();
+  const hit = state.items.find((i) => i.upc?.toLowerCase() === q || i.sku?.toLowerCase() === q);
+  if (hit) { addToCart(hit.id); e.target.value = ''; renderCatalog(); }
+};
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => $(b.dataset.close).classList.remove('open'));
+WebOS.events.on(WebOS.EVENTS.BARCODE_SCANNED, (d) => {
+  const hit = state.items.find((i) => i.upc === d?.code || i.sku === d?.code);
+  if (hit) addToCart(hit.id);
+});
+WebOS.events.on(WebOS.EVENTS.SHIFT_CLOSED, initPos);
+try { window.parent.addEventListener('os:vfs-change', initPos); } catch {}
+
+initPos();
+</script>
+</body>
+</html>

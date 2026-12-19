@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090e1a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>OmniVault Web OS — Inventory, Valuation &amp; Enterprise POS</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles/os_shell.css" />
+</head>
+<body>
+  <div id="os-shell">
+    <div style="display:flex;align-items:center;justify-content:center;height:100vh;color:#94a3b8;font-family:system-ui,sans-serif">
+      Booting OmniVault Web OS Kernel...
+    </div>
+  </div>
+
+  <script type="module">
+    import { vfs } from './kernel/vfs.js';
+    import { audioSynth } from './kernel/audio_synth.js';
+    import { licenseMgr } from './kernel/license_mgr.js';
+    import { halBridge } from './kernel/hal_bridge.js';
+    import { netBridge } from './kernel/net_bridge.js';
+    import { sysDoctor } from './kernel/sys_doctor.js';
+    import { pkgManager } from './kernel/pkg_manager.js';
+    import { portableCompiler } from './kernel/portable_compiler.js';
+    import { wm } from './kernel/wm.js';
+    import { shellModals } from './kernel/shell_modals.js';
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    async function bootOmniVault() {
+      const kernel = {
+        os: 'omnivault',
+        vfs,
+        audio: audioSynth,
+        license: licenseMgr,
+        hal: halBridge,
+        net: netBridge,
+        doctor: sysDoctor,
+        pkg: pkgManager,
+        compiler: portableCompiler,
+        wm,
+        modals: shellModals
+      };
+
+      await vfs.init();
+      audioSynth.init(vfs);
+      await licenseMgr.init(kernel);
+      await halBridge.init(kernel);
+      await netBridge.init(kernel);
+      await sysDoctor.init(kernel);
+      await pkgManager.init(kernel);
+      shellModals.init(kernel);
+      wm.mountShell(kernel);
+
+      window.OmniVaultKernel = kernel;
+      await shellModals.checkFirstRun();
+    }
+
+    bootOmniVault().catch((err) => {
+      const el = document.getElementById('os-shell');
+      el.innerHTML = `<div style="padding:24px;font-family:system-ui;color:#f87171">
+        <h2>OmniVault Boot Error</h2>
+        <p style="margin-top:8px;color:#cbd5e1">${String(err?.message || err).replace(/</g, '&lt;')}</p>
+        <p style="margin-top:8px;font-size:13px;color:#94a3b8">Note: ES Modules require HTTP/HTTPS hosting (GitHub Pages or local dev server).</p>
+      </div>`;
+    });
+  </script>
+</body>
+</html>

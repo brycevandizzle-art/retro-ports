@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault .wospkg v2 Compiler &amp; SHA-256 Signer</title>
+<style>
+  body { background: #0b1120; color: #f1f5f9; font-family: system-ui, sans-serif; padding: 20px; max-width: 700px; margin: auto; font-size: 13px; }
+  h2 { margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { display: block; margin-top: 8px; font-size: 12px; color: #94a3b8; font-weight: 600; }
+  input, select, textarea, button { width: 100%; padding: 8px 10px; margin-top: 4px; background: #1e293b; color: #f1f5f9; border: 1px solid #2b384e; border-radius: 8px; box-sizing: border-box; font-size: 13px; }
+  .drop { border: 2px dashed #3b82f6; border-radius: 10px; padding: 26px; text-align: center; margin-top: 14px; cursor: pointer; background: #111827; }
+  .drop.hover { background: rgba(59,130,246,0.16); }
+  button { background: #3b82f6; border: none; font-weight: 700; cursor: pointer; margin-top: 14px; padding: 10px; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+</style>
+</head>
+<body>
+  <h2>📦 OmniVault .wospkg v2 Compiler &amp; SHA-256 Signer</h2>
+  <div class="grid">
+    <div><label>App Name</label><input id="appName" placeholder="e.g., SEO & Listing Studio" /></div>
+    <div><label>Package ID (Unique)</label><input id="appId" placeholder="e.g., com.omnivault.seo_studio" /></div>
+    <div><label>SemVer Version</label><input id="appVer" value="2.0.0" /></div>
+    <div><label>Category</label><input id="appCat" value="Expansion" /></div>
+    <div><label>Minimum RBAC Role</label><select id="appRole"><option value="cashier">cashier</option><option value="clerk" selected>clerk</option><option value="owner">owner</option></select></div>
+    <div><label>Icon Emoji</label><input id="appIcon" value="🏷️" /></div>
+    <div><label>Window Width (px)</label><input id="winW" value="900" /></div>
+    <div><label>Window Height (px)</label><input id="winH" value="620" /></div>
+  </div>
+
+  <div class="drop" id="dropZone">Drag &amp; Drop single-file .HTML module here (or click to browse)</div>
+  <input type="file" id="fileInput" accept=".html,.htm" hidden />
+  <button id="buildBtn" disabled>🔐 Sign (SHA-256) &amp; Download .wospkg</button>
+
+  <label style="margin-top:16px">OTA Manifest Entry Snippet (paste into registry/manifest.json):</label>
+  <textarea id="manifestOut" rows="6" readonly placeholder="SHA-256 manifest snippet will appear here..."></textarea>
+
+<script>
+  let rawHtml = '', fileName = 'module';
+  const $ = (id) => document.getElementById(id);
+  const drop = $('dropZone'), input = $('fileInput'), btn = $('buildBtn');
+
+  async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function loadFile(file) {
+    if (!file) return;
+    fileName = file.name.replace(/\.[^/.]+$/, '');
+    if (!$('appName').value) $('appName').value = fileName;
+    if (!$('appId').value) $('appId').value = 'com.omnivault.' + fileName.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      rawHtml = e.target.result;
+      drop.textContent = `Loaded: ${file.name} (${Math.round(rawHtml.length / 1024)} KB)`;
+      btn.disabled = false;
+    };
+    reader.readAsText(file);
+  }
+
+  drop.onclick = () => input.click();
+  input.onchange = (e) => loadFile(e.target.files[0]);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('hover'); };
+  drop.ondragleave = () => drop.classList.remove('hover');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('hover'); loadFile(e.dataTransfer.files[0]); };
+
+  btn.onclick = async () => {
+    const hash = await sha256Hex(rawHtml);
+    const id = $('appId').value.trim();
+    const name = $('appName').value.trim() || fileName;
+    const version = $('appVer').value.trim() || '2.0.0';
+    const pkg = {
+      wospkg_format: '2.0',
+      id,
+      name,
+      icon: $('appIcon').value || '📦',
+      version,
+      category: $('appCat').value || 'Expansion',
+      minRole: $('appRole').value,
+      window: { width: +$('winW').value || 900, height: +$('winH').value || 620, resizable: true },
+      sha256: hash,
+      html: rawHtml
+    };
+
+    $('manifestOut').value = JSON.stringify({
+      id, name, icon: pkg.icon, version, category: pkg.category,
+      entry: `./apps/${fileName}.html`, minRole: pkg.minRole, window: pkg.window, sha256: hash
+    }, null, 2);
+
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(pkg)], { type: 'application/json' }));
+    a.download = `${fileName}.wospkg`;
+    a.click();
+  };
+</script>
+</body>
+</html>

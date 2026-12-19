@@ -1,0 +1,173 @@
+/* styles/os_shell.css — OmniVault Commercial Retail & Warehouse Web OS */
+
+:root, [data-theme="dark"] {
+  --bg-app: #090e1a;
+  --bg-surface: #111827;
+  --bg-elevated: #1e293b;
+  --bg-hover: #283548;
+  --border: #2b384e;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --success: #10b981;
+  --warn: #f59e0b;
+  --danger: #ef4444;
+  --shadow: 0 18px 45px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] {
+  --bg-app: #eef2f7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f8fafc;
+  --bg-hover: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --accent: #2563eb;
+  --accent-hover: #1d4ed8;
+  --success: #059669;
+  --warn: #d97706;
+  --danger: #dc2626;
+  --shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  background: var(--bg-app); color: var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+
+#os-shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
+
+/* Top Status & Quick Action Bar */
+#os-topbar {
+  height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; gap: 8px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
+  z-index: 9000;
+}
+.os-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: 0.2px; }
+.os-brand .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(59,130,246,0.16); color: var(--accent); font-weight: 600; }
+.os-bar-group { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+
+.os-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated);
+  color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.os-pill:hover { background: var(--bg-hover); }
+.os-pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.os-pill.primary:hover { background: var(--accent-hover); }
+.os-pill.warn { border-color: rgba(245,158,11,0.5); color: var(--warn); }
+.os-pill.danger { border-color: rgba(239,68,68,0.5); color: var(--danger); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; }
+.dot.off { background: var(--warn); }
+
+/* Desktop Multi-Window Workspace */
+#os-desktop {
+  position: relative; flex: 1; overflow: hidden;
+  background: radial-gradient(circle at 18% 15%, rgba(59,130,246,0.08), transparent 45%),
+              radial-gradient(circle at 82% 85%, rgba(16,185,129,0.06), transparent 45%), var(--bg-app);
+}
+
+.os-launcher-grid {
+  padding: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 14px; max-width: 980px;
+}
+.os-app-card {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 12px;
+  background: var(--bg-surface); border: 1px solid var(--border); cursor: pointer; text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease; color: var(--text);
+}
+.os-app-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.os-app-card .ico { font-size: 28px; }
+.os-app-card .title { font-weight: 700; font-size: 14px; }
+.os-app-card .sub { font-size: 12px; color: var(--text-muted); }
+
+/* Window Chrome (>=768px) */
+.os-window {
+  display: flex; flex-direction: column; background: var(--bg-surface);
+  border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.os-window[data-focused="true"] { border-color: var(--accent); }
+.os-win-bar {
+  height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+  padding: 0 10px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
+  cursor: grab; user-select: none;
+}
+.os-win-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-win-btns { display: flex; gap: 5px; }
+.os-win-btns button {
+  width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg-surface); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 700;
+}
+.os-win-btns button:hover { background: var(--bg-hover); }
+.os-win-btns button.close:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.os-win-body { flex: 1; position: relative; background: var(--bg-surface); }
+.os-win-body iframe { width: 100%; height: 100%; border: none; display: block; background: transparent; }
+.os-win-resize {
+  position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, var(--text-muted) 50%); opacity: 0.45;
+}
+
+/* Bottom Dock / Mobile Nav */
+#os-dock {
+  height: 46px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px;
+  background: var(--bg-surface); border-top: 1px solid var(--border); overflow-x: auto; z-index: 9000;
+}
+.os-dock-item {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated);
+  color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.os-dock-item.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Modals (PIN Lock, Setup Wizard, SysDoctor) */
+.os-backdrop {
+  position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9990;
+}
+.os-modal {
+  width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 20px; box-shadow: var(--shadow);
+}
+.os-modal h2 { font-size: 18px; margin-bottom: 6px; }
+.os-modal p.muted { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
+.os-pin-dots { font-size: 26px; letter-spacing: 10px; text-align: center; padding: 10px; background: var(--bg-elevated); border-radius: 10px; margin-bottom: 12px; min-height: 50px; }
+.os-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.os-keypad button {
+  height: 54px; font-size: 18px; font-weight: 700; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); cursor: pointer;
+}
+.os-keypad button:hover { background: var(--bg-hover); }
+.os-preset-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 12px 0; }
+.os-preset-btn {
+  padding: 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated);
+  color: var(--text); text-align: left; cursor: pointer;
+}
+.os-preset-btn.selected { border-color: var(--accent); background: rgba(59,130,246,0.14); }
+.os-field { width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); margin: 6px 0 12px; }
+
+#os-toasts { position: fixed; right: 14px; top: 58px; display: flex; flex-direction: column; gap: 8px; z-index: 9999; max-width: 320px; }
+.os-toast { background: var(--bg-surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); padding: 10px 12px; border-radius: 8px; box-shadow: var(--shadow); font-size: 13px; }
+.os-toast.warn { border-left-color: var(--warn); }
+.os-toast.error { border-left-color: var(--danger); }
+
+/* Mobile Phone Auto-Collapse (<768px) */
+@media (max-width: 767px) {
+  .os-hide-mobile { display: none !important; }
+  .os-window {
+    position: fixed !important; left: 0 !important; top: 48px !important;
+    width: 100% !important; height: calc(100% - 110px) !important;
+    border-radius: 0 !important; border-left: none !important; border-right: none !important;
+  }
+  .os-window:not([data-focused="true"]) { display: none !important; }
+  .os-win-btns .hide-mob, .os-win-resize { display: none !important; }
+  #os-dock { height: 62px; justify-content: space-around; padding: 6px; }
+  .os-dock-item { flex: 1; justify-content: center; height: 46px; font-size: 12px; }
+  .os-launcher-grid { grid-template-columns: repeat(2, 1fr); padding: 14px; }
+}

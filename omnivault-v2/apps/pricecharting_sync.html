@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault PriceCharting Valuation Sync</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:14px; font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:13px; margin-bottom:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:600; cursor:pointer; font-size:12px; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:rgba(16,185,129,0.18); border-color:var(--ok); color:#6ee7b7; }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:6px 8px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px; }
+  th, td { border-bottom:1px solid var(--bdr); padding:8px 6px; text-align:left; }
+  th { color:var(--mut); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+  <section class="card">
+    <div class="row">
+      <div><strong>📈 PriceCharting Market Valuation Sync</strong><div style="font-size:12px;color:var(--mut)" id="statusLbl">Ready. PriceCharting API values map natively in integer cents.</div></div>
+      <div class="row">
+        <button class="btn" id="btnApiKey">🔑 Set API Token</button>
+        <select id="condTier">
+          <option value="loose-price">Condition: Loose</option>
+          <option value="cib-price">Condition: Complete (CIB)</option>
+          <option value="new-price">Condition: Sealed / New</option>
+          <option value="graded-price">Condition: Graded</option>
+        </select>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px"><input type="checkbox" id="chkSyncRetail" /> Update POS Retail Too</label>
+        <button class="btn pri" id="btnSyncAll">↻ Sync All Items</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Item / SKU</th><th>UPC / PC-ID</th><th class="num">Current Ins.</th><th class="num">POS Retail</th><th>History</th><th>Manual / Sync</th></tr></thead>
+      <tbody id="pcBody"></tbody>
+    </table>
+  </section>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  const money = WebOS.money;
+  let items = [];
+
+  async function load() {
+    items = await WebOS.vfs.all('items');
+    render();
+  }
+
+  function render() {
+    $('pcBody').innerHTML = items.map((it) => {
+      const pcId = it.external_ids?.pricecharting_id || '';
+      const hist = it.valuation_history || [];
+      const last = hist[hist.length - 1];
+      return `<tr>
+        <td><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--mut)">${esc(it.sku || it.id)}</div></td>
+        <td><input data-pc="${esc(it.id)}" value="${esc(pcId)}" placeholder="PC ID or UPC: ${esc(it.upc || 'none')}" style="width:155px" /></td>
+        <td class="num">${esc(money.format(it.est_resale_cents || 0))}</td>
+        <td class="num">${esc(money.format(it.retail_price_cents || 0))}</td>
+        <td style="font-size:11px;color:var(--mut)">${last ? `${esc(money.format(last.market_cents))} (${new Date(last.ts).toLocaleDateString()})` : 'No snapshots'}</td>
+        <td><div class="row" style="justify-content:flex-start">
+          <button class="btn ok" data-sync="${esc(it.id)}">Sync</button>
+          <button class="btn" data-man="${esc(it.id)}">Edit $</button>
+        </div></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="6" style="color:var(--mut)">No inventory items found.</td></tr>';
+
+    document.querySelectorAll('[data-sync]').forEach((b) => b.onclick = () => syncOne(b.dataset.sync));
+    document.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => manualUpdate(b.dataset.man));
+  }
+
+  async function applyValuation(it, cents, source, cond) {
+    if (!Number.isInteger(cents) || cents <= 0) return;
+    it.est_resale_cents = cents;
+    if ($('chkSyncRetail').checked) it.retail_price_cents = cents;
+    it.valuation_history = [...(it.valuation_history || []), { ts: Date.now(), source, condition: cond, market_cents: cents }].slice(-30);
+    it.updated_at = Date.now();
+    await WebOS.vfs.put('items', it);
+  }
+
+  async function manualUpdate(id) {
+    const it = items.find((x) => x.id === id); if (!it) return;
+    const pcVal = document.querySelector(`[data-pc="${CSS.escape(id)}"]`)?.value.trim() || '';
+    it.external_ids = { ...(it.external_ids || {}), pricecharting_id: pcVal };
+    const raw = prompt(`Enter updated market valuation ($) for ${it.name}:`, ((it.est_resale_cents || 0) / 100).toFixed(2));
+    if (raw === null) return;
+    const cents = money.dollarsToCents(raw);
+    await applyValuation(it, cents, 'manual_market', $('condTier').value);
+    WebOS.playSound('chime');
+    await load();
+  }
+
+  async function syncOne(id) {
+    const it = items.find((x) => x.id === id); if (!it) return;
+    const pcVal = document.querySelector(`[data-pc="${CSS.escape(id)}"]`)?.value.trim() || '';
+    it.external_ids = { ...(it.external_ids || {}), pricecharting_id: pcVal };
+    const token = await WebOS.license.getSecret('pricecharting_api_key');
+    if (!token) { $('statusLbl').textContent = 'Set PriceCharting API token first (or use Manual Edit $).'; return; }
+
+    const param = pcVal ? `id=${encodeURIComponent(pcVal)}` : (it.upc ? `upc=${encodeURIComponent(it.upc)}` : `q=${encodeURIComponent(it.name)}`);
+    const url = `https://www.pricecharting.com/api/product?t=${encodeURIComponent(token)}&${param}`;
+    $('statusLbl').textContent = `Fetching valuation for ${it.name}...`;
+    try {
+      const res = await WebOS.net.fetch(url, { allowPublicFallback: false });
+      if (!res.ok) throw new Error(res.error || `HTTP ${res.status}`);
+      const data = JSON.parse(res.body);
+      const tier = $('condTier').value;
+      const cents = parseInt(data[tier] || data['loose-price'] || 0, 10);
+      if (cents > 0) {
+        await applyValuation(it, cents, 'pricecharting', tier);
+        $('statusLbl').textContent = `Updated ${it.name} → ${money.format(cents)} (${tier})`;
+        WebOS.playSound('chime');
+      } else {
+        $('statusLbl').textContent = `No price found on PriceCharting for ${it.name}.`;
+      }
+      await load();
+    } catch (err) {
+      $('statusLbl').textContent = `Sync fallback (${err.message}). Use Edit $ offline or configure NetBridge proxy.`;
+    }
+  }
+
+  $('btnApiKey').onclick = async () => {
+    const k = prompt('Enter PriceCharting API Token (encrypted in AES-GCM vault):');
+    if (k !== null) { await WebOS.license.setSecret('pricecharting_api_key', k.trim()); WebOS.notify('Token Saved', 'Encrypted in vault_secrets.', 'info'); }
+  };
+
+  $('btnSyncAll').onclick = async () => {
+    for (const it of items) await syncOne(it.id);
+  };
+
+  load();
+})();
+</script>
+</body>
+</html>

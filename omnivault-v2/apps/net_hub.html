@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Multi-Store NetHub &amp; B2B Wholesale</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:14px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(330px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:13px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:600; cursor:pointer; font-size:12px; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:rgba(16,185,129,0.18); border-color:var(--ok); color:#6ee7b7; }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:6px 8px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border-bottom:1px solid var(--bdr); padding:7px 5px; text-align:left; }
+  th { color:var(--mut); }
+  .badge { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--elev); border:1px solid var(--bdr); }
+</style>
+</head>
+<body>
+  <div class="row" style="margin-bottom:12px">
+    <div><strong>🌐 Multi-Store NetHub &amp; B2B Wholesale Network</strong><div id="netSummary" style="font-size:12px;color:var(--mut)">Checking delta queue...</div></div>
+    <div class="row">
+      <button class="btn pri" id="btnSyncNow">🔄 Sync Deltas Now</button>
+      <button class="btn ok" id="btnExportB2B">📤 Export B2B Partner Catalog</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="row"><strong>1. B2B / Wholesale Visibility Policy</strong><span class="badge" id="b2bCount">0 shared</span></div>
+      <div style="overflow-x:auto;max-height:360px;overflow-y:auto">
+        <table>
+          <thead><tr><th>SKU / Item</th><th>Qty</th><th>Visibility</th><th>Wholesale ($)</th><th>Save</th></tr></thead>
+          <tbody id="b2bBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row"><strong>2. Inter-Store Transfer Tickets</strong><span class="badge" id="txCount">0 tickets</span></div>
+      <div class="row">
+        <select id="txItem" style="flex:1"></select>
+        <input id="txQty" type="number" min="1" value="1" style="width:65px" />
+        <input id="txDest" placeholder="Target Store / Booth ID" style="width:150px" />
+        <button class="btn pri" id="btnCreateTx">🚚 Dispatch</button>
+      </div>
+      <div id="txList" style="display:flex;flex-direction:column;gap:7px;max-height:300px;overflow-y:auto"></div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = WebOS.escapeHtml;
+  const money = WebOS.money;
+  let items = [], tickets = [];
+
+  async function load() {
+    const [allItems, deltas, netSt, txNode] = await Promise.all([
+      WebOS.vfs.all('items'), WebOS.vfs.all('deltas'), WebOS.net.status(),
+      WebOS.vfs.read('/etc/transfer_tickets.json').catch(() => null)
+    ]);
+    items = allItems;
+    tickets = txNode?.content ? JSON.parse(txNode.content) : [];
+    const unsynced = deltas.filter((d) => !d.synced).length;
+    $('netSummary').textContent = `Online: ${netSt.online} | WebRTC: ${netSt.rtcState} | WSS Relay: ${netSt.relayState} | Pending Deltas: ${unsynced}`;
+    render();
+  }
+
+  function render() {
+    const shared = items.filter((i) => (i.network_policy?.visibility || 'private') !== 'private').length;
+    $('b2bCount').textContent = `${shared} shared`;
+    $('txCount').textContent = `${tickets.length} ticket(s)`;
+
+    $('b2bBody').innerHTML = items.map((it) => {
+      const vis = it.network_policy?.visibility || 'private';
+      const ws = ((it.network_policy?.wholesale_price_cents ?? it.unit_cost_cents ?? 0) / 100).toFixed(2);
+      return `<tr>
+        <td><strong>${esc(it.name)}</strong><div style="font-size:11px;color:var(--mut)">${esc(it.sku || it.id)}</div></td>
+        <td>${it.qty || 0}</td>
+        <td><select data-vis="${esc(it.id)}">
+          <option value="private" ${vis === 'private' ? 'selected' : ''}>Private</option>
+          <option value="b2b_partners" ${vis === 'b2b_partners' ? 'selected' : ''}>B2B Partners</option>
+          <option value="public" ${vis === 'public' ? 'selected' : ''}>Public Network</option>
+        </select></td>
+        <td><input data-ws="${esc(it.id)}" value="${ws}" style="width:76px" /></td>
+        <td><button class="btn" data-save="${esc(it.id)}">💾</button></td>
+      </tr>`;
+    }).join('');
+
+    $('txItem').innerHTML = items.filter((i) => (i.qty || 0) > 0).map((i) => `<option value="${esc(i.id)}">${esc(i.name)} (Qty: ${i.qty})</option>`).join('');
+    $('txList').innerHTML = tickets.slice().reverse().map((t) => `
+      <div style="padding:9px;border-radius:8px;background:var(--elev);border:1px solid var(--bdr)">
+        <div class="row"><strong>${esc(t.id)} → ${esc(t.dest_store)}</strong><span class="badge">${esc(t.status)}</span></div>
+        <div style="font-size:12px;color:var(--mut);margin:4px 0">${t.qty}× ${esc(t.item_name)}</div>
+        ${t.status === 'in_transit' ? `<button class="btn ok" data-recv="${esc(t.id)}">✓ Confirm Received at Store</button>` : ''}
+      </div>`).join('') || '<div style="color:var(--mut)">No inter-store transfer tickets yet.</div>';
+
+    document.querySelectorAll('[data-save]').forEach((b) => b.onclick = async () => {
+      const it = items.find((x) => x.id === b.dataset.save); if (!it) return;
+      const vis = document.querySelector(`[data-vis="${CSS.escape(it.id)}"]`).value;
+      const wsCents = money.dollarsToCents(document.querySelector(`[data-ws="${CSS.escape(it.id)}"]`).value);
+      it.network_policy = { ...(it.network_policy || {}), visibility: vis, wholesale_price_cents: wsCents, updated_at: Date.now() };
+      await WebOS.vfs.put('items', it);
+      WebOS.playSound('tap');
+      await load();
+    });
+
+    document.querySelectorAll('[data-recv]').forEach((b) => b.onclick = async () => {
+      const t = tickets.find((x) => x.id === b.dataset.recv); if (!t || t.status === 'received') return;
+      await WebOS.vfs.applyStockDelta({ item_id: t.item_id, delta_qty: t.qty, reason: 'interstore_transfer_in', ref_id: t.id });
+      t.status = 'received'; t.received_at = Date.now();
+      await WebOS.vfs.write('/etc/transfer_tickets.json', JSON.stringify(tickets, null, 2), 'application/json');
+      await load();
+    });
+  }
+
+  $('btnCreateTx').onclick = async () => {
+    const itemId = $('txItem').value;
+    const qty = Math.max(1, parseInt($('txQty').value, 10) || 1);
+    const dest = $('txDest').value.trim() || 'Booth #2';
+    const it = items.find((x) => x.id === itemId);
+    if (!it || (it.qty || 0) < qty) return alert('Insufficient stock for transfer.');
+    const tx = { id: `TR-${Date.now().toString().slice(-6)}`, item_id: it.id, item_name: it.name, qty, dest_store: dest, status: 'in_transit', created_at: Date.now() };
+    await WebOS.vfs.applyStockDelta({ item_id: it.id, delta_qty: -qty, reason: 'interstore_transfer_out', ref_id: tx.id });
+    tickets.push(tx);
+    await WebOS.vfs.write('/etc/transfer_tickets.json', JSON.stringify(tickets, null, 2), 'application/json');
+    WebOS.playSound('chime');
+    await load();
+  };
+
+  $('btnSyncNow').onclick = async () => {
+    const r = await WebOS.net.syncNow();
+    WebOS.notify('NetHub Sync', `Pushed ${r.pushed || 0} delta(s).`, 'info');
+    await load();
+  };
+
+  $('btnExportB2B').onclick = () => {
+    const catalog = items.filter((i) => (i.network_policy?.visibility || 'private') !== 'private').map((i) => ({
+      sku: i.sku, upc: i.upc, name: i.name, qty_available: i.qty,
+      wholesale_price_cents: i.network_policy?.wholesale_price_cents ?? i.retail_price_cents,
+      visibility: i.network_policy?.visibility
+    }));
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ schema: 'omnivault.b2b.v1', exported_at: Date.now(), items: catalog }, null, 2)], { type: 'application/json' }));
+    a.download = `OmniVault_B2B_Wholesale_${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+  };
+
+  load();
+})();
+</script>
+</body>
+</html>

@@ -1,100 +1,107 @@
 {
-  "os_version": "2.0.0",
+  "_copyright": "Copyright (c) 2026 Bryce VandeZande. All Rights Reserved. PROPRIETARY AND CONFIDENTIAL. This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.",
+  "os_version": "3.0.0",
   "repo_sync_url": "./registry/manifest.json",
   "packages": [
     {
-      "id": "com.omnivault.inventory",
-      "name": "AI Vault & Inventory",
-      "icon": "📦",
-      "version": "2.0.0",
-      "category": "Inventory & Valuation",
-      "entry": "./apps/inventory.html",
-      "minRole": "clerk",
-      "associations": ["csv", "jpg", "png"],
-      "window": { "width": 980, "height": 640, "resizable": true },
-      "sha256": null,
-      "presets": ["collector", "reseller", "retail"]
-    },
-    {
-      "id": "com.omnivault.pos",
-      "name": "POS Register",
+      "id": "com.omnivault.pos_register",
+      "name": "Universal POS Register",
       "icon": "💳",
-      "version": "2.0.0",
-      "category": "Point of Sale",
-      "entry": "./apps/pos.html",
-      "minRole": "cashier",
-      "associations": [],
-      "window": { "width": 1020, "height": 660, "resizable": true },
-      "sha256": null,
-      "presets": ["retail", "reseller"]
+      "version": "3.0.0",
+      "category": "Front of House",
+      "entry": "./apps/pos_register.html",
+      "minLevel": 2,
+      "window": { "width": 1040, "height": 680, "resizable": true }
     },
     {
-      "id": "com.omnivault.shift_control",
-      "name": "Shift & Store Close",
-      "icon": "🧾",
-      "version": "2.0.0",
-      "category": "Point of Sale",
-      "entry": "./apps/shift_control.html",
-      "minRole": "cashier",
-      "associations": [],
-      "window": { "width": 860, "height": 600, "resizable": true },
-      "sha256": null,
-      "presets": ["retail"]
+      "id": "com.omnivault.server_pos",
+      "name": "Server & Floor Terminal",
+      "icon": "🍽️",
+      "version": "3.0.0",
+      "category": "Front of House",
+      "entry": "./apps/server_pos.html",
+      "minLevel": 2,
+      "window": { "width": 1020, "height": 660, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.kds_makeline",
+      "name": "Chained KDS & Oven",
+      "icon": "🔥",
+      "version": "3.0.0",
+      "category": "Kitchen & Bar",
+      "entry": "./apps/kds_makeline.html",
+      "minLevel": 1,
+      "window": { "width": 980, "height": 640, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.driver_dispatch",
+      "name": "Driver FIFO Dispatch",
+      "icon": "🚗",
+      "version": "3.0.0",
+      "category": "Delivery & Fleet",
+      "entry": "./apps/driver_dispatch.html",
+      "minLevel": 1,
+      "window": { "width": 900, "height": 600, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.inventory_bom",
+      "name": "Inventory, BOM & Tare",
+      "icon": "📦",
+      "version": "3.0.0",
+      "category": "Inventory & Menu",
+      "entry": "./apps/inventory_bom.html",
+      "minLevel": 1,
+      "window": { "width": 1020, "height": 660, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.timeclock_cashout",
+      "name": "Timeclock & Cashouts",
+      "icon": "⏱️",
+      "version": "3.0.0",
+      "category": "Workforce",
+      "entry": "./apps/timeclock_cashout.html",
+      "minLevel": 1,
+      "window": { "width": 940, "height": 620, "resizable": true }
     },
     {
       "id": "com.omnivault.order_bridge",
-      "name": "Order & Floor Bridge",
+      "name": "Marketplace Order Bridge",
       "icon": "🚚",
-      "version": "2.0.0",
-      "category": "Fulfillment",
+      "version": "3.0.0",
+      "category": "E-Commerce",
       "entry": "./apps/order_bridge.html",
-      "minRole": "clerk",
-      "associations": ["csv"],
-      "window": { "width": 940, "height": 600, "resizable": true },
-      "sha256": null,
-      "presets": ["reseller", "retail"]
+      "minLevel": 2,
+      "window": { "width": 940, "height": 600, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.ui_designer",
+      "name": "UI Layout Designer",
+      "icon": "🎨",
+      "version": "3.0.0",
+      "category": "Admin & Design",
+      "entry": "./apps/ui_designer.html",
+      "minLevel": 4,
+      "window": { "width": 980, "height": 640, "resizable": true }
+    },
+    {
+      "id": "com.omnivault.reports_hq",
+      "name": "Reports, Tax & HQ",
+      "icon": "📊",
+      "version": "3.0.0",
+      "category": "Accounting & HQ",
+      "entry": "./apps/reports_hq.html",
+      "minLevel": 4,
+      "window": { "width": 1000, "height": 650, "resizable": true }
     },
     {
       "id": "com.omnivault.cc_emulator",
       "name": "HW & Card Emulator",
       "icon": "🧪",
-      "version": "2.0.0",
+      "version": "3.0.0",
       "category": "Diagnostics",
       "entry": "./apps/cc_emulator.html",
-      "minRole": "cashier",
-      "associations": [],
-      "window": { "width": 780, "height": 580, "resizable": true },
-      "sha256": null,
-      "presets": ["retail", "reseller", "collector"]
-    }
-  ],
-  "expansions": [
-    {
-      "id": "com.omnivault.seo_studio",
-      "name": "SEO & Listing Studio",
-      "icon": "🏷️",
-      "version": "0.1.0-planned",
-      "category": "Expansion",
-      "entry": "./apps/seo_studio.html",
-      "status": "planned"
-    },
-    {
-      "id": "com.omnivault.net_hub",
-      "name": "Multi-Store NetHub",
-      "icon": "🌐",
-      "version": "0.1.0-planned",
-      "category": "Expansion",
-      "entry": "./apps/net_hub.html",
-      "status": "planned"
-    },
-    {
-      "id": "com.omnivault.pricecharting_sync",
-      "name": "PriceCharting Sync",
-      "icon": "📈",
-      "version": "0.1.0-planned",
-      "category": "Expansion",
-      "entry": "./apps/pricecharting_sync.html",
-      "status": "planned"
+      "minLevel": 1,
+      "window": { "width": 820, "height": 600, "resizable": true }
     }
   ]
 }

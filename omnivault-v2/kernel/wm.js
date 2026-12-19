@@ -1,4 +1,10 @@
-// kernel/wm.js — OmniVault Responsive Window Manager & Shell Chrome
+/*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
+// kernel/wm.js (Part 1 of 2) — Responsive Shell, App Mounting & Universal Ops/IT Drawer
 
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -14,7 +20,6 @@ export class WindowManager {
     this.insets = { top: 48, right: 0, bottom: 46, left: 0 };
     this.totalRamKB = 131072;
     this.baseMemKB = 14336;
-    this._timer = null;
     this.theme = localStorage.getItem('omnivault_theme') || 'dark';
   }
 
@@ -26,6 +31,9 @@ export class WindowManager {
     try { localStorage.setItem('omnivault_theme', this.theme); } catch {}
     const btn = document.getElementById('btn-theme');
     if (btn) btn.textContent = this.theme === 'dark' ? '☀️ Light' : '🌙 Dark';
+    document.querySelectorAll('.os-win-body iframe').forEach((f) => {
+      try { f.contentDocument?.documentElement?.setAttribute('data-theme', this.theme); } catch {}
+    });
   }
 
   mountShell(kernel) {
@@ -34,9 +42,9 @@ export class WindowManager {
     const root = document.getElementById('os-shell');
     root.innerHTML = `
       <header id="os-topbar">
-        <div class="os-brand"><span>🔐 OmniVault OS</span><span class="badge" id="badge-tier">DEMO</span></div>
+        <div class="os-brand"><span>🔐 OmniVault Supreme</span><span class="badge" id="badge-tier">DEMO</span></div>
         <div class="os-bar-group">
-          <button class="os-pill" id="btn-user">👤 Locked</button>
+          <button class="os-pill" id="btn-user" title="Fast PIN Switch">👤 Locked</button>
           <button class="os-pill os-hide-mobile" id="btn-hal"><span class="dot" id="dot-hal"></span>HW: Emu</button>
           <button class="os-pill os-hide-mobile" id="btn-sync">🔄 Sync</button>
           <button class="os-pill" id="btn-doctor">🩺 Doctor</button>
@@ -60,7 +68,7 @@ export class WindowManager {
 
     window.addEventListener('resize', () => this._handleResize());
     window.addEventListener('os:pkg-update', () => this.renderLauncher());
-    window.addEventListener('os:session-changed', () => this.refreshStatusBar());
+    window.addEventListener('os:session-changed', () => { this.refreshStatusBar(); this.renderLauncher(); });
     window.addEventListener('os:license-changed', () => this.refreshStatusBar());
     window.addEventListener('hal:mode-changed', () => this.refreshStatusBar());
 
@@ -85,14 +93,15 @@ export class WindowManager {
     const uBtn = document.getElementById('btn-user');
     const tBadge = document.getElementById('badge-tier');
     const hBtn = document.getElementById('btn-hal');
-    if (uBtn) uBtn.textContent = sess?.unlocked ? `👤 ${sess.name} (${sess.role})` : '👤 Locked';
+    if (uBtn) uBtn.textContent = sess?.unlocked ? `👤 ${sess.name} (L${sess.roleLevel})` : '👤 PIN Switch';
     if (tBadge) tBadge.textContent = ent?.pro ? 'PRO' : 'DEMO';
     if (hBtn) hBtn.innerHTML = `<span class="dot ${hal?.mode === 'hardware' ? '' : 'off'}"></span>HW: ${hal?.mode === 'hardware' ? 'Live' : 'Emu'}`;
   }
 
   renderLauncher() {
     if (!this.launcherEl || !this.kernel?.pkg) return;
-    const apps = this.kernel.pkg.listApps();
+    const lvl = this.kernel.license?.getRoleLevel?.() || 0;
+    const apps = this.kernel.pkg.listApps().filter((a) => !a.minLevel || lvl >= a.minLevel || lvl === 0);
     this.launcherEl.innerHTML = apps.map((a) => `
       <button class="os-app-card" data-appid="${esc(a.id)}">
         <div class="ico">${esc(a.icon || '📦')}</div>
@@ -108,7 +117,7 @@ export class WindowManager {
     if (!this.dockEl) return;
     const procs = this.listProcesses();
     if (!procs.length) {
-      this.dockEl.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">Tap any module card to launch · Mobile auto-collapses to tabs</span>`;
+      this.dockEl.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">Tap any department module to launch · Auto-collapses to tabs &lt;768px</span>`;
       return;
     }
     this.dockEl.innerHTML = procs.map((w) => `
@@ -148,6 +157,11 @@ export class WindowManager {
     const src = await this.kernel.pkg.resolveAppSource(appId);
     if (!src) { this.notify('Launch Failed', `App not found: ${appId}`, 'error'); return null; }
     const { app, html, url } = src;
+    const roleLvl = this.kernel.license?.getRoleLevel?.() || 0;
+    if (app.minLevel && roleLvl < app.minLevel) {
+      const ovr = await this.kernel.license.requestOverride({ minLevel: app.minLevel, action: `open_${app.id}`, entity: 'pkg', entityId: app.id, requireReason: false });
+      if (!ovr.approved) return null;
+    }
 
     const winEl = document.createElement('section');
     winEl.className = 'os-window';
@@ -155,15 +169,18 @@ export class WindowManager {
       <div class="os-win-bar">
         <div class="os-win-title"><span>${esc(app.icon)}</span><span class="t">${esc(app.name)}</span></div>
         <div class="os-win-btns">
+          <button class="gear" data-act="drawer" title="Ops & IT Drawer">⚙️</button>
           <button class="hide-mob" data-act="min" title="Minimize">—</button>
           <button class="hide-mob" data-act="max" title="Maximize">▢</button>
           <button class="close" data-act="close" title="Close">✕</button>
         </div>
       </div>
-      <div class="os-win-body"><iframe sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads"></iframe></div>
+      <div class="os-win-drawer" data-drawer></div>
+      <div class="os-win-body"><iframe sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups"></iframe></div>
       <div class="os-win-resize"></div>`;
     this.desktopEl.appendChild(winEl);
     const iframe = winEl.querySelector('iframe');
+    iframe.onload = () => { try { iframe.contentDocument?.documentElement?.setAttribute('data-theme', this.theme); } catch {} };
     if (html) iframe.srcdoc = html;
     else if (url) iframe.src = url;
 
@@ -173,11 +190,95 @@ export class WindowManager {
     });
     this.attachDrag(win.pid, winEl.querySelector('.os-win-bar'));
     this.attachResize(win.pid, winEl.querySelector('.os-win-resize'));
+    winEl.querySelector('[data-act="drawer"]').onclick = () => this._toggleWindowDrawer(win.pid);
     winEl.querySelector('[data-act="min"]').onclick = () => this.minimize(win.pid);
     winEl.querySelector('[data-act="max"]').onclick = () => this.maximize(win.pid);
     winEl.querySelector('[data-act="close"]').onclick = () => this.close(win.pid);
     this.kernel.audio?.play('tap');
     return win;
+  }
+  /*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
+// kernel/wm.js (Part 2 of 2) — Append directly after Part 1
+
+  async _toggleWindowDrawer(pid, tab = 'ops') {
+    const win = this.windows.get(pid);
+    if (!win) return;
+    const drawer = win.el.querySelector('[data-drawer]');
+    if (!drawer) return;
+    if (drawer.classList.contains('open') && !win._drawerTabForced) {
+      drawer.classList.remove('open');
+      return;
+    }
+    const minReq = tab === 'it' ? 5 : 3;
+    if (this.kernel.license.getRoleLevel() < minReq) {
+      const ovr = await this.kernel.license.requestOverride({ minLevel: minReq, action: `${tab}_drawer_${win.appId}`, entity: 'wm', entityId: win.appId, requireReason: false });
+      if (!ovr.approved) return;
+    }
+    drawer.classList.add('open');
+    this._renderWindowDrawer(win, drawer, tab);
+  }
+
+  _renderWindowDrawer(win, drawer, tab = 'ops') {
+    const lvl = this.kernel.license.getRoleLevel();
+    const packets = (this.kernel.bus?.getPacketLog?.() || []).slice(-12).reverse();
+    drawer.innerHTML = `
+      <div class="os-drawer-tabs">
+        <button class="os-pill ${tab === 'ops' ? 'primary' : ''}" data-dtab="ops">🛠 Ops (L3–4)</button>
+        <button class="os-pill ${tab === 'it' ? 'primary' : ''}" data-dtab="it">🧬 IT / Eng (L5)</button>
+        <button class="os-pill" data-dclose style="margin-left:auto">✕</button>
+      </div>
+      ${tab === 'ops' ? `
+        <div style="font-size:12px;color:var(--text-muted)">Module: <strong>${esc(win.title)}</strong> · Active Level: L${lvl}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <button class="os-pill" data-op="reload">↻ Reload Module</button>
+          <button class="os-pill" data-op="drawer">💵 No-Sale Kick</button>
+          <button class="os-pill" data-op="waste">🗑 Log Waste/Remake</button>
+          <button class="os-pill" data-op="chains">🔐 Verify SHA-256 Chains</button>
+        </div>
+      ` : `
+        <div style="font-size:12px;color:var(--text-muted)">PID ${win.pid} · Backend: ${esc(this.kernel.vfs.backend?.mode || 'idb')}</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">
+          <button class="os-pill" data-it="scale">⚖️ Sim Scale (425g)</button>
+          <button class="os-pill" data-it="scan">🔫 Sim Scan</button>
+          <button class="os-pill" data-it="print">🧾 Test ESC/POS</button>
+          <button class="os-pill warn" data-it="reboot">🔌 Soft Reboot HAL</button>
+        </div>
+        <div style="font-size:11px;font-weight:600">Live Kernel IPC / EventBus Packets:</div>
+        <pre class="os-drawer-pre">${esc(packets.map((p) => `[${new Date(p.ts).toLocaleTimeString()}] ${p.dir} L${p.roleLevel} ${p.action} ${p.ok ? 'OK' : 'ERR:' + p.error}`).join('\n') || 'No packets yet.')}</pre>
+      `}
+      <div data-dout style="font-size:11px;color:var(--accent)"></div>`;
+
+    const out = drawer.querySelector('[data-dout]');
+    drawer.querySelector('[data-dclose]').onclick = () => drawer.classList.remove('open');
+    drawer.querySelectorAll('[data-dtab]').forEach((b) => b.onclick = async () => {
+      win._drawerTabForced = true;
+      await this._toggleWindowDrawer(win.pid, b.dataset.dtab);
+      win._drawerTabForced = false;
+    });
+    drawer.querySelectorAll('[data-op]').forEach((b) => b.onclick = async () => {
+      const op = b.dataset.op;
+      if (op === 'reload') { const f = win.el.querySelector('iframe'); if (f) f.src = f.src; }
+      else if (op === 'drawer') { await this.kernel.hal.kickCashDrawer(0); out.textContent = 'RJ11 kick pulse sent.'; }
+      else if (op === 'waste') {
+        const note = prompt('Waste / Remake SKU & Reason:');
+        if (note) { await this.kernel.vfs.appendAudit({ userId: this.kernel.license.getSession().userId, reasonCode: 'QUALITY_REMAKE', entity: 'waste', entity_id: win.appId, action: 'log_waste', after: { note } }); out.textContent = 'Logged to SHA-256 audit chain.'; }
+      } else if (op === 'chains') {
+        const [r, a] = await Promise.all([this.kernel.vfs.verifyReceiptChain(), this.kernel.vfs.verifyAuditChain()]);
+        out.textContent = `Receipts: ${r.ok ? 'VALID' : 'FAIL'} (${r.count}) | Audit: ${a.ok ? 'VALID' : 'FAIL'} (${a.count})`;
+      }
+    });
+    drawer.querySelectorAll('[data-it]').forEach((b) => b.onclick = async () => {
+      const it = b.dataset.it;
+      if (it === 'scale') { const g = 425; this.kernel.bus.emit('SCALE_WEIGHT_READ', { grams: g, oz: Number((g / 28.3495).toFixed(2)), simulated: true }); out.textContent = `Scale emitted ${g}g.`; }
+      else if (it === 'scan') { this.kernel.hal.emitScan('TEST-SIM-8801', 'CODE128'); out.textContent = 'Virtual barcode emitted.'; }
+      else if (it === 'print') { await this.kernel.hal.printReceipt({ header: 'IT DRAWER TEST', lines: [`App: ${win.appId}`, new Date().toISOString()], footer: 'OK' }); out.textContent = 'ESC/POS test sent.'; }
+      else if (it === 'reboot') { await this.kernel.doctor.softRebootHardware(); out.textContent = 'HAL transports reset.'; }
+    });
   }
 
   setTitleBySource(source, title) {
@@ -233,7 +334,7 @@ export class WindowManager {
   createWindow(opts = {}) {
     const pid = this.nextPid++;
     const off = ((pid - 100) % 6) * 26;
-    const rect = this._clamp(opts.x ?? 40 + off, opts.y ?? 64 + off, opts.w ?? 820, opts.h ?? 560, opts.minW ?? 280, opts.minH ?? 200);
+    const rect = this._clamp(opts.x ?? 40 + off, opts.y ?? 64 + off, opts.w ?? 860, opts.h ?? 580, opts.minW ?? 280, opts.minH ?? 200);
     const win = {
       pid, appId: opts.appId || 'app', title: opts.title || 'App', icon: opts.icon || '📦',
       el: opts.el || null, ...rect, minW: opts.minW ?? 280, minH: opts.minH ?? 200,
@@ -299,6 +400,7 @@ export class WindowManager {
     const w = this.windows.get(pid);
     if (!w) return;
     if (typeof w.onClose === 'function' && w.onClose(w) === false) return;
+    document.body.classList.remove('os-dragging');
     this.windows.delete(pid);
     w.el?.remove();
     if (this.activePid === pid) this._focusNext(pid);
@@ -313,26 +415,70 @@ export class WindowManager {
   attachDrag(pid, handleEl) {
     const w = this.windows.get(pid);
     if (!w || !handleEl) return;
+    let active = false;
     handleEl.addEventListener('pointerdown', (e) => {
-      if (this.isMobile() || e.button !== 0 || e.target.closest('button') || w.state === 'maximized') return;
-      e.preventDefault(); this.focus(pid);
+      if (active || this.isMobile() || e.button !== 0 || e.target.closest('button') || w.state === 'maximized') return;
+      e.preventDefault();
+      active = true;
+      this.focus(pid);
+      document.body.classList.add('os-dragging');
+      try { handleEl.setPointerCapture(e.pointerId); } catch {}
       const sx = e.clientX, sy = e.clientY, ox = w.x, oy = w.y;
-      const move = (ev) => this._applyRect(w, this._clamp(ox + ev.clientX - sx, oy + ev.clientY - sy, w.w, w.h, w.minW, w.minH));
-      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      const move = (ev) => {
+        if (!active) return;
+        this._applyRect(w, this._clamp(ox + ev.clientX - sx, oy + ev.clientY - sy, w.w, w.h, w.minW, w.minH));
+      };
+      const finish = () => {
+        if (!active) return;
+        active = false;
+        document.body.classList.remove('os-dragging');
+        try { handleEl.releasePointerCapture(e.pointerId); } catch {}
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('blur', finish);
+        handleEl.removeEventListener('lostpointercapture', finish);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+      window.addEventListener('blur', finish);
+      handleEl.addEventListener('lostpointercapture', finish);
     });
   }
 
   attachResize(pid, handleEl) {
     const w = this.windows.get(pid);
     if (!w || !handleEl) return;
+    let active = false;
     handleEl.addEventListener('pointerdown', (e) => {
-      if (this.isMobile() || e.button !== 0 || w.state === 'maximized') return;
-      e.preventDefault(); e.stopPropagation(); this.focus(pid);
+      if (active || this.isMobile() || e.button !== 0 || w.state === 'maximized') return;
+      e.preventDefault(); e.stopPropagation();
+      active = true;
+      this.focus(pid);
+      document.body.classList.add('os-dragging');
+      try { handleEl.setPointerCapture(e.pointerId); } catch {}
       const sx = e.clientX, sy = e.clientY, ow = w.w, oh = w.h;
-      const move = (ev) => this._applyRect(w, this._clamp(w.x, w.y, ow + ev.clientX - sx, oh + ev.clientY - sy, w.minW, w.minH));
-      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+      const move = (ev) => {
+        if (!active) return;
+        this._applyRect(w, this._clamp(w.x, w.y, ow + ev.clientX - sx, oh + ev.clientY - sy, w.minW, w.minH));
+      };
+      const finish = () => {
+        if (!active) return;
+        active = false;
+        document.body.classList.remove('os-dragging');
+        try { handleEl.releasePointerCapture(e.pointerId); } catch {}
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', finish);
+        window.removeEventListener('pointercancel', finish);
+        window.removeEventListener('blur', finish);
+        handleEl.removeEventListener('lostpointercapture', finish);
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', finish);
+      window.addEventListener('blur', finish);
+      handleEl.addEventListener('lostpointercapture', finish);
     });
   }
 

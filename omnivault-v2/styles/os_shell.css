@@ -1,4 +1,10 @@
-/* styles/os_shell.css — OmniVault Commercial Retail & Warehouse Web OS */
+/*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
+/* styles/os_shell.css — OmniVault Supreme Edition Shell & Responsive Layout */
 
 :root, [data-theme="dark"] {
   --bg-app: #090e1a;
@@ -40,16 +46,18 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* CRITICAL DRAG FIX: Prevent iframes from swallowing pointermove/pointerup during window drag/resize */
+body.os-dragging { user-select: none; cursor: grabbing !important; }
+body.os-dragging .os-win-body iframe { pointer-events: none !important; }
+
 #os-shell { display: flex; flex-direction: column; width: 100%; height: 100%; }
 
-/* Top Status & Quick Action Bar */
 #os-topbar {
   height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
-  padding: 0 12px; gap: 8px; background: var(--bg-surface); border-bottom: 1px solid var(--border);
-  z-index: 9000;
+  padding: 0 12px; gap: 8px; background: var(--bg-surface); border-bottom: 1px solid var(--border); z-index: 9000;
 }
-.os-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: 0.2px; }
-.os-brand .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(59,130,246,0.16); color: var(--accent); font-weight: 600; }
+.os-brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; }
+.os-brand .badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: rgba(59,130,246,0.16); color: var(--accent); font-weight: 700; }
 .os-bar-group { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
 
 .os-pill {
@@ -59,61 +67,66 @@ html, body {
 }
 .os-pill:hover { background: var(--bg-hover); }
 .os-pill.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.os-pill.primary:hover { background: var(--accent-hover); }
 .os-pill.warn { border-color: rgba(245,158,11,0.5); color: var(--warn); }
 .os-pill.danger { border-color: rgba(239,68,68,0.5); color: var(--danger); }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; }
 .dot.off { background: var(--warn); }
 
-/* Desktop Multi-Window Workspace */
 #os-desktop {
   position: relative; flex: 1; overflow: hidden;
   background: radial-gradient(circle at 18% 15%, rgba(59,130,246,0.08), transparent 45%),
               radial-gradient(circle at 82% 85%, rgba(16,185,129,0.06), transparent 45%), var(--bg-app);
 }
 
-.os-launcher-grid {
-  padding: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
-  gap: 14px; max-width: 980px;
-}
+.os-launcher-grid { padding: 22px; display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; max-width: 1080px; }
 .os-app-card {
-  display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 12px;
+  display: flex; flex-direction: column; gap: 7px; padding: 15px; border-radius: 12px;
   background: var(--bg-surface); border: 1px solid var(--border); cursor: pointer; text-align: left;
   transition: transform 0.12s ease, border-color 0.12s ease; color: var(--text);
 }
 .os-app-card:hover { transform: translateY(-2px); border-color: var(--accent); }
-.os-app-card .ico { font-size: 28px; }
+.os-app-card .ico { font-size: 26px; }
 .os-app-card .title { font-weight: 700; font-size: 14px; }
-.os-app-card .sub { font-size: 12px; color: var(--text-muted); }
+.os-app-card .sub { font-size: 11px; color: var(--text-muted); }
 
-/* Window Chrome (>=768px) */
+/* Desktop Floating Window Chrome */
 .os-window {
   display: flex; flex-direction: column; background: var(--bg-surface);
-  border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow);
-  overflow: hidden;
+  border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow); overflow: hidden;
 }
 .os-window[data-focused="true"] { border-color: var(--accent); }
 .os-win-bar {
   height: 38px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
   padding: 0 10px; background: var(--bg-elevated); border-bottom: 1px solid var(--border);
-  cursor: grab; user-select: none;
+  cursor: grab; user-select: none; touch-action: none;
 }
+.os-win-bar:active { cursor: grabbing; }
 .os-win-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .os-win-btns { display: flex; gap: 5px; }
 .os-win-btns button {
-  width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border);
+  width: 28px; height: 26px; border-radius: 6px; border: 1px solid var(--border);
   background: var(--bg-surface); color: var(--text); cursor: pointer; font-size: 12px; font-weight: 700;
 }
 .os-win-btns button:hover { background: var(--bg-hover); }
+.os-win-btns button.gear { border-color: rgba(59,130,246,0.45); color: var(--accent); }
 .os-win-btns button.close:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
 .os-win-body { flex: 1; position: relative; background: var(--bg-surface); }
 .os-win-body iframe { width: 100%; height: 100%; border: none; display: block; background: transparent; }
 .os-win-resize {
-  position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize;
-  background: linear-gradient(135deg, transparent 50%, var(--text-muted) 50%); opacity: 0.45;
+  position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--text-muted) 50%); opacity: 0.55; z-index: 5;
 }
 
-/* Bottom Dock / Mobile Nav */
+/* Universal Top-Corner Ops (L3-4) & IT Engineering (L5) Drawer */
+.os-win-drawer {
+  position: absolute; top: 38px; right: 0; width: min(390px, 100%); max-height: calc(100% - 38px);
+  overflow-y: auto; background: var(--bg-surface); border-left: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow); padding: 12px; z-index: 20; display: none; flex-direction: column; gap: 10px;
+}
+.os-win-drawer.open { display: flex; }
+.os-drawer-tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.os-drawer-pre { background: var(--bg-app); border: 1px solid var(--border); border-radius: 7px; padding: 8px; font-family: monospace; font-size: 11px; max-height: 155px; overflow-y: auto; }
+
 #os-dock {
   height: 46px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 10px;
   background: var(--bg-surface); border-top: 1px solid var(--border); overflow-x: auto; z-index: 9000;
@@ -125,30 +138,22 @@ html, body {
 }
 .os-dock-item.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-/* Modals (PIN Lock, Setup Wizard, SysDoctor) */
 .os-backdrop {
   position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
   display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 9990;
 }
 .os-modal {
-  width: 100%; max-width: 540px; max-height: 90vh; overflow-y: auto;
-  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px;
-  padding: 20px; box-shadow: var(--shadow);
+  width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto;
+  background: var(--bg-surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: var(--shadow);
 }
 .os-modal h2 { font-size: 18px; margin-bottom: 6px; }
 .os-modal p.muted { font-size: 13px; color: var(--text-muted); margin-bottom: 14px; }
 .os-pin-dots { font-size: 26px; letter-spacing: 10px; text-align: center; padding: 10px; background: var(--bg-elevated); border-radius: 10px; margin-bottom: 12px; min-height: 50px; }
 .os-keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.os-keypad button {
-  height: 54px; font-size: 18px; font-weight: 700; border-radius: 10px;
-  border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); cursor: pointer;
-}
+.os-keypad button { height: 54px; font-size: 18px; font-weight: 700; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); cursor: pointer; }
 .os-keypad button:hover { background: var(--bg-hover); }
-.os-preset-grid { display: grid; grid-template-columns: 1fr; gap: 10px; margin: 12px 0; }
-.os-preset-btn {
-  padding: 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated);
-  color: var(--text); text-align: left; cursor: pointer;
-}
+.os-preset-grid { display: grid; grid-template-columns: 1fr; gap: 9px; margin: 12px 0; }
+.os-preset-btn { padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); text-align: left; cursor: pointer; }
 .os-preset-btn.selected { border-color: var(--accent); background: rgba(59,130,246,0.14); }
 .os-field { width: 100%; height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text); margin: 6px 0 12px; }
 
@@ -157,7 +162,6 @@ html, body {
 .os-toast.warn { border-left-color: var(--warn); }
 .os-toast.error { border-left-color: var(--danger); }
 
-/* Mobile Phone Auto-Collapse (<768px) */
 @media (max-width: 767px) {
   .os-hide-mobile { display: none !important; }
   .os-window {

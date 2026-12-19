@@ -1,0 +1,177 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Visual Terminal Layout Designer</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:13px; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:12px; align-items:center; background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px 12px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:700; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:6px 8px; font-size:12px; }
+  .workspace { display:grid; grid-template-columns:1fr 290px; gap:12px; }
+  @media (max-width:820px) { .workspace { grid-template-columns:1fr; } }
+  .canvas { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:12px; }
+  .grid { display:grid; gap:9px; margin-top:10px; }
+  .drag-tile { background:var(--elev); border:2px solid var(--bdr); border-radius:10px; padding:12px; cursor:grab; user-select:none; display:flex; flex-direction:column; gap:5px; }
+  .drag-tile.selected { outline:2px solid #fff; }
+  .side { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:10px; }
+  label { font-size:11px; color:var(--mut); font-weight:600; display:block; margin-bottom:3px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="row">
+      <strong>🎨 Terminal UI Layout Designer (L4–L5)</strong>
+      <select id="targetScreen"><option value="pos_register">Target: POS Register</option><option value="server_pos">Target: Server Floor</option></select>
+      <select id="roleTarget">
+        <option value="0">Role: All Operators</option>
+        <option value="2">Level 2 (Cashier / Server)</option>
+        <option value="3">Level 3 (Shift Lead)</option>
+        <option value="4">Level 4 (Manager)</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn warn" id="btnRollback">↩ Rollback Snapshot</button>
+      <button class="btn pri" id="btnSaveLayout">💾 Publish Live Layout</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <section class="canvas">
+      <div class="row" style="justify-content:space-between">
+        <span style="font-size:12px;color:var(--mut)">Drag &amp; drop tiles to reorder buttons. Click a tile to style its color.</span>
+        <span id="snapInfo" style="font-size:11px;color:var(--mut)">0 snapshots</span>
+      </div>
+      <div class="grid" id="designGrid"></div>
+    </section>
+
+    <aside class="side">
+      <strong>Grid &amp; Button Inspector</strong>
+      <div><label>Columns</label><select id="cfgCols" style="width:100%"><option value="auto-fill">Auto Responsive</option><option value="3">3 Columns (Large Touch)</option><option value="4">4 Columns</option><option value="5">5 Columns (Dense)</option></select></div>
+      <div><label>Button Font Size (<span id="fontLbl">13</span>px)</label><input id="cfgFont" type="range" min="11" max="20" value="13" style="width:100%" /></div>
+      <hr style="border-color:var(--bdr)" />
+      <div><label>Selected Button</label><div id="selName" style="font-weight:700">Click any button tile</div></div>
+      <div><label>Tile Accent Color</label><input id="cfgColor" type="color" value="#3b82f6" style="width:100%;height:38px" /></div>
+      <button class="btn" id="btnApplyColor">Apply Color to Selected</button>
+      <button class="btn" id="btnResetColor">Clear Custom Color</button>
+    </aside>
+  </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+
+let items = [], layouts = [], orderIds = [], colors = {}, selectedId = null, dragSrcId = null;
+
+async function loadAll() {
+  [items, layouts] = await Promise.all([WebOS.vfs.all('items'), WebOS.vfs.all('ui_layouts')]);
+  const sellable = items.filter((i) => i.retail_price_cents > 0 || i.archetype === 'metered_rental' || i.archetype === 'bulk_tare');
+  const key = layoutDocId();
+  const cur = layouts.find((l) => l.id === key);
+  orderIds = cur?.order?.length ? cur.order.filter((id) => sellable.some((s) => s.id === id)) : [];
+  for (const s of sellable) if (!orderIds.includes(s.id)) orderIds.push(s.id);
+  colors = { ...(cur?.colors || {}) };
+  $('cfgCols').value = cur?.columns || 'auto-fill';
+  $('cfgFont').value = cur?.fontSizePx || 13;
+  $('fontLbl').textContent = $('cfgFont').value;
+  $('snapInfo').textContent = `${(cur?.history || []).length} snapshot(s)`;
+  renderGrid();
+}
+
+function layoutDocId() {
+  const lvl = Number($('roleTarget').value) || 0;
+  return `lay_${$('targetScreen').value}_L${lvl}`;
+}
+
+function renderGrid() {
+  const cols = $('cfgCols').value;
+  const fsz = Number($('cfgFont').value);
+  const grid = $('designGrid');
+  grid.style.gridTemplateColumns = cols === 'auto-fill' ? 'repeat(auto-fill, minmax(145px, 1fr))' : `repeat(${cols}, 1fr)`;
+
+  grid.innerHTML = orderIds.map((id) => {
+    const it = items.find((x) => x.id === id);
+    if (!it) return '';
+    const c = colors[id] || '';
+    const st = c ? `border-color:${esc(c)};background:${esc(c)}22;font-size:${fsz}px` : `font-size:${fsz}px`;
+    return `<div class="drag-tile ${selectedId === id ? 'selected' : ''}" draggable="true" data-tid="${esc(id)}" style="${st}">
+      <strong>${esc(it.posShortName || it.name)}</strong>
+      <span style="font-size:11px;color:var(--mut)">${esc(it.kdsCode || it.sku || '')}</span>
+    </div>`;
+  }).join('');
+
+  grid.querySelectorAll('.drag-tile').forEach((el) => {
+    el.onclick = () => {
+      selectedId = el.dataset.tid;
+      const it = items.find((x) => x.id === selectedId);
+      $('selName').textContent = it?.posShortName || it?.name || selectedId;
+      $('cfgColor').value = colors[selectedId] || '#3b82f6';
+      renderGrid();
+    };
+    el.ondragstart = () => { dragSrcId = el.dataset.tid; };
+    el.ondragover = (e) => e.preventDefault();
+    el.ondrop = (e) => {
+      e.preventDefault();
+      const dstId = el.dataset.tid;
+      if (!dragSrcId || dragSrcId === dstId) return;
+      const from = orderIds.indexOf(dragSrcId), to = orderIds.indexOf(dstId);
+      if (from < 0 || to < 0) return;
+      orderIds.splice(to, 0, orderIds.splice(from, 1)[0]);
+      renderGrid();
+    };
+  });
+}
+
+$('cfgCols').onchange = renderGrid;
+$('cfgFont').oninput = () => { $('fontLbl').textContent = $('cfgFont').value; renderGrid(); };
+$('btnApplyColor').onclick = () => { if (selectedId) { colors[selectedId] = $('cfgColor').value; renderGrid(); } };
+$('btnResetColor').onclick = () => { if (selectedId) { delete colors[selectedId]; renderGrid(); } };
+$('targetScreen').onchange = loadAll;
+$('roleTarget').onchange = loadAll;
+
+$('btnSaveLayout').onclick = async () => {
+  const id = layoutDocId();
+  const prev = layouts.find((l) => l.id === id);
+  const history = prev?.history ? [...prev.history] : [];
+  if (prev) history.push({ ts: Date.now(), order: prev.order, colors: prev.colors, columns: prev.columns, fontSizePx: prev.fontSizePx });
+  const lvl = Number($('roleTarget').value) || 0;
+  const doc = {
+    id, target: $('targetScreen').value, roleLevel: lvl || null,
+    order: orderIds, colors, columns: $('cfgCols').value, fontSizePx: Number($('cfgFont').value),
+    history: history.slice(-10), updatedAt: Date.now()
+  };
+  await WebOS.vfs.put('ui_layouts', doc);
+  await WebOS.vfs.audit({ reasonCode: 'UI_LAYOUT_EDIT', entity: 'ui_layouts', entity_id: id, action: 'publish_layout' });
+  WebOS.playSound('chime');
+  await WebOS.events.emit(WebOS.EVENTS.LAYOUT_UPDATED, { layoutId: id });
+  await loadAll();
+  WebOS.notify('Layout Published', 'Active terminals updated immediately.', 'info');
+};
+
+$('btnRollback').onclick = async () => {
+  const cur = layouts.find((l) => l.id === layoutDocId());
+  if (!cur?.history?.length) return alert('No previous layout snapshot available.');
+  const snap = cur.history.pop();
+  const restored = { ...cur, order: snap.order, colors: snap.colors, columns: snap.columns, fontSizePx: snap.fontSizePx, updatedAt: Date.now() };
+  await WebOS.vfs.put('ui_layouts', restored);
+  await WebOS.events.emit(WebOS.EVENTS.LAYOUT_UPDATED, { layoutId: cur.id, rollback: true });
+  await loadAll();
+};
+
+loadAll();
+</script>
+</body>
+</html>

@@ -1,4 +1,10 @@
-// kernel/app_sdk.js — OmniVault Web OS v2 Sandboxed App SDK
+/*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
+// kernel/app_sdk.js — OmniVault Supreme Edition App SDK
 
 (() => {
   const pending = new Map();
@@ -17,24 +23,17 @@
       return;
     }
     if (d.channel === 'WEBOS_EVENT' && d.type) {
-      const set = listeners.get(d.type);
-      if (set) set.forEach((fn) => { try { fn(d.detail); } catch {} });
-      const any = listeners.get('*');
-      if (any) any.forEach((fn) => { try { fn({ type: d.type, detail: d.detail }); } catch {} });
+      listeners.get(d.type)?.forEach((fn) => { try { fn(d.detail); } catch {} });
+      listeners.get('*')?.forEach((fn) => { try { fn({ type: d.type, detail: d.detail }); } catch {} });
     }
   });
 
-  function callKernel(action, payload = {}, timeoutMs = 20000) {
+  function callKernel(action, payload = {}, timeoutMs = 25000) {
     return new Promise((resolve, reject) => {
-      if (window.parent === window) {
-        return reject(new Error('WebOS SDK requires parent kernel frame'));
-      }
+      if (window.parent === window) return reject(new Error('WebOS SDK requires parent kernel frame'));
       const id = ++reqId;
       const timer = setTimeout(() => {
-        if (pending.has(id)) {
-          pending.delete(id);
-          reject(new Error(`IPC timeout for ${action}`));
-        }
+        if (pending.has(id)) { pending.delete(id); reject(new Error(`IPC timeout for ${action}`)); }
       }, timeoutMs);
       pending.set(id, {
         resolve: (val) => { clearTimeout(timer); resolve(val); },
@@ -48,7 +47,16 @@
     SALE_COMPLETED: 'SALE_COMPLETED',
     PULL_REQUESTED: 'PULL_REQUESTED',
     BARCODE_SCANNED: 'BARCODE_SCANNED',
-    SHIFT_CLOSED: 'SHIFT_CLOSED'
+    SHIFT_CLOSED: 'SHIFT_CLOSED',
+    KDS_TICKET_FIRED: 'KDS_TICKET_FIRED',
+    KDS_STAGE_CHANGED: 'KDS_STAGE_CHANGED',
+    ITEM_86_CHANGED: 'ITEM_86_CHANGED',
+    DRIVER_DISPATCHED: 'DRIVER_DISPATCHED',
+    DRIVER_RETURNED: 'DRIVER_RETURNED',
+    TABLE_TIMER_UPDATED: 'TABLE_TIMER_UPDATED',
+    SCALE_WEIGHT_READ: 'SCALE_WEIGHT_READ',
+    USER_SWITCHED: 'USER_SWITCHED',
+    LAYOUT_UPDATED: 'LAYOUT_UPDATED'
   });
 
   const money = {
@@ -71,9 +79,7 @@
     },
     calcTaxCents(amountCents, rateBps = 0, inclusive = false) {
       if (!rateBps || !amountCents) return 0;
-      return inclusive
-        ? amountCents - Math.round((amountCents * 10000) / (10000 + rateBps))
-        : Math.round((amountCents * rateBps) / 10000);
+      return inclusive ? amountCents - Math.round((amountCents * 10000) / (10000 + rateBps)) : Math.round((amountCents * rateBps) / 10000);
     },
     convertMicros(amountCents, rateMicros = 1000000) {
       return Math.round((amountCents * rateMicros) / 1000000);
@@ -117,11 +123,20 @@
       all: (store) => callKernel('vfs.all', { store }),
       query: (store, index, value) => callKernel('vfs.query', { store, index, value }),
       applyDelta: (payload) => callKernel('vfs.delta', payload),
+      deductSale: (lines, refId) => callKernel('vfs.deductSale', { lines, refId }),
       recordReceipt: (receipt) => callKernel('vfs.receipt', receipt),
       verifyChain: () => callKernel('vfs.verifyChain'),
+      verifyAudit: () => callKernel('vfs.verifyAudit'),
       audit: (entry) => callKernel('vfs.audit', entry),
       snapshot: (label) => callKernel('vfs.snapshot', { label }),
       restore: (snapshotId) => callKernel('vfs.restore', { snapshotId })
+    },
+
+    rbac: {
+      session: () => callKernel('license.session'),
+      switchPin: (pin) => callKernel('rbac.switchPin', { pin }),
+      override: (opts) => callKernel('rbac.override', opts, 60000),
+      verifyPin: (pin, minLevel = 1) => callKernel('license.verifyPin', { pin, minLevel })
     },
 
     hal: {
@@ -131,14 +146,15 @@
       print: (escposOrLines) => callKernel('hal.print', escposOrLines),
       kickDrawer: (pin = 0) => callKernel('hal.kickDrawer', { pin }),
       poleDisplay: (line1, line2) => callKernel('hal.cmd', { target: 'pole', cmd: 'display', data: { line1, line2 } }),
-      scan: (code, symbology = 'AUTO') => callKernel('hal.scan', { code, symbology })
+      scan: (code, symbology = 'AUTO') => callKernel('hal.scan', { code, symbology }),
+      readScale: () => callKernel('hal.readScale')
     },
 
     license: {
       session: () => callKernel('license.session'),
       entitlement: () => callKernel('license.entitlement'),
       checkLimit: (store, count) => callKernel('license.checkLimit', { store, count }),
-      verifyPin: (pin, requiredRole) => callKernel('license.verifyPin', { pin, requiredRole }),
+      verifyPin: (pin, minLevel = 1) => callKernel('license.verifyPin', { pin, minLevel }),
       getSecret: (key) => callKernel('license.secretGet', { key }),
       setSecret: (key, value) => callKernel('license.secretSet', { key, value })
     },

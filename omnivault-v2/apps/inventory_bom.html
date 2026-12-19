@@ -1,0 +1,350 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Polymorphic Inventory, BOM &amp; Tare</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:12px; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:10px; align-items:center; }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:600; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:rgba(16,185,129,0.18); border-color:var(--ok); color:var(--ok); }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:7px 9px; font-size:12px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; margin-bottom:10px; }
+  .kpi { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px; }
+  .kpi .lbl { font-size:11px; color:var(--mut); text-transform:uppercase; }
+  .kpi .val { font-size:18px; font-weight:800; margin-top:2px; }
+  .card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:12px; overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border-bottom:1px solid var(--bdr); padding:8px 6px; text-align:left; }
+  th { color:var(--mut); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge { font-size:10px; padding:2px 7px; border-radius:999px; background:var(--elev); border:1px solid var(--bdr); }
+  .modal-bg { position:fixed; inset:0; background:rgba(2,6,23,0.82); display:none; align-items:center; justify-content:center; padding:14px; z-index:999; }
+  .modal-bg.open { display:flex; }
+  .modal { width:100%; max-width:620px; max-height:90vh; overflow-y:auto; background:var(--card); border:1px solid var(--bdr); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:10px; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .grid2 input, .grid2 select { width:100%; }
+  label { font-size:11px; color:var(--mut); font-weight:600; display:block; margin-bottom:3px; }
+</style>
+</head>
+<body>
+  <div class="bar">
+    <div class="row">
+      <input id="qBox" placeholder="🔍 Filter name, SKU, kdsCode..." style="width:220px" />
+      <select id="archFilter">
+        <option value="ALL">All 5 Archetypes</option>
+        <option value="discrete_variant">Discrete Retail &amp; Variants</option>
+        <option value="recipe_bom">Recipe &amp; Sub-Unit BOM</option>
+        <option value="liquid_yield">Bar &amp; Liquid Yield</option>
+        <option value="metered_rental">Metered Lane / Rental</option>
+        <option value="bulk_tare">Bulk Weight-by-Tare</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn warn" id="btnTareCheck">⚖️ Bottle Tare Scale Check</button>
+      <button class="btn" id="btnInsPdf">📄 Insurance PDF</button>
+      <button class="btn" id="btnCsv">📊 CSV</button>
+      <button class="btn pri" id="btnNewItem">+ New Product / Ingredient</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Active SKUs / Items</div><div class="val" id="kCount">0</div></div>
+    <div class="kpi"><div class="lbl">Cost Basis (L4–L5)</div><div class="val" id="kCost">••••</div></div>
+    <div class="kpi"><div class="lbl">Retail / Menu Value</div><div class="val" id="kRetail" style="color:var(--ok)">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Margin Alerts (&gt;35% Cost)</div><div class="val" id="kAlerts" style="color:var(--warn)">0</div></div>
+  </div>
+
+  <section class="card">
+    <table>
+      <thead><tr><th>Multi-Context Names (KDS / POS / Full)</th><th>Archetype</th><th>Stock / Sub-Units</th><th class="num">Cost / Plate</th><th class="num">Retail</th><th>Margin / Status</th><th>Actions</th></tr></thead>
+      <tbody id="invBody"></tbody>
+    </table>
+  </section>
+
+  <!-- Polymorphic Product & Recipe BOM Editor Modal -->
+  <div class="modal-bg" id="editModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong id="edTitle">Polymorphic Product &amp; Menu Editor</strong><button class="btn" data-close="editModal">✕</button></div>
+      <div class="grid2">
+        <div><label>Archetype</label><select id="edArch">
+          <option value="discrete_variant">discrete_variant (Retail / Variants)</option>
+          <option value="recipe_bom">recipe_bom (Pizza / Kitchen BOM)</option>
+          <option value="liquid_yield">liquid_yield (Bar / Keg / Pour)</option>
+          <option value="metered_rental">metered_rental (Lane / Table / Gear)</option>
+          <option value="bulk_tare">bulk_tare (Deli / Bulk Scale)</option>
+        </select></div>
+        <div><label>Tax Bucket</label><select id="edTax"><option value="food">food</option><option value="alcohol">alcohol</option><option value="retail">retail</option><option value="entertainment">entertainment</option><option value="exempt">exempt</option></select></div>
+        <div><label>fullName (Receipts &amp; Online)</label><input id="edFull" /></div>
+        <div><label>posShortName (Register &amp; Oven)</label><input id="edShort" /></div>
+        <div><label>kdsCode (Makeline / Bar, e.g. 14-PE)</label><input id="edKds" /></div>
+        <div><label>SKU / UPC</label><input id="edSku" /></div>
+        <div><label>Qty (Discrete / Bottles)</label><input id="edQty" type="number" value="1" /></div>
+        <div><label>Sub-Units (oz / g / ml / balls)</label><input id="edSubQty" type="number" step="0.1" value="0" /></div>
+        <div><label>Unit Cost ($) [L4–L5]</label><input id="edCost" value="0.00" /></div>
+        <div><label>Retail Price ($)</label><input id="edRetail" value="0.00" /></div>
+        <div><label>Empty Tare (g) / Rate (¢/min)</label><input id="edTare" type="number" value="0" /></div>
+        <div><label>Pour Yield (ml) / Variants (S,M,L)</label><input id="edYieldVar" placeholder="e.g. 44 or S,M,L,XL" /></div>
+      </div>
+
+      <div id="bomSection" style="background:var(--elev);padding:10px;border-radius:8px;display:none;flex-direction:column;gap:7px">
+        <div class="row" style="justify-content:space-between"><strong>🍕 Recipe BOM Sub-Units</strong><span id="bomPlateAlert" style="font-size:11px"></span></div>
+        <div id="bomRows" style="display:flex;flex-direction:column;gap:5px"></div>
+        <div class="row">
+          <select id="bomIngPick" style="flex:1"></select>
+          <input id="bomIngUnits" type="number" step="0.5" value="2" style="width:75px" />
+          <button class="btn ok" id="btnAddBomIng">+ Add Ingredient</button>
+        </div>
+      </div>
+
+      <div class="row" style="justify-content:flex-end">
+        <button class="btn pri" id="btnSaveProd">💾 Save Product &amp; BOM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bar Bottle Tare Scale Audit Modal -->
+  <div class="modal-bg" id="tareModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>⚖️ Bar Bottle Tare Weight vs. Scale Audit</strong><button class="btn" data-close="tareModal">✕</button></div>
+      <label>Select Liquid Yield Bottle / Keg</label>
+      <select id="tareItemPick" style="width:100%"></select>
+      <div class="grid2">
+        <div><label>Actual Scale Reading (grams)</label><input id="tareScaleG" type="number" value="850" /></div>
+        <div style="display:flex;align-items:flex-end"><button class="btn" id="btnPullSimScale" style="width:100%">📡 Read Virtual Scale</button></div>
+      </div>
+      <div id="tareResult" style="padding:10px;background:var(--elev);border-radius:8px;font-size:12px">Select a bottle and enter scale weight to compute pour variance.</div>
+      <button class="btn pri" id="btnLogTareAudit">Record Variance to Audit Ledger</button>
+    </div>
+  </div>
+  <!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<script type="module">
+import { openPrintLabels } from './inventory_labels.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+
+const state = { items: [], boms: [], session: {}, roleLevel: 1, editingId: null, draftBom: [] };
+
+async function loadAll() {
+  const [items, boms, sess] = await Promise.all([
+    WebOS.vfs.all('items'), WebOS.vfs.all('recipes_bom'), WebOS.rbac.session()
+  ]);
+  state.items = items; state.boms = boms; state.session = sess || {};
+  state.roleLevel = sess?.roleLevel || 1;
+  render();
+}
+
+function getPlateCostCents(it) {
+  if (state.roleLevel < 4) return null;
+  if (it.archetype !== 'recipe_bom') return it.unit_cost_cents || 0;
+  const bom = state.boms.find((b) => b.parent_item_id === it.id);
+  if (!bom?.ingredients?.length) return it.unit_cost_cents || 0;
+  return bom.ingredients.reduce((sum, g) => {
+    const ing = state.items.find((x) => x.id === g.itemId);
+    return sum + Math.round((ing?.unit_cost_cents || 0) * (g.subUnits || 0));
+  }, 0);
+}
+
+function render() {
+  const q = $('qBox').value.trim().toLowerCase();
+  const af = $('archFilter').value;
+  const filtered = state.items.filter((i) =>
+    (af === 'ALL' || (i.archetype || 'discrete_variant') === af) &&
+    (!q || `${i.fullName} ${i.posShortName} ${i.kdsCode} ${i.sku} ${i.name}`.toLowerCase().includes(q))
+  );
+
+  let costSum = 0, retailSum = 0, alerts = 0;
+  for (const it of state.items) {
+    const qty = Number.isInteger(it.qty) ? it.qty : 0;
+    retailSum += (it.retail_price_cents || 0) * qty;
+    if (state.roleLevel >= 4) {
+      const pc = getPlateCostCents(it) || 0;
+      costSum += pc * qty;
+      if (it.retail_price_cents > 0 && (pc / it.retail_price_cents) > 0.35) alerts++;
+    }
+  }
+
+  $('kCount').textContent = state.items.length;
+  $('kCost').textContent = state.roleLevel >= 4 ? money.format(costSum) : '•••• (L4+ Only)';
+  $('kRetail').textContent = money.format(retailSum);
+  $('kAlerts').textContent = state.roleLevel >= 4 ? alerts : '••••';
+
+  $('invBody').innerHTML = filtered.map((it) => {
+    const pc = getPlateCostCents(it);
+    const pct = state.roleLevel >= 4 && it.retail_price_cents > 0 ? Math.round((pc / it.retail_price_cents) * 100) : null;
+    const stockTxt = it.subUnitQty ? `${it.qty || 0} units (${it.subUnitQty} ${it.subUnitName || 'sub'})` : `${it.qty || 0}`;
+    return `<tr>
+      <td><strong>[${esc(it.kdsCode || '-')}] ${esc(it.posShortName || it.name)}</strong>
+        <div style="font-size:11px;color:var(--mut)">${esc(it.fullName || it.name)} · SKU: ${esc(it.sku || it.id)}</div></td>
+      <td><span class="badge">${esc(it.archetype || 'discrete_variant')}</span></td>
+      <td>${esc(stockTxt)}</td>
+      <td class="num">${pc === null ? '••••' : esc(money.format(pc))}</td>
+      <td class="num">${esc(money.format(it.retail_price_cents || 0))}</td>
+      <td>${pct !== null ? `<span class="badge" style="color:${pct > 35 ? 'var(--bad)' : 'var(--ok)'}">${pct}% cost ${pct > 35 ? '⚠' : ''}</span>` : (it.eightySixed ? '🚫 86d' : 'Active')}</td>
+      <td><div class="row">
+        <button class="btn" data-adj="-1" data-id="${esc(it.id)}">-1</button>
+        <button class="btn" data-adj="1" data-id="${esc(it.id)}">+1</button>
+        <button class="btn" data-ed="${esc(it.id)}">✏️</button>
+        <button class="btn" data-lbl="${esc(it.id)}">🏷️</button>
+      </div></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7" style="color:var(--mut)">No matching products.</td></tr>';
+
+  $('invBody').querySelectorAll('[data-adj]').forEach((b) => b.onclick = async () => {
+    await WebOS.vfs.applyDelta({ item_id: b.dataset.id, delta_qty: Number(b.dataset.adj), reason: 'INV_QUICK_ADJ' });
+    WebOS.playSound('tap');
+    await loadAll();
+  });
+  $('invBody').querySelectorAll('[data-ed]').forEach((b) => b.onclick = () => openEditor(state.items.find((x) => x.id === b.dataset.ed)));
+  $('invBody').querySelectorAll('[data-lbl]').forEach((b) => {
+    const it = state.items.find((x) => x.id === b.dataset.lbl);
+    if (it) b.onclick = () => openPrintLabels([{ ...it, title: it.posShortName || it.name, subtitle: it.kdsCode || it.sku, priceText: money.format(it.retail_price_cents || 0) }], '2x1');
+  });
+}
+
+async function openEditor(it = null) {
+  if (state.roleLevel < 4) {
+    const ovr = await WebOS.rbac.override({ minLevel: 4, action: 'edit_menu_bom', entity: 'items', entityId: it?.id || 'new', requireReason: false });
+    if (!ovr.approved) return;
+  }
+  state.editingId = it?.id || null;
+  $('edArch').value = it?.archetype || 'discrete_variant';
+  $('edTax').value = it?.taxBucket || 'retail';
+  $('edFull').value = it?.fullName || it?.name || '';
+  $('edShort').value = it?.posShortName || it?.name || '';
+  $('edKds').value = it?.kdsCode || '';
+  $('edSku').value = it?.sku || `SKU-${Date.now().toString().slice(-5)}`;
+  $('edQty').value = it?.qty ?? 1;
+  $('edSubQty').value = it?.subUnitQty ?? 0;
+  $('edCost').value = ((it?.unit_cost_cents || 0) / 100).toFixed(2);
+  $('edRetail').value = ((it?.retail_price_cents || 0) / 100).toFixed(2);
+  $('edTare').value = it?.tareConfig?.emptyTareGrams ?? it?.rentalConfig?.rateCentsPerMin ?? 0;
+  $('edYieldVar').value = it?.tareConfig?.pourYieldMl || (it?.variants || []).join(',');
+
+  const bom = it ? state.boms.find((b) => b.parent_item_id === it.id) : null;
+  state.draftBom = bom ? JSON.parse(JSON.stringify(bom.ingredients || [])) : [];
+  $('bomIngPick').innerHTML = state.items.map((x) => `<option value="${esc(x.id)}">[${esc(x.kdsCode || x.sku)}] ${esc(x.posShortName || x.name)}</option>`).join('');
+  toggleBomSection();
+  $('editModal').classList.add('open');
+}
+
+function toggleBomSection() {
+  const show = $('edArch').value === 'recipe_bom';
+  $('bomSection').style.display = show ? 'flex' : 'none';
+  if (!show) return;
+  let plateCents = 0;
+  $('bomRows').innerHTML = state.draftBom.map((g, idx) => {
+    const ing = state.items.find((x) => x.id === g.itemId);
+    const lineCents = Math.round((ing?.unit_cost_cents || 0) * (g.subUnits || 0));
+    plateCents += lineCents;
+    return `<div class="row" style="justify-content:space-between;font-size:12px">
+      <span><strong>${esc(g.kdsCode)}</strong> (${g.subUnits} ${esc(ing?.subUnitName || 'units')}) · ${esc(money.format(lineCents))}</span>
+      <button class="btn" data-rmbom="${idx}" style="padding:2px 7px">✕</button>
+    </div>`;
+  }).join('') || '<div style="color:var(--mut);font-size:11px">No ingredients linked yet.</div>';
+  const ret = money.dollarsToCents($('edRetail').value);
+  const pct = ret > 0 ? Math.round((plateCents / ret) * 100) : 0;
+  $('bomPlateAlert').textContent = `Plate Cost: ${money.format(plateCents)} (${pct}%)${pct > 35 ? ' ⚠ MARGIN ALERT' : ''}`;
+  $('bomPlateAlert').style.color = pct > 35 ? 'var(--bad)' : 'var(--ok)';
+  $('bomRows').querySelectorAll('[data-rmbom]').forEach((b) => b.onclick = () => { state.draftBom.splice(Number(b.dataset.rmbom), 1); toggleBomSection(); });
+}
+
+$('edArch').onchange = toggleBomSection;
+$('edRetail').oninput = toggleBomSection;
+$('btnAddBomIng').onclick = () => {
+  const ing = state.items.find((x) => x.id === $('bomIngPick').value); if (!ing) return;
+  state.draftBom.push({ itemId: ing.id, kdsCode: ing.kdsCode || ing.sku, subUnits: parseFloat($('bomIngUnits').value) || 1 });
+  toggleBomSection();
+};
+
+$('btnSaveProd').onclick = async () => {
+  const id = state.editingId || `itm_${Date.now()}`;
+  const prev = state.items.find((x) => x.id === id) || {};
+  const arch = $('edArch').value;
+  const yv = $('edYieldVar').value.trim();
+  const rec = {
+    ...prev, id, archetype: arch, taxBucket: $('edTax').value,
+    fullName: $('edFull').value.trim() || 'Unnamed', name: $('edFull').value.trim() || 'Unnamed',
+    posShortName: $('edShort').value.trim() || $('edFull').value.trim(),
+    kdsCode: $('edKds').value.trim().toUpperCase(), sku: $('edSku').value.trim(),
+    qty: Math.max(0, parseInt($('edQty').value, 10) || 0),
+    subUnitQty: parseFloat($('edSubQty').value) || 0,
+    unit_cost_cents: money.dollarsToCents($('edCost').value),
+    retail_price_cents: money.dollarsToCents($('edRetail').value),
+    est_resale_cents: money.dollarsToCents($('edRetail').value),
+    variants: arch === 'discrete_variant' && yv ? yv.split(',').map((s) => s.trim()) : (prev.variants || []),
+    tareConfig: (arch === 'liquid_yield' || arch === 'bulk_tare') ? { ...(prev.tareConfig || {}), emptyTareGrams: parseInt($('edTare').value, 10) || 0, pourYieldMl: parseInt(yv, 10) || 44 } : prev.tareConfig,
+    rentalConfig: arch === 'metered_rental' ? { rateCentsPerMin: parseInt($('edTare').value, 10) || 75 } : prev.rentalConfig,
+    updated_at: Date.now()
+  };
+  await WebOS.vfs.put('items', rec);
+  if (arch === 'recipe_bom') {
+    await WebOS.vfs.put('recipes_bom', { id: `bom_${id}`, parent_item_id: id, ingredients: state.draftBom });
+  }
+  $('editModal').classList.remove('open');
+  WebOS.playSound('chime');
+  await loadAll();
+};
+
+function calcTareVariance() {
+  const it = state.items.find((x) => x.id === $('tareItemPick').value); if (!it) return null;
+  const scaleG = parseInt($('tareScaleG').value, 10) || 0;
+  const emptyG = it.tareConfig?.emptyTareGrams || 450;
+  const actualLiquidMl = Math.max(0, Math.round((scaleG - emptyG) / 0.95));
+  const theoMl = it.subUnitQty || 0;
+  const diffMl = actualLiquidMl - theoMl;
+  const pours = (diffMl / (it.tareConfig?.pourYieldMl || 44)).toFixed(1);
+  $('tareResult').innerHTML = `Empty Tare: <strong>${emptyG}g</strong> · Scale: <strong>${scaleG}g</strong><br>
+    Actual Liquid: <strong>${actualLiquidMl} ml</strong> | Theoretical: <strong>${theoMl} ml</strong><br>
+    Variance: <strong style="color:${Math.abs(diffMl) > 60 ? 'var(--bad)' : 'var(--ok)'}">${diffMl >= 0 ? '+' : ''}${diffMl} ml (${pours} pours)</strong>`;
+  return { it, actualLiquidMl, theoMl, diffMl };
+}
+
+$('btnTareCheck').onclick = () => {
+  const liquids = state.items.filter((i) => i.archetype === 'liquid_yield');
+  $('tareItemPick').innerHTML = liquids.map((l) => `<option value="${esc(l.id)}">${esc(l.posShortName || l.name)} (Theo: ${l.subUnitQty || 0}ml)</option>`).join('') || '<option value="">No liquid_yield items</option>';
+  calcTareVariance();
+  $('tareModal').classList.add('open');
+};
+$('tareItemPick').onchange = calcTareVariance;
+$('tareScaleG').oninput = calcTareVariance;
+$('btnPullSimScale').onclick = async () => { const r = await WebOS.hal.readScale(); $('tareScaleG').value = r.grams || 825; calcTareVariance(); };
+$('btnLogTareAudit').onclick = async () => {
+  const res = calcTareVariance(); if (!res) return;
+  await WebOS.vfs.audit({ reasonCode: 'LIQUID_YIELD_AUDIT', entity: 'items', entity_id: res.it.id, action: 'bottle_tare_check', before: { ml: res.theoMl }, after: { ml: res.actualLiquidMl, diffMl: res.diffMl } });
+  res.it.subUnitQty = res.actualLiquidMl;
+  await WebOS.vfs.put('items', res.it);
+  $('tareModal').classList.remove('open');
+  WebOS.notify('Tare Audit Logged', `Recorded ${res.diffMl}ml variance to SHA-256 chain.`, 'info');
+  await loadAll();
+};
+
+$('btnNewItem').onclick = () => openEditor(null);
+$('btnInsPdf').onclick = () => window.parent?.WebOS_Compiler?.exportInsuranceCatalog(window.parent.WebOS_VFS);
+$('btnCsv').onclick = () => window.parent?.WebOS_Compiler?.exportInventoryCSV(window.parent.WebOS_VFS);
+$('qBox').oninput = render; $('archFilter').onchange = render;
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => $(b.dataset.close).classList.remove('open'));
+WebOS.events.on(WebOS.EVENTS.SALE_COMPLETED, loadAll);
+loadAll();
+</script>
+</body>
+</html>

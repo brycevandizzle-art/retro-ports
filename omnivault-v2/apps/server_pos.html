@@ -1,0 +1,436 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Server &amp; Floor Terminal</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); height:100vh; display:flex; flex-direction:column; overflow:hidden; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; padding:9px 12px; background:var(--card); border-bottom:1px solid var(--bdr); align-items:center; justify-content:space-between; }
+  .row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:600; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:var(--ok); border-color:var(--ok); color:#042f2e; font-weight:700; }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  .btn.bad { background:rgba(239,68,68,0.16); border-color:var(--bad); color:var(--bad); }
+  .split { flex:1; display:grid; grid-template-columns:300px 1fr 340px; overflow:hidden; }
+  @media (max-width:960px) { .split { grid-template-columns:1fr; overflow-y:auto; } body { height:auto; min-height:100vh; overflow:auto; } }
+  .pane { border-right:1px solid var(--bdr); padding:10px; overflow-y:auto; display:flex; flex-direction:column; gap:8px; }
+  .pane:last-child { border-right:none; background:var(--card); }
+  .floor-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tbl-card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px; cursor:pointer; text-align:left; color:var(--txt); display:flex; flex-direction:column; gap:4px; }
+  .tbl-card.active { border-color:var(--acc); background:rgba(59,130,246,0.14); }
+  .tbl-card.occupied { border-left:4px solid var(--warn); }
+  .menu-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(138px, 1fr)); gap:8px; }
+  .menu-tile { background:var(--card); border:1px solid var(--bdr); border-radius:9px; padding:9px; text-align:left; cursor:pointer; color:var(--txt); }
+  .pill-bar { display:flex; gap:5px; flex-wrap:wrap; }
+  .chip { padding:5px 9px; border-radius:999px; border:1px solid var(--bdr); background:var(--elev); font-size:11px; font-weight:700; cursor:pointer; color:var(--txt); }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .line-box { background:var(--elev); border-radius:8px; padding:7px 9px; display:flex; justify-content:space-between; align-items:center; gap:6px; }
+  .badge { font-size:10px; padding:2px 6px; border-radius:999px; background:var(--bg); border:1px solid var(--bdr); }
+  .modal-bg { position:fixed; inset:0; background:rgba(2,6,23,0.82); display:none; align-items:center; justify-content:center; padding:14px; z-index:999; }
+  .modal-bg.open { display:flex; }
+  .modal { width:100%; max-width:580px; max-height:90vh; overflow-y:auto; background:var(--card); border:1px solid var(--bdr); border-radius:12px; padding:15px; display:flex; flex-direction:column; gap:10px; }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <div class="row">
+      <strong id="srvName">🍽️ Server Floor</strong>
+      <span class="badge" id="pocketBank">Pocket Bank: $0.00</span>
+      <button class="btn pri" id="btnLegend">[? Codes]</button>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnAddTable">+ Table / Lane</button>
+      <button class="btn" id="btnTransfer">⇄ Transfer Table</button>
+      <button class="btn warn" id="btnRepeatRound">🍻 Repeat Round</button>
+      <button class="btn pri" id="btnSplitModal">✂ Split Check</button>
+    </div>
+  </header>
+
+  <div class="split">
+    <!-- Left: Interactive Floor Map & Metered Rentals -->
+    <section class="pane">
+      <div style="font-size:11px;color:var(--mut);text-transform:uppercase;font-weight:700">Floor Map &amp; Metered Lanes</div>
+      <div class="floor-grid" id="floorGrid"></div>
+      <div id="timerControls" style="display:none;background:var(--card);border:1px solid var(--bdr);border-radius:9px;padding:9px">
+        <div class="row" style="justify-content:space-between"><strong id="timerLbl">00:00</strong><span id="timerCost">$0.00</span></div>
+        <div class="row" style="margin-top:7px">
+          <button class="btn ok" id="btnStartTimer">▶ Start</button>
+          <button class="btn warn" id="btnPauseTimer">⏸ Pause</button>
+          <button class="btn pri" id="btnBillTimer">+ Add Rental to Check</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center: Seat & Course Selector + Menu Grid -->
+    <section class="pane">
+      <div class="row" style="justify-content:space-between">
+        <div class="pill-bar" id="seatBar"></div>
+        <div class="pill-bar" id="courseBar"></div>
+      </div>
+      <div class="menu-grid" id="srvMenuGrid"></div>
+    </section>
+
+    <!-- Right: Table Check, Hold/Fire Courses & Payment -->
+    <section class="pane">
+      <div class="row" style="justify-content:space-between">
+        <strong id="activeTblTitle">Select a Table</strong>
+        <button class="btn warn" id="btnFireCourse">🔥 Fire Course</button>
+      </div>
+      <div id="checkLines" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:6px"></div>
+      <div style="border-top:1px solid var(--bdr);padding-top:8px;display:flex;flex-direction:column;gap:7px">
+        <div class="row" style="justify-content:space-between"><span>Subtotal + Tax</span><strong id="chkTotal">$0.00</strong></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px">
+          <button class="btn ok" id="btnCloseCash">💵 Close Cash</button>
+          <button class="btn pri" id="btnCloseCard">💳 Close Card</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Split Check Modal -->
+  <div class="modal-bg" id="splitModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>✂ Split Check (By Seat / Even N-Way / Manual)</strong><button class="btn" data-close="splitModal">✕</button></div>
+      <div class="row">
+        <button class="btn pri" id="btnSplitSeat">By Seat</button>
+        <button class="btn" id="btnSplitEven2">Even 2-Way</button>
+        <button class="btn" id="btnSplitEven3">Even 3-Way</button>
+        <button class="btn" id="btnSplitEvenN">Even N-Way</button>
+      </div>
+      <div id="splitPreview" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+  </div>
+
+  <!-- [? Codes] Quick Legend -->
+  <div class="modal-bg" id="legendModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between"><strong>📖 [? Codes] Server &amp; Bar Specs</strong><button class="btn" data-close="legendModal">✕</button></div>
+      <div id="srvLegendBody" style="font-size:12px"></div>
+    </div>
+  </div>
+  <!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+
+const state = {
+  tables: [], items: [], orders: [], receipts: [], session: {},
+  tableId: null, seat: 'S1', course: 1, splitGroups: [], splitMode: 'seat'
+};
+
+const SEATS = ['S1', 'S2', 'S3', 'S4', 'Shared'];
+const COURSES = [1, 2, 3, 4];
+
+async function loadAll() {
+  const [tables, items, orders, receipts, sess] = await Promise.all([
+    WebOS.vfs.all('floor_tables'), WebOS.vfs.all('items'),
+    WebOS.vfs.all('orders'), WebOS.vfs.all('receipts'), WebOS.rbac.session()
+  ]);
+  state.tables = tables; state.items = items; state.orders = orders; state.receipts = receipts; state.session = sess || {};
+  if (!state.tableId && tables.length) state.tableId = tables[0].id;
+  $('srvName').textContent = `🍽️ ${state.session.name || 'Server'} (L${state.session.roleLevel || 2})`;
+  updatePocketBank();
+  renderPills();
+  renderFloor();
+  renderMenu();
+  renderCheck();
+}
+
+function updatePocketBank() {
+  const today = new Date().toISOString().slice(0, 10);
+  let cash = 0;
+  for (const r of state.receipts) {
+    if (r.cashier_id !== state.session.userId || r.business_date !== today) continue;
+    for (const t of (r.tenders || [])) if (t.method === 'cash') cash += t.amount_cents || 0;
+  }
+  $('pocketBank').textContent = `Pocket Bank: ${money.format(cash)}`;
+}
+
+function renderPills() {
+  $('seatBar').innerHTML = SEATS.map((s) => `<button class="chip ${state.seat === s ? 'on' : ''}" data-s="${s}">${s}</button>`).join('');
+  $('seatBar').querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { state.seat = b.dataset.s; renderPills(); });
+  $('courseBar').innerHTML = COURSES.map((c) => `<button class="chip ${state.course === c ? 'on' : ''}" data-c="${c}">C${c}</button>`).join('');
+  $('courseBar').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { state.course = Number(b.dataset.c); renderPills(); });
+}
+
+function getElapsedMs(tbl) {
+  if (!tbl?.timer) return 0;
+  return (tbl.timer.accumulatedMs || 0) + (tbl.timer.running ? (Date.now() - (tbl.timer.startedAt || Date.now())) : 0);
+}
+
+function renderFloor() {
+  $('floorGrid').innerHTML = state.tables.map((t) => {
+    const active = t.id === state.tableId;
+    const occ = Boolean(t.activeOrderId || t.timer?.running);
+    return `<button class="tbl-card ${active ? 'active' : ''} ${occ ? 'occupied' : ''}" data-tid="${esc(t.id)}">
+      <div class="row" style="justify-content:space-between;width:100%"><strong>${esc(t.label)}</strong><span class="badge">${esc(t.kind)}</span></div>
+      <div style="font-size:11px;color:var(--mut)">${esc(t.zone)} · ${occ ? 'Active' : 'Open'}</div>
+    </button>`;
+  }).join('') || '<div style="color:var(--mut)">No tables/lanes configured.</div>';
+
+  $('floorGrid').querySelectorAll('[data-tid]').forEach((b) => b.onclick = () => { state.tableId = b.dataset.tid; renderFloor(); renderCheck(); });
+
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  if (tbl && (tbl.kind === 'lane' || tbl.kind === 'pool')) {
+    $('timerControls').style.display = 'block';
+    const ms = getElapsedMs(tbl);
+    const mins = Math.floor(ms / 60000), secs = Math.floor((ms % 60000) / 1000);
+    const cents = Math.ceil(ms / 60000) * (tbl.timer?.rateCentsPerMin || 75);
+    $('timerLbl').textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} (${tbl.timer?.running ? 'RUNNING' : 'PAUSED'})`;
+    $('timerCost').textContent = money.format(cents);
+  } else $('timerControls').style.display = 'none';
+}
+
+setInterval(() => {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  if (tbl?.timer?.running) renderFloor();
+}, 1000);
+
+function renderMenu() {
+  const sellable = state.items.filter((i) => i.retail_price_cents > 0);
+  $('srvMenuGrid').innerHTML = sellable.map((it) => `
+    <button class="menu-tile" data-mid="${esc(it.id)}">
+      <div style="font-weight:700">${esc(it.posShortName || it.name)}</div>
+      <div style="font-size:11px;color:var(--mut)">${esc(it.kdsCode || '')} · ${esc(money.format(it.retail_price_cents))}</div>
+    </button>`).join('');
+  $('srvMenuGrid').querySelectorAll('[data-mid]').forEach((b) => b.onclick = () => addItemToTable(b.dataset.mid));
+}
+
+async function getOrCreateTableOrder(tbl) {
+  let ord = tbl.activeOrderId ? state.orders.find((o) => o.id === tbl.activeOrderId) : null;
+  if (!ord) {
+    ord = { id: `TBLORD-${Date.now().toString().slice(-6)}`, source: 'Floor', external_order_id: tbl.label, tableId: tbl.id, serverId: state.session.userId, lines: [], stage: 'open', created_at: Date.now() };
+    await WebOS.vfs.put('orders', ord);
+    tbl.activeOrderId = ord.id; tbl.status = 'occupied';
+    await WebOS.vfs.put('floor_tables', tbl);
+    state.orders.push(ord);
+  }
+  return ord;
+}
+
+async function addItemToTable(itemId, overridePrice = null, overrideLabel = null) {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const it = state.items.find((i) => i.id === itemId);
+  if (!tbl || !it) return;
+  if (it.eightySixed) {
+    const ovr = await WebOS.rbac.override({ minLevel: 3, action: `server_86_${it.sku}`, defaultReason: 'ITEM_86' });
+    if (!ovr.approved) return;
+  }
+  const ord = await getOrCreateTableOrder(tbl);
+  ord.lines = ord.lines || [];
+  ord.lines.push({
+    lineId: `ln_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+    item_id: it.id, fullName: overrideLabel || it.fullName || it.name, posShortName: overrideLabel || it.posShortName || it.name,
+    kdsCode: it.kdsCode || it.sku || it.id, station: it.station || (it.archetype === 'liquid_yield' ? 'bar' : 'makeline'),
+    archetype: it.archetype, seat: state.seat, course: state.course, held: true, fired: false,
+    qty: 1, unit_price_cents: overridePrice ?? it.retail_price_cents, taxBucket: it.taxBucket || 'food', paid: false
+  });
+  await WebOS.vfs.put('orders', ord);
+  WebOS.playSound('tap');
+  renderFloor();
+  renderCheck();
+}
+
+function calcOrderTotal(lines) {
+  const sub = lines.reduce((s, l) => s + l.unit_price_cents * l.qty, 0);
+  const tax = lines.reduce((s, l) => s + money.calcTaxCents(l.unit_price_cents * l.qty, l.taxBucket === 'alcohol' ? 1050 : 825, false), 0);
+  return { sub, tax, total: sub + tax };
+}
+
+function renderCheck() {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = tbl?.activeOrderId ? state.orders.find((o) => o.id === tbl.activeOrderId) : null;
+  $('activeTblTitle').textContent = tbl ? `${tbl.label} (${tbl.zone})` : 'Select Table';
+  const openLines = (ord?.lines || []).filter((l) => !l.paid);
+  $('checkLines').innerHTML = openLines.map((l) => `
+    <div class="line-box">
+      <div><strong>[${esc(l.seat)} · C${l.course}]</strong> ${esc(l.posShortName)}
+        <div style="font-size:11px;color:var(--mut)">${l.fired ? '🔥 Fired' : '⏸ Held'} · ${esc(money.format(l.unit_price_cents))}</div>
+      </div>
+      <button class="btn bad" style="padding:3px 7px" data-void="${esc(l.lineId)}">✕</button>
+    </div>`).join('') || '<div style="color:var(--mut);padding:16px;text-align:center">No active items on check.</div>';
+
+  $('checkLines').querySelectorAll('[data-void]').forEach((b) => b.onclick = async () => {
+    const idx = ord.lines.findIndex((x) => x.lineId === b.dataset.void);
+    if (idx < 0) return;
+    if (ord.lines[idx].fired) {
+      const ovr = await WebOS.rbac.override({ minLevel: 3, action: 'server_post_fire_void', defaultReason: 'KITCHEN_MISTAKE' });
+      if (!ovr.approved) return;
+    }
+    ord.lines.splice(idx, 1);
+    await WebOS.vfs.put('orders', ord);
+    renderCheck();
+  });
+
+  $('chkTotal').textContent = money.format(calcOrderTotal(openLines).total);
+}
+
+$('btnFireCourse').onclick = async () => {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = tbl?.activeOrderId ? state.orders.find((o) => o.id === tbl.activeOrderId) : null;
+  if (!ord) return;
+  const toFire = (ord.lines || []).filter((l) => !l.fired && !l.paid && l.course === state.course);
+  if (!toFire.length) return WebOS.notify('Nothing Held', `No un-fired Course ${state.course} items.`, 'warn');
+  for (const l of toFire) { l.held = false; l.fired = true; }
+  await WebOS.vfs.put('orders', ord);
+  await WebOS.vfs.put('kds_tickets', {
+    id: `KDS-${Date.now().toString().slice(-6)}`, order_id: ord.id, tableLabel: tbl.label, course: state.course,
+    stage: 'makeline', firedAt: Date.now(), serverName: state.session.name || 'Server',
+    lines: toFire.map((l) => ({ itemId: l.item_id, kdsCode: l.kdsCode, posShortName: l.posShortName, qty: l.qty, station: l.station, seat: l.seat, modifiers: [] }))
+  });
+  WebOS.playSound('chime');
+  await WebOS.events.emit(WebOS.EVENTS.KDS_TICKET_FIRED, { orderId: ord.id, course: state.course });
+  renderCheck();
+};
+
+$('btnRepeatRound').onclick = async () => {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = tbl?.activeOrderId ? state.orders.find((o) => o.id === tbl.activeOrderId) : null;
+  const drinks = (ord?.lines || []).filter((l) => l.station === 'bar' || l.archetype === 'liquid_yield');
+  if (!drinks.length) return WebOS.notify('No Drinks Found', 'Ring at least one bar drink first to repeat round.', 'warn');
+  for (const d of drinks) await addItemToTable(d.item_id);
+  $('btnFireCourse').click();
+};
+
+async function payLines(ord, tbl, lines, method, overrideTotalCents = null) {
+  const calc = calcOrderTotal(lines);
+  const amount = overrideTotalCents ?? calc.total;
+  let tender = { method, amount_cents: amount };
+  if (method === 'card') {
+    const tok = await WebOS.hal.charge({ amount_cents: amount, invoice_id: ord.id, allow_partial: false });
+    if (tok.status !== 'approved') return WebOS.notify('Card Declined', tok.reason || tok.status, 'error');
+    tender = { method: 'card', amount_cents: tok.amountCents, last4: tok.last4, cardBrand: tok.cardBrand, authCode: tok.authCode, processorToken: tok.processorToken };
+  } else {
+    await WebOS.hal.kickDrawer(0);
+  }
+  const rcp = await WebOS.vfs.recordReceipt({
+    id: `RCP-${Date.now().toString().slice(-8)}`, type: 'sale', business_date: new Date().toISOString().slice(0, 10),
+    cashier_id: state.session.userId, tableLabel: tbl.label, lines, subtotal_cents: calc.sub, tax_cents: calc.tax, total_cents: amount, tenders: [tender]
+  });
+  await WebOS.vfs.deductSale(lines, rcp.id);
+  lines.forEach((l) => { l.paid = true; });
+  if ((ord.lines || []).every((l) => l.paid)) {
+    ord.stage = 'closed'; tbl.activeOrderId = null; tbl.status = 'open';
+    await WebOS.vfs.put('floor_tables', tbl);
+  }
+  await WebOS.vfs.put('orders', ord);
+  WebOS.playSound('sale');
+  await WebOS.events.emit(WebOS.EVENTS.SALE_COMPLETED, { receipt_id: rcp.id, total_cents: amount });
+  await loadAll();
+}
+
+$('btnCloseCash').onclick = () => { const tbl = state.tables.find((t) => t.id === state.tableId); const ord = state.orders.find((o) => o.id === tbl?.activeOrderId); if (ord) payLines(ord, tbl, ord.lines.filter((l) => !l.paid), 'cash'); };
+$('btnCloseCard').onclick = () => { const tbl = state.tables.find((t) => t.id === state.tableId); const ord = state.orders.find((o) => o.id === tbl?.activeOrderId); if (ord) payLines(ord, tbl, ord.lines.filter((l) => !l.paid), 'card'); };
+
+function renderSplitPreview() {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = state.orders.find((o) => o.id === tbl?.activeOrderId);
+  if (!ord) return;
+  $('splitPreview').innerHTML = state.splitGroups.map((g, idx) => `
+    <div style="background:var(--elev);padding:9px;border-radius:8px">
+      <div class="row" style="justify-content:space-between">
+        <strong>${esc(g.label)} (${esc(money.format(g.amountCents))})</strong>
+        <div class="row">
+          <button class="btn ok" data-spay="${idx}" data-m="cash">💵 Cash</button>
+          <button class="btn pri" data-spay="${idx}" data-m="card">💳 Card</button>
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--mut);margin-top:4px">${g.lines.map((l) => `${esc(l.posShortName)}`).join(', ') || 'Even share'}</div>
+    </div>`).join('');
+
+  $('splitPreview').querySelectorAll('[data-spay]').forEach((b) => b.onclick = async () => {
+    const g = state.splitGroups[Number(b.dataset.spay)];
+    await payLines(ord, tbl, g.lines.length ? g.lines : ord.lines.filter((l) => !l.paid), b.dataset.m, g.amountCents);
+    $('splitModal').classList.remove('open');
+  });
+}
+
+$('btnSplitModal').onclick = () => {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = state.orders.find((o) => o.id === tbl?.activeOrderId);
+  if (!ord) return alert('Open a table check first.');
+  $('btnSplitSeat').click();
+  $('splitModal').classList.add('open');
+};
+
+$('btnSplitSeat').onclick = () => {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = state.orders.find((o) => o.id === tbl?.activeOrderId); if (!ord) return;
+  const bySeat = new Map();
+  for (const l of ord.lines.filter((x) => !x.paid)) {
+    if (!bySeat.has(l.seat)) bySeat.set(l.seat, []);
+    bySeat.get(l.seat).push(l);
+  }
+  state.splitGroups = [...bySeat.entries()].map(([seat, lines]) => ({ label: `Seat ${seat}`, lines, amountCents: calcOrderTotal(lines).total }));
+  renderSplitPreview();
+};
+
+function makeEvenSplit(n) {
+  const tbl = state.tables.find((t) => t.id === state.tableId);
+  const ord = state.orders.find((o) => o.id === tbl?.activeOrderId); if (!ord) return;
+  const total = calcOrderTotal(ord.lines.filter((x) => !x.paid)).total;
+  const base = Math.floor(total / n), rem = total - base * n;
+  state.splitGroups = Array.from({ length: n }, (_, i) => ({ label: `Check ${i + 1} of ${n}`, lines: [], amountCents: base + (i === 0 ? rem : 0) }));
+  renderSplitPreview();
+}
+$('btnSplitEven2').onclick = () => makeEvenSplit(2);
+$('btnSplitEven3').onclick = () => makeEvenSplit(3);
+$('btnSplitEvenN').onclick = () => { const n = Math.max(2, parseInt(prompt('Split evenly how many ways?', '4'), 10) || 2); makeEvenSplit(n); };
+
+$('btnStartTimer').onclick = async () => { const tbl = state.tables.find((t) => t.id === state.tableId); if (!tbl) return; tbl.timer = { ...(tbl.timer || { accumulatedMs: 0, rateCentsPerMin: 75 }), running: true, startedAt: Date.now() }; await WebOS.vfs.put('floor_tables', tbl); renderFloor(); };
+$('btnPauseTimer').onclick = async () => { const tbl = state.tables.find((t) => t.id === state.tableId); if (!tbl?.timer?.running) return; tbl.timer.accumulatedMs = getElapsedMs(tbl); tbl.timer.running = false; await WebOS.vfs.put('floor_tables', tbl); renderFloor(); };
+$('btnBillTimer').onclick = async () => {
+  const tbl = state.tables.find((t) => t.id === state.tableId); if (!tbl?.timer) return;
+  const ms = getElapsedMs(tbl); const mins = Math.max(1, Math.ceil(ms / 60000));
+  const cents = mins * (tbl.timer.rateCentsPerMin || 75);
+  const rentalItem = state.items.find((i) => i.archetype === 'metered_rental') || state.items[0];
+  tbl.timer.running = false; tbl.timer.accumulatedMs = 0;
+  await WebOS.vfs.put('floor_tables', tbl);
+  if (rentalItem) await addItemToTable(rentalItem.id, cents, `${tbl.label} Rental (${mins} min)`);
+};
+
+$('btnAddTable').onclick = async () => {
+  const label = prompt('Table / Lane Name (e.g., Table 5 or Lane 02):'); if (!label) return;
+  const kind = prompt('Type (table, bar, lane, pool):', 'table') || 'table';
+  await WebOS.vfs.put('floor_tables', { id: `tbl_${Date.now()}`, zone: kind === 'lane' ? 'Lanes' : 'Dining', label: label.trim(), kind, seats: 4, status: 'open', ...(kind === 'lane' || kind === 'pool' ? { timer: { running: false, accumulatedMs: 0, rateCentsPerMin: 75 } } : {}) });
+  await loadAll();
+};
+
+$('btnTransfer').onclick = async () => {
+  const src = state.tables.find((t) => t.id === state.tableId);
+  if (!src?.activeOrderId) return alert('Select an occupied table to transfer.');
+  const targetLabel = prompt('Target open table name:');
+  const dst = state.tables.find((t) => t.label.toLowerCase() === targetLabel?.toLowerCase() && !t.activeOrderId);
+  if (!dst) return alert('Target table not found or already occupied.');
+  dst.activeOrderId = src.activeOrderId; dst.status = 'occupied';
+  src.activeOrderId = null; src.status = 'open';
+  await WebOS.vfs.put('floor_tables', src); await WebOS.vfs.put('floor_tables', dst);
+  state.tableId = dst.id; await loadAll();
+};
+
+$('btnLegend').onclick = () => {
+  $('srvLegendBody').innerHTML = state.items.map((i) => `<div style="padding:4px 0;border-bottom:1px solid var(--bdr)"><strong>${esc(i.kdsCode || '-')}</strong> = ${esc(i.fullName || i.name)} (${esc(i.posShortName || '')})</div>`).join('');
+  $('legendModal').classList.add('open');
+};
+document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => $(b.dataset.close).classList.remove('open'));
+WebOS.events.on(WebOS.EVENTS.KDS_STAGE_CHANGED, loadAll);
+loadAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,284 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Reports, Tax Vault, Loyalty &amp; HQ</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:13px; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:12px; align-items:center; }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:700; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:rgba(16,185,129,0.18); border-color:var(--ok); color:var(--ok); }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:6px 9px; font-size:12px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:9px; margin-bottom:12px; }
+  .kpi { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px; }
+  .kpi .lbl { font-size:11px; color:var(--mut); text-transform:uppercase; }
+  .kpi .val { font-size:18px; font-weight:800; margin-top:2px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+  .tab { padding:7px 12px; border-radius:8px; border:1px solid var(--bdr); background:var(--card); color:var(--txt); font-weight:600; cursor:pointer; }
+  .tab.active { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .panel { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:13px; display:none; flex-direction:column; gap:10px; overflow-x:auto; }
+  .panel.active { display:flex; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th, td { border-bottom:1px solid var(--bdr); padding:7px 6px; text-align:left; }
+  th { color:var(--mut); }
+  .num { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge { font-size:10px; padding:2px 7px; border-radius:999px; background:var(--elev); border:1px solid var(--bdr); }
+  @media print { .no-print { display:none !important; } body { background:#fff; color:#000; } }
+</style>
+</head>
+<body>
+  <header class="bar no-print">
+    <div class="row">
+      <strong>📊 Manager Packets, Audit &amp; HQ Suite</strong>
+      <select id="periodSel">
+        <option value="1">Daily Packet (24h)</option>
+        <option value="7">Weekly Packet (7d)</option>
+        <option value="30">Monthly Packet (30d)</option>
+        <option value="90">Quarterly Packet (90d)</option>
+        <option value="365">Yearly Packet (365d)</option>
+      </select>
+      <span class="badge" id="chainStatus">Chains: Checking...</span>
+    </div>
+    <div class="row">
+      <button class="btn" id="btnPrintPkt">🖨 Print Packet</button>
+      <button class="btn ok" id="btnCpaCsv">📊 Export CPA CSV</button>
+      <button class="btn pri" id="btnExportStore">🌐 Export Static Storefront HTML</button>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Gross Sales</div><div class="val" id="kGross">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Discounts / Comps</div><div class="val" id="kDisc" style="color:var(--warn)">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Tax Collected</div><div class="val" id="kTax">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Net Collected</div><div class="val" id="kNet" style="color:var(--ok)">$0.00</div></div>
+    <div class="kpi"><div class="lbl">Dual-Rate Labor</div><div class="val" id="kLabor">$0.00</div></div>
+  </div>
+
+  <nav class="tabs no-print">
+    <button class="tab active" data-tab="pAudit">🛡 Voids, Comps &amp; No-Sale</button>
+    <button class="tab" data-tab="pVar">⚖️ Food / Pour Variance</button>
+    <button class="tab" data-tab="pTax">🏛 Tax-Exempt Vault</button>
+    <button class="tab" data-tab="pStaff">👥 Staff RBAC &amp; Loyalty</button>
+    <button class="tab" data-tab="pHq">🏢 Multi-Store HQ Roll-Up</button>
+  </nav>
+
+  <section class="panel active" id="pAudit">
+    <div class="row" style="justify-content:space-between"><strong>High-Discount, Post-Send Void &amp; No-Sale Drawer Audit Log</strong><span id="audCount" class="badge">0 entries</span></div>
+    <table><thead><tr><th>Time</th><th>Action / Type</th><th>Reason Code</th><th>Operator → Approver</th><th>Target</th></tr></thead><tbody id="audBody"></tbody></table>
+  </section>
+
+  <section class="panel" id="pVar">
+    <strong>Theoretical vs. Actual Food / Liquid Pour Variance</strong>
+    <table><thead><tr><th>Item / Ingredient</th><th>Usage / Pours (Deltas)</th><th>Scale / Audit Adjustments</th><th>Current Stock / Sub-Units</th></tr></thead><tbody id="varBody"></tbody></table>
+  </section>
+
+  <section class="panel" id="pTax">
+    <div class="row">
+      <input id="txOrg" placeholder="Organization / Resale Business Name" style="flex:1" />
+      <input id="txCert" placeholder="Certificate / Tax-Exempt ID" style="width:190px" />
+      <input id="txExp" type="date" />
+      <button class="btn pri" id="btnAddCert">+ Add Exempt Certificate</button>
+    </div>
+    <table><thead><tr><th>Organization</th><th>Certificate ID</th><th>Expires</th><th>Status</th></tr></thead><tbody id="taxBody"></tbody></table>
+  </section>
+
+  <section class="panel" id="pStaff">
+    <div class="row" style="justify-content:space-between"><strong>Staff RBAC (L1–L5) &amp; Customer Loyalty</strong><button class="btn pri" id="btnAddStaff">+ Add Staff User (PIN)</button></div>
+    <table><thead><tr><th>Name</th><th>Level / Positions</th><th>In-Store / On-Road</th><th>Tip Weight</th></tr></thead><tbody id="staffBody"></tbody></table>
+    <strong>Customer Loyalty Ledger</strong>
+    <table><thead><tr><th>Customer</th><th>Phone (Masked)</th><th>Points</th><th>Store Credit</th></tr></thead><tbody id="loyBody"></tbody></table>
+  </section>
+
+  <section class="panel" id="pHq">
+    <div class="row" style="justify-content:space-between">
+      <strong>Multi-Store HQ Roll-Up Aggregator</strong>
+      <label class="btn pri" style="cursor:pointer">+ Import Store Vault JSON<input type="file" id="hqImport" accept=".json" hidden /></label>
+    </div>
+    <table><thead><tr><th>Store / Device ID</th><th class="num">Receipts</th><th class="num">Gross Sales</th><th class="num">Tax</th><th class="num">Cash Variance</th></tr></thead><tbody id="hqBody"></tbody></table>
+  </section>
+  <!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+
+let state = { receipts: [], audits: [], punches: [], cashouts: [], deltas: [], items: [], taxCerts: [], users: [], customers: [], hqStores: [] };
+
+document.querySelectorAll('.tab').forEach((t) => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('active', x === t));
+    document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === t.dataset.tab));
+  };
+});
+
+async function loadAll() {
+  const [receipts, audits, punches, cashouts, deltas, items, taxCerts, users, customers, rcpChain, audChain] = await Promise.all([
+    WebOS.vfs.all('receipts'), WebOS.vfs.all('audit_log'), WebOS.vfs.all('time_punches'),
+    WebOS.vfs.all('cashouts'), WebOS.vfs.all('deltas'), WebOS.vfs.all('items'),
+    WebOS.vfs.all('tax_vault').catch(() => []), WebOS.vfs.all('users'), WebOS.vfs.all('customers'),
+    WebOS.vfs.verifyChain(), WebOS.vfs.verifyAudit()
+  ]);
+  state = { ...state, receipts, audits, punches, cashouts, deltas, items, taxCerts, users, customers };
+  $('chainStatus').textContent = `Receipts: ${rcpChain.ok ? 'VALID' : 'ERR'} (${rcpChain.count}) | Audit: ${audChain.ok ? 'VALID' : 'ERR'} (${audChain.count})`;
+  $('chainStatus').style.color = (rcpChain.ok && audChain.ok) ? 'var(--ok)' : 'var(--bad)';
+  renderAll();
+}
+
+function renderAll() {
+  const days = Number($('periodSel').value) || 1;
+  const cutoff = Date.now() - days * 86400000;
+
+  const rcps = state.receipts.filter((r) => (r.ts || 0) >= cutoff);
+  let gross = 0, disc = 0, tax = 0, net = 0, labor = 0;
+  for (const r of rcps) {
+    gross += r.subtotal_cents || 0;
+    disc += r.discount_cents || 0;
+    tax += r.tax_cents || 0;
+    net += r.total_cents || 0;
+  }
+  for (const p of state.punches.filter((x) => (x.clockIn || 0) >= cutoff)) {
+    const mins = Math.max(0, Math.round(((p.clockOut || Date.now()) - p.clockIn) / 60000));
+    labor += Math.round((mins / 60) * (p.rateCents || 1500));
+  }
+  $('kGross').textContent = money.format(gross);
+  $('kDisc').textContent = money.format(disc);
+  $('kTax').textContent = money.format(tax);
+  $('kNet').textContent = money.format(net);
+  $('kLabor').textContent = money.format(labor);
+
+  const auds = state.audits.filter((a) => (a.ts || 0) >= cutoff).slice(-60).reverse();
+  $('audCount').textContent = `${auds.length} entries`;
+  $('audBody').innerHTML = auds.map((a) => `<tr>
+    <td>${new Date(a.ts).toLocaleString()}</td>
+    <td><strong>${esc(a.action)}</strong></td>
+    <td><span class="badge">${esc(a.reasonCode || 'SYSTEM')}</span></td>
+    <td>${esc(a.userId || '')} → ${esc(a.approverId || 'self')}</td>
+    <td>${esc(a.entity)}:${esc(a.entity_id)}</td>
+  </tr>`).join('') || '<tr><td colspan="5" style="color:var(--mut)">No audit events in period.</td></tr>';
+
+  const byItem = new Map();
+  for (const d of state.deltas.filter((x) => (x.ts || 0) >= cutoff)) {
+    const cur = byItem.get(d.item_id) || { usage: 0, adj: 0 };
+    const amt = (d.delta_subunits || d.delta_qty || 0);
+    if (['bom_sale', 'liquid_pour', 'pos_sale', 'bulk_tare_sale'].includes(d.reason)) cur.usage += amt;
+    else cur.adj += amt;
+    byItem.set(d.item_id, cur);
+  }
+  $('varBody').innerHTML = state.items.map((it) => {
+    const v = byItem.get(it.id) || { usage: 0, adj: 0 };
+    return `<tr>
+      <td><strong>${esc(it.posShortName || it.name)}</strong></td>
+      <td>${v.usage} ${esc(it.subUnitName || 'units')}</td>
+      <td>${v.adj} ${esc(it.subUnitName || 'units')}</td>
+      <td>${it.subUnitQty ? `${it.subUnitQty} ${esc(it.subUnitName || '')}` : (it.qty || 0)}</td>
+    </tr>`;
+  }).join('');
+
+  $('taxBody').innerHTML = state.taxCerts.map((c) => `<tr>
+    <td><strong>${esc(c.orgName)}</strong></td><td>${esc(c.certId)}</td><td>${esc(c.expiresAt || 'N/A')}</td>
+    <td><span class="badge">${esc(c.status || 'Verified')}</span></td>
+  </tr>`).join('') || '<tr><td colspan="4" style="color:var(--mut)">No tax-exempt certificates stored.</td></tr>';
+
+  $('staffBody').innerHTML = state.users.map((u) => `<tr>
+    <td><strong>${esc(u.name)}</strong></td>
+    <td>L${u.roleLevel} · ${esc((u.positions || []).join(', '))}</td>
+    <td>${esc(money.format(u.inStoreRateCents || 0))}/hr · Road: ${esc(money.format(u.onRoadRateCents || 0))}/hr</td>
+    <td>${((u.tipPoolWeightBps || 10000) / 100).toFixed(0)}%</td>
+  </tr>`).join('');
+
+  $('loyBody').innerHTML = state.customers.map((c) => `<tr>
+    <td><strong>${esc(c.name)}</strong></td><td>${esc(c.phone || '')}</td>
+    <td>${c.loyaltyPoints || 0} pts</td><td>${esc(money.format(c.store_credit_cents || 0))}</td>
+  </tr>`).join('') || '<tr><td colspan="4" style="color:var(--mut)">No loyalty customers yet.</td></tr>';
+
+  const localVar = state.cashouts.reduce((s, c) => s + (c.varianceCents || 0), 0);
+  const allStores = [{ name: 'THIS STORE (LOCAL)', receipts: state.receipts.length, gross, tax, variance: localVar }, ...state.hqStores];
+  $('hqBody').innerHTML = allStores.map((st) => `<tr>
+    <td><strong>${esc(st.name)}</strong></td><td class="num">${st.receipts}</td>
+    <td class="num">${esc(money.format(st.gross))}</td><td class="num">${esc(money.format(st.tax))}</td>
+    <td class="num">${esc(money.format(st.variance))}</td>
+  </tr>`).join('');
+}
+
+$('btnAddCert').onclick = async () => {
+  const orgName = $('txOrg').value.trim(), certId = $('txCert').value.trim();
+  if (!orgName || !certId) return alert('Enter Organization and Certificate ID.');
+  await WebOS.vfs.put('tax_vault', { id: `txc_${Date.now()}`, type: 'resale_cert', orgName, certId, expiresAt: $('txExp').value || '2027-12-31', status: 'Verified', createdAt: Date.now() });
+  $('txOrg').value = ''; $('txCert').value = '';
+  await loadAll();
+};
+
+$('btnAddStaff').onclick = async () => {
+  const name = prompt('Staff Full Name:'); if (!name) return;
+  const lvl = Math.min(5, Math.max(1, parseInt(prompt('RBAC Level (1=Driver/Prep, 2=Cashier/Server, 3=Lead, 4=Mgr, 5=Owner):', '2'), 10) || 2));
+  const pin = prompt('Assign 4–6 Digit PIN:'); if (!pin) return;
+  const inRate = money.dollarsToCents(prompt('In-Store Hourly Rate ($):', '16.00') || '16');
+  const roadRate = money.dollarsToCents(prompt('On-Road Hourly Rate ($):', '10.00') || '10');
+  try {
+    await window.parent.WebOS_RBAC.upsertUser({ name, roleLevel: lvl, pin, inStoreRateCents: inRate, onRoadRateCents: roadRate });
+    await loadAll();
+  } catch (err) { alert(err.message); }
+};
+
+$('hqImport').onchange = async (e) => {
+  const f = e.target.files?.[0]; if (!f) return;
+  try {
+    const b = JSON.parse(await f.text());
+    const rcps = b.stores?.receipts || [];
+    const cos = b.stores?.cashouts || [];
+    state.hqStores.push({
+      name: `${f.name} (${b.device_id || 'Remote'})`,
+      receipts: rcps.length,
+      gross: rcps.reduce((s, r) => s + (r.subtotal_cents || 0), 0),
+      tax: rcps.reduce((s, r) => s + (r.tax_cents || 0), 0),
+      variance: cos.reduce((s, c) => s + (c.varianceCents || 0), 0)
+    });
+    renderAll();
+  } catch (err) { alert(`Import failed: ${err.message}`); }
+};
+
+$('btnCpaCsv').onclick = () => {
+  const escCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const hdr = ['receipt_id', 'date', 'subtotal_cents', 'discount_cents', 'tax_cents', 'total_cents', 'sha256_hash'];
+  const rows = [hdr.join(','), ...state.receipts.map((r) => [r.id, r.business_date, r.subtotal_cents, r.discount_cents, r.tax_cents, r.total_cents, r.sha256_hash].map(escCsv).join(','))];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.join('\n')], { type: 'text/csv' }));
+  a.download = `OmniVault_CPA_Export_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+};
+
+$('btnExportStore').onclick = () => {
+  const catalog = state.items.filter((i) => i.retail_price_cents > 0 && !i.eightySixed).map((i) => ({ id: i.id, name: i.fullName || i.name, cat: i.category || 'Menu', priceCents: i.retail_price_cents }));
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Online Ordering &amp; Catalog</title><style>body{font-family:system-ui;background:#0f172a;color:#f8fafc;max-width:860px;margin:auto;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}.card{background:#1e293b;padding:14px;border-radius:10px;border:1px solid #334155}button{background:#3b82f6;color:#fff;border:none;padding:8px 12px;border-radius:7px;cursor:pointer;font-weight:700}</style></head><body>
+<h1>Order Online</h1><p id="cartBar">Cart: 0 items ($0.00)</p><div class="grid">${catalog.map((c) => `<div class="card"><h3>${esc(c.name)}</h3><p>${esc(c.cat)} · <strong>${esc(money.format(c.priceCents))}</strong></p><button onclick="add('${esc(c.id)}','${esc(c.name)}',${c.priceCents})">+ Add</button></div>`).join('')}</div>
+<script>const cart=[];function add(id,n,p){cart.push({id,n,p});const tot=cart.reduce((s,x)=>s+x.p,0);document.getElementById('cartBar').textContent='Cart: '+cart.length+' items ($'+(tot/100).toFixed(2)+')';}<\/script></body></html>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = `OmniVault_Online_Storefront.html`;
+  a.click();
+};
+
+$('btnPrintPkt').onclick = () => window.print();
+$('periodSel').onchange = renderAll;
+loadAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,257 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Timeclock, Tip Pool &amp; Shift Cashouts</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#0b1120; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:13px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .card h2 { font-size:12px; text-transform:uppercase; color:var(--mut); border-bottom:1px solid var(--bdr); padding-bottom:6px; display:flex; justify-content:space-between; }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; justify-content:space-between; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:700; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:var(--ok); border-color:var(--ok); color:#042f2e; }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  input, select { background:var(--elev); border:1px solid var(--bdr); color:var(--txt); border-radius:7px; padding:7px 9px; font-size:12px; }
+  .box { background:var(--elev); border:1px solid var(--bdr); border-radius:8px; padding:9px; font-size:12px; line-height:1.5; }
+  .denom-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
+  .denom-grid label { font-size:10px; color:var(--mut); display:block; }
+  .denom-grid input { width:100%; text-align:right; font-weight:700; }
+  .badge { font-size:11px; padding:2px 7px; border-radius:999px; background:var(--bg); border:1px solid var(--bdr); }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 1. Multi-Position Dual-Rate Timeclock & IRS Tips -->
+    <section class="card">
+      <h2><span>1. Multi-Position Dual-Rate Timeclock</span><span class="badge" id="clkCount">0 active</span></h2>
+      <div class="row">
+        <input id="clkPin" type="password" placeholder="Staff PIN" maxlength="6" style="width:105px" />
+        <select id="clkPos" style="flex:1">
+          <option value="In-Store:Server">In-Store: Server / Cashier</option>
+          <option value="In-Store:Makeline">In-Store: Makeline / Kitchen</option>
+          <option value="In-Store:Expo">In-Store: Shift Lead / Expo</option>
+          <option value="On-Road:Driver">On-Road: Delivery Driver (Dual Rate)</option>
+        </select>
+      </div>
+      <div class="row">
+        <input id="irsTips" placeholder="IRS Declared Cash Tips ($) on Out" style="flex:1" />
+        <button class="btn ok" id="btnClockIn">▶ Clock In / Switch Position</button>
+        <button class="btn warn" id="btnClockOut">⏹ Clock Out</button>
+      </div>
+      <div id="punchList" style="display:flex;flex-direction:column;gap:6px;max-height:210px;overflow-y:auto"></div>
+    </section>
+
+    <!-- 2. Configurable Tip Pooling Engine -->
+    <section class="card">
+      <h2><span>2. Tip Pooling &amp; Distribution</span><span class="badge" id="poolBadge">$0.00 Pool</span></h2>
+      <div class="row">
+        <input id="poolTotalAmt" value="120.00" placeholder="Total Tip Pool ($)" style="width:130px" />
+        <button class="btn pri" id="btnCalcPool">⚖️ Compute Weighted Pool</button>
+      </div>
+      <div style="font-size:11px;color:var(--mut)">Weighted by hours worked × staff tip-pool weight (Server 100%, Bar 120%, Expo 30%).</div>
+      <div id="poolList" class="box" style="max-height:215px;overflow-y:auto">Click "Compute Weighted Pool" to preview integer-cent payouts.</div>
+    </section>
+
+    <!-- 3. Register, Server & Driver Shift Cashouts -->
+    <section class="card" style="grid-column: 1 / -1">
+      <h2><span>3. Shift Control &amp; Cashout Terminal (Register / Server / Driver)</span><span class="badge" id="shiftBadge">Checking...</span></h2>
+      <div class="row">
+        <select id="cashoutKind">
+          <option value="register">Register Drawer Cashout</option>
+          <option value="server">Server Pocket-Bank Cashout</option>
+          <option value="driver">Driver Mileage &amp; Shift Cashout</option>
+        </select>
+        <input id="coStartBank" value="200.00" placeholder="Starting Bank ($)" style="width:125px" />
+        <input id="coTipOut" value="0.00" placeholder="Card Tip / Mileage Payout ($)" style="width:170px" />
+        <button class="btn ok" id="btnOpenShift">▶ Open Register Shift</button>
+      </div>
+
+      <div class="denom-grid" id="denomGrid"></div>
+      <div class="row">
+        <strong>Blind Cash Count: <span id="blindSum">$0.00</span></strong>
+        <button class="btn pri" id="btnRunCashout">🔐 Compute Net Cash Drop &amp; Manager Sign-Off</button>
+      </div>
+      <div class="box" id="cashoutSummary">Net Cash Drop = Starting Bank + Cash Sales - Refunds - Mileage/Tip Payouts.</div>
+    </section>
+  </div>
+  <!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+const money = WebOS.money;
+
+const DENOMS = [
+  { key: 'b100', lbl: '$100', c: 10000 }, { key: 'b50', lbl: '$50', c: 5000 }, { key: 'b20', lbl: '$20', c: 2000 },
+  { key: 'b10', lbl: '$10', c: 1000 }, { key: 'b5', lbl: '$5', c: 500 }, { key: 'b1', lbl: '$1', c: 100 },
+  { key: 'c25', lbl: '25¢', c: 25 }, { key: 'c10', lbl: '10¢', c: 10 }, { key: 'c5', lbl: '5¢', c: 5 }, { key: 'c1', lbl: '1¢', c: 1 }
+];
+
+let punches = [], users = [], shifts = [], receipts = [], session = {};
+
+$('denomGrid').innerHTML = DENOMS.map((d) => `<div><label>${d.lbl}</label><input type="number" min="0" value="0" data-dc="${d.c}" data-dk="${d.key}" /></div>`).join('');
+function getBlindCountCents() {
+  let sum = 0;
+  document.querySelectorAll('[data-dc]').forEach((i) => { sum += Math.max(0, parseInt(i.value, 10) || 0) * Number(i.dataset.dc); });
+  return sum;
+}
+document.querySelectorAll('[data-dc]').forEach((i) => i.oninput = () => { $('blindSum').textContent = money.format(getBlindCountCents()); });
+
+async function loadAll() {
+  [punches, users, shifts, receipts, session] = await Promise.all([
+    WebOS.vfs.all('time_punches'), WebOS.vfs.all('users'), WebOS.vfs.all('shifts'),
+    WebOS.vfs.all('receipts'), WebOS.rbac.session()
+  ]);
+  const active = punches.filter((p) => !p.clockOut);
+  $('clkCount').textContent = `${active.length} clocked in`;
+  const openShift = shifts.find((s) => s.status === 'open');
+  $('shiftBadge').textContent = openShift ? `OPEN SHIFT: ${openShift.cashier_name}` : 'NO OPEN REGISTER SHIFT';
+
+  $('punchList').innerHTML = punches.slice(-10).reverse().map((p) => {
+    const mins = Math.max(1, Math.round(((p.clockOut || Date.now()) - p.clockIn) / 60000));
+    return `<div class="box">
+      <div class="row"><strong>${esc(p.userName)}</strong><span class="badge">${esc(p.position)}</span></div>
+      <div style="font-size:11px;color:var(--mut)">${p.clockOut ? `Closed (${mins}m)` : `ACTIVE (${mins}m)`} · In: ${new Date(p.clockIn).toLocaleTimeString()} ${p.declaredTipsCents ? `· IRS Tips: ${esc(money.format(p.declaredTipsCents))}` : ''}</div>
+    </div>`;
+  }).join('') || '<div style="color:var(--mut)">No time punches yet.</div>';
+}
+
+$('btnClockIn').onclick = async () => {
+  const pin = $('clkPin').value.trim();
+  const auth = await WebOS.rbac.verifyPin(pin, 1);
+  if (!auth.ok) return alert(auth.error || 'Invalid Staff PIN');
+  const u = users.find((x) => x.id === auth.user.id) || {};
+  const pos = $('clkPos').value;
+  const isRoad = pos.startsWith('On-Road');
+  const now = Date.now();
+  // Auto-close active punch on position switch for clean dual-rate tracking
+  for (const p of punches.filter((x) => x.userId === auth.user.id && !x.clockOut)) {
+    p.clockOut = now;
+    await WebOS.vfs.put('time_punches', p);
+  }
+  const rateCents = isRoad ? (u.onRoadRateCents || 950) : (u.inStoreRateCents || 1500);
+  await WebOS.vfs.put('time_punches', {
+    id: `pun_${now}_${Math.random().toString(36).slice(2, 5)}`,
+    userId: auth.user.id, userName: auth.user.name, position: pos, isOnRoad: isRoad,
+    rateCents: session.roleLevel >= 4 ? rateCents : undefined, clockIn: now, clockOut: null, declaredTipsCents: 0
+  });
+  $('clkPin').value = '';
+  WebOS.playSound('chime');
+  await loadAll();
+};
+
+$('btnClockOut').onclick = async () => {
+  const pin = $('clkPin').value.trim();
+  const auth = await WebOS.rbac.verifyPin(pin, 1);
+  if (!auth.ok) return alert(auth.error || 'Invalid Staff PIN');
+  const active = punches.find((x) => x.userId === auth.user.id && !x.clockOut);
+  if (!active) return alert('No active clock-in found for this PIN.');
+  active.clockOut = Date.now();
+  active.declaredTipsCents = money.dollarsToCents($('irsTips').value);
+  await WebOS.vfs.put('time_punches', active);
+  $('clkPin').value = ''; $('irsTips').value = '';
+  WebOS.playSound('tap');
+  await loadAll();
+};
+
+$('btnCalcPool').onclick = () => {
+  const poolCents = money.dollarsToCents($('poolTotalAmt').value);
+  $('poolBadge').textContent = `${money.format(poolCents)} Pool`;
+  const todayStart = new Date().setHours(0, 0, 0, 0);
+  const todayPunches = punches.filter((p) => p.clockIn >= todayStart);
+  if (!todayPunches.length) { $('poolList').textContent = 'No punches today to distribute pool.'; return; }
+
+  const weights = new Map();
+  for (const p of todayPunches) {
+    const mins = Math.max(1, Math.round(((p.clockOut || Date.now()) - p.clockIn) / 60000));
+    const u = users.find((x) => x.id === p.userId);
+    const wBps = u?.tipPoolWeightBps ?? (p.position.includes('Expo') ? 3000 : 10000);
+    const score = mins * wBps;
+    const prev = weights.get(p.userId) || { name: p.userName, score: 0, mins: 0 };
+    prev.score += score; prev.mins += mins;
+    weights.set(p.userId, prev);
+  }
+  const totalScore = [...weights.values()].reduce((s, v) => s + v.score, 0) || 1;
+  let allocated = 0;
+  const rows = [...weights.entries()].map(([uid, v], idx, arr) => {
+    const share = idx === arr.length - 1 ? (poolCents - allocated) : Math.round((poolCents * v.score) / totalScore);
+    allocated += share;
+    return `<div>• <strong>${esc(v.name)}</strong> (${v.mins} min): <strong>${esc(money.format(share))}</strong></div>`;
+  });
+  $('poolList').innerHTML = rows.join('');
+};
+
+$('btnOpenShift').onclick = async () => {
+  const floatCents = money.dollarsToCents($('coStartBank').value);
+  await WebOS.vfs.put('shifts', {
+    id: `SHF-${Date.now().toString().slice(-6)}`, business_date: new Date().toISOString().slice(0, 10),
+    cashier_id: session.userId, cashier_name: session.name || 'Operator', opening_float_cents: floatCents, status: 'open', opened_at: Date.now()
+  });
+  await WebOS.hal.kickDrawer(0);
+  WebOS.playSound('drawer');
+  await loadAll();
+};
+
+$('btnRunCashout').onclick = async () => {
+  const ovr = await WebOS.rbac.override({ minLevel: 4, action: 'shift_cashout_signoff', entity: 'cashouts', defaultReason: 'SYSTEM' });
+  if (!ovr.approved) return;
+
+  const kind = $('cashoutKind').value;
+  const bDate = new Date().toISOString().slice(0, 10);
+  const startBank = money.dollarsToCents($('coStartBank').value);
+  let payouts = money.dollarsToCents($('coTipOut').value);
+  let cashSales = 0, cashRefunds = 0;
+
+  for (const r of receipts) {
+    if (r.business_date !== bDate) continue;
+    if (kind !== 'register' && r.cashier_id !== session.userId) continue;
+    for (const t of (r.tenders || [])) {
+      if (t.method !== 'cash') continue;
+      if ((t.amount_cents || 0) >= 0) cashSales += t.amount_cents;
+      else cashRefunds += Math.abs(t.amount_cents);
+    }
+  }
+
+  const netDrop = startBank + cashSales - cashRefunds - payouts;
+  const counted = getBlindCountCents();
+  const variance = counted - netDrop;
+
+  const co = {
+    id: `CO-${Date.now().toString().slice(-6)}`, kind, business_date: bDate, userId: session.userId,
+    startingBankCents: startBank, cashSalesCents: cashSales, refundsCents: cashRefunds,
+    payoutCents: payouts, netCashDropCents: netDrop, countedCashCents: counted, varianceCents: variance,
+    approverId: ovr.approverId, ts: Date.now()
+  };
+  await WebOS.vfs.put('cashouts', co);
+  if (kind === 'register') {
+    const open = shifts.find((s) => s.status === 'open');
+    if (open) { open.status = 'closed'; open.counted_cash_cents = counted; open.variance_cents = variance; open.closed_at = Date.now(); await WebOS.vfs.put('shifts', open); }
+  }
+  await WebOS.hal.kickDrawer(0);
+  await WebOS.hal.print({ header: `CASHOUT (${kind.toUpperCase()})`, lines: [`Start Bank: ${money.format(startBank)}`, `Cash Sales: ${money.format(cashSales)}`, `Payouts: -${money.format(payouts)}`, `Net Drop: ${money.format(netDrop)}`, `Counted: ${money.format(counted)}`, `Variance: ${money.format(variance)}`, `Mgr: ${ovr.approverName}`], footer: bDate });
+  WebOS.playSound('chime');
+  await WebOS.events.emit(WebOS.EVENTS.SHIFT_CLOSED, { cashoutId: co.id, varianceCents: variance });
+  $('cashoutSummary').innerHTML = `✅ <strong>${esc(kind.toUpperCase())} Cashout Signed Off by ${esc(ovr.approverName)}</strong><br>
+    Net Cash Drop Due: <strong>${esc(money.format(netDrop))}</strong> | Counted: <strong>${esc(money.format(counted))}</strong> | Variance: <strong>${variance >= 0 ? '+' : ''}${esc(money.format(variance))}</strong>`;
+  await loadAll();
+};
+
+loadAll();
+</script>
+</body>
+</html>

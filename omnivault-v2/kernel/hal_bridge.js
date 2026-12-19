@@ -1,4 +1,10 @@
-// kernel/hal_bridge.js — OmniVault Universal Hardware Abstraction Layer (HAL)
+/*
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+*/
+
+// kernel/hal_bridge.js — OmniVault Supreme Universal Hardware Abstraction Layer (HAL)
 
 const ESC_INIT = [0x1b, 0x40];
 const ESC_CUT = [0x1d, 0x56, 0x42, 0x00];
@@ -8,10 +14,11 @@ const RJ11_KICK_PIN5 = [0x1b, 0x70, 0x01, 0x19, 0xfa];
 export class HALBridge {
   constructor() {
     this.kernel = null;
-    this.mode = 'emulator'; // 'emulator' | 'hardware'
+    this.mode = 'emulator';
     this.devices = { usb: null, serial: null, serialWriter: null, bleChar: null, ws: null };
     this.terminalHandler = null;
     this.emulatorConfig = { latencyMs: 350, nextOutcome: null };
+    this.simulatedScaleGrams = 825;
     this._pendingReqs = new Map();
     this._wedgeBuf = '';
     this._wedgeLastTs = 0;
@@ -50,6 +57,40 @@ export class HALBridge {
     };
   }
 
+  setSimulatedScaleGrams(grams = 825) {
+    this.simulatedScaleGrams = Math.max(0, parseInt(grams, 10) || 0);
+    return this.simulatedScaleGrams;
+  }
+
+  async readScaleWeight() {
+    if (this.mode === 'hardware' && this.devices.serial?.readable) {
+      try {
+        const reader = this.devices.serial.readable.getReader();
+        const { value } = await Promise.race([
+          reader.read(),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Scale timeout')), 1500))
+        ]);
+        reader.releaseLock();
+        const txt = new TextDecoder().decode(value || new Uint8Array());
+        const m = txt.match(/(\d+(?:\.\d+)?)\s*(g|kg|oz|lb)?/i);
+        if (m) {
+          let g = parseFloat(m[1]);
+          const u = (m[2] || 'g').toLowerCase();
+          if (u === 'kg') g *= 1000;
+          else if (u === 'oz') g *= 28.3495;
+          else if (u === 'lb') g *= 453.592;
+          const grams = Math.round(g);
+          this.kernel?.bus?.emit('SCALE_WEIGHT_READ', { grams, simulated: false });
+          return { grams, oz: Number((grams / 28.3495).toFixed(2)), simulated: false };
+        }
+      } catch {}
+    }
+    const grams = this.simulatedScaleGrams;
+    const payload = { grams, oz: Number((grams / 28.3495).toFixed(2)), simulated: true };
+    this.kernel?.bus?.emit('SCALE_WEIGHT_READ', payload);
+    return payload;
+  }
+
   _bindKeyboardWedge() {
     if (this._wedgeBound || typeof window === 'undefined') return;
     this._wedgeBound = true;
@@ -63,17 +104,13 @@ export class HALBridge {
           const code = this._wedgeBuf;
           this._wedgeBuf = '';
           const tag = document.activeElement?.tagName;
-          if (tag === 'INPUT' || tag === 'TEXTAREA') return; // let focused scanner input handle normally
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
           e.preventDefault();
           this.emitScan(code, 'KEYBOARD_WEDGE');
-        } else {
-          this._wedgeBuf = '';
-        }
+        } else this._wedgeBuf = '';
         return;
       }
-      if (e.key.length === 1) {
-        this._wedgeBuf = gap < 50 ? this._wedgeBuf + e.key : e.key;
-      }
+      if (e.key.length === 1) this._wedgeBuf = gap < 50 ? this._wedgeBuf + e.key : e.key;
     });
   }
 
@@ -95,7 +132,8 @@ export class HALBridge {
     if (!clean) return null;
     const payload = { code: clean, symbology, ts: Date.now(), source: this.mode };
     this._emit('hal:scan', payload);
-    this.kernel?.pkg?.broadcastEvent('BARCODE_SCANNED', payload);
+    if (this.kernel?.bus) this.kernel.bus.emit('BARCODE_SCANNED', payload);
+    else this.kernel?.pkg?.broadcastEvent?.('BARCODE_SCANNED', payload);
     return payload;
   }
 
@@ -142,9 +180,7 @@ export class HALBridge {
         resolve({ ok: true, url });
       };
       ws.onerror = () => reject(new Error(`WebSocket terminal bridge failed: ${url}`));
-      ws.onmessage = (msg) => {
-        try { this._emit('hal:ws-message', JSON.parse(msg.data)); } catch {}
-      };
+      ws.onmessage = (msg) => { try { this._emit('hal:ws-message', JSON.parse(msg.data)); } catch {} };
     });
   }
 
@@ -154,18 +190,10 @@ export class HALBridge {
       this._emit('hal:raw-bytes', { hex: [...data].map((b) => b.toString(16).padStart(2, '0')).join(' '), len: data.length });
       return { emulated: true, bytes: data.length };
     }
-    if (this.devices.usb?.opened) {
-      await this.devices.usb.transferOut(this.devices.usbOutEndpoint || 1, data);
-      return { transport: 'webusb', bytes: data.length };
-    }
-    if (this.devices.serialWriter) {
-      await this.devices.serialWriter.write(data);
-      return { transport: 'webserial', bytes: data.length };
-    }
+    if (this.devices.usb?.opened) { await this.devices.usb.transferOut(this.devices.usbOutEndpoint || 1, data); return { transport: 'webusb', bytes: data.length }; }
+    if (this.devices.serialWriter) { await this.devices.serialWriter.write(data); return { transport: 'webserial', bytes: data.length }; }
     if (this.devices.bleChar) {
-      for (let i = 0; i < data.length; i += 20) {
-        await this.devices.bleChar.writeValue(data.slice(i, i + 20));
-      }
+      for (let i = 0; i < data.length; i += 20) await this.devices.bleChar.writeValue(data.slice(i, i + 20));
       return { transport: 'webble', bytes: data.length };
     }
     return { ok: false };
@@ -174,8 +202,7 @@ export class HALBridge {
   encodeEscPos({ header = 'OMNIVAULT POS', lines = [], footer = 'Thank you!', cut = true } = {}) {
     const enc = new TextEncoder();
     const text = `${header}\n${'-'.repeat(32)}\n${lines.join('\n')}\n${'-'.repeat(32)}\n${footer}\n\n\n`;
-    const body = enc.encode(text);
-    return new Uint8Array([...ESC_INIT, ...body, ...(cut ? ESC_CUT : [])]);
+    return new Uint8Array([...ESC_INIT, ...enc.encode(text), ...(cut ? ESC_CUT : [])]);
   }
 
   async printReceipt(payload = {}) {
@@ -195,8 +222,7 @@ export class HALBridge {
   async updatePoleDisplay(line1 = '', line2 = '') {
     const l1 = String(line1).slice(0, 20).padEnd(20, ' ');
     const l2 = String(line2).slice(0, 20).padEnd(20, ' ');
-    const bytes = new Uint8Array([0x0c, ...new TextEncoder().encode(l1 + l2)]);
-    const res = await this.writeRawBytes(bytes);
+    const res = await this.writeRawBytes(new Uint8Array([0x0c, ...new TextEncoder().encode(l1 + l2)]));
     this._emit('hal:pole-display', { line1: l1, line2: l2 });
     return { ok: true, ...res };
   }
@@ -204,12 +230,8 @@ export class HALBridge {
   async chargeTerminal({ amount_cents, currency = 'USD', invoice_id = '', allow_partial = false }) {
     if (!Number.isSafeInteger(amount_cents) || amount_cents <= 0) throw new Error('Invalid integer amount_cents');
     const req = { reqId: `pay_${Date.now()}`, type: 'CHARGE', amount_cents, currency, invoice_id, allow_partial };
-    if (this.mode === 'hardware' && this.devices.ws?.readyState === 1) {
-      this.devices.ws.send(JSON.stringify(req));
-    }
-    if (typeof this.terminalHandler === 'function') {
-      return this.terminalHandler(req);
-    }
+    if (this.mode === 'hardware' && this.devices.ws?.readyState === 1) this.devices.ws.send(JSON.stringify(req));
+    if (typeof this.terminalHandler === 'function') return this.terminalHandler(req);
     return this._dispatchToEmulator(req, 15000);
   }
 
@@ -219,7 +241,7 @@ export class HALBridge {
     return this._dispatchToEmulator(req, 15000);
   }
 
-  _dispatchToEmulator(req, timeoutMs = 12000) {
+  _dispatchToEmulator(req) {
     this._emit('hal:terminal-req', req);
     document.querySelectorAll('iframe').forEach((f) => {
       try { f.contentWindow?.postMessage({ channel: 'HAL_EMULATOR_REQ', payload: req }, '*'); } catch {}
@@ -227,7 +249,6 @@ export class HALBridge {
     return new Promise((resolve) => {
       const timer = setTimeout(() => {
         this._pendingReqs.delete(req.reqId);
-        // Built-in deterministic fallback if emulator window isn't mounted
         if (req.type === 'BATCH_SETTLE') {
           resolve({ status: 'settled', batch_id: `BAT_${Date.now().toString().slice(-6)}`, settled_cents: req.expected_total_cents, ts: Date.now() });
         } else {
@@ -249,6 +270,7 @@ export class HALBridge {
     if (target === 'terminal' && cmd === 'charge') return this.chargeTerminal(data);
     if (target === 'terminal' && cmd === 'settle') return this.settleBatch(data);
     if (target === 'scanner' && cmd === 'scan') return this.emitScan(data.code, data.symbology);
+    if (target === 'scale' && cmd === 'read') return this.readScaleWeight();
     throw new Error(`Unsupported HAL command: ${target}.${cmd}`);
   }
 
@@ -256,10 +278,10 @@ export class HALBridge {
     for (const { timer } of this._pendingReqs.values()) clearTimeout(timer);
     this._pendingReqs.clear();
     this._wedgeBuf = '';
-    try { if (this.devices.serialWriter) { this.devices.serialWriter.releaseLock(); } } catch {}
-    try { if (this.devices.serial) { await this.devices.serial.close(); } } catch {}
-    try { if (this.devices.usb?.opened) { await this.devices.usb.close(); } } catch {}
-    try { if (this.devices.ws) { this.devices.ws.close(); } } catch {}
+    try { if (this.devices.serialWriter) this.devices.serialWriter.releaseLock(); } catch {}
+    try { if (this.devices.serial) await this.devices.serial.close(); } catch {}
+    try { if (this.devices.usb?.opened) await this.devices.usb.close(); } catch {}
+    try { if (this.devices.ws) this.devices.ws.close(); } catch {}
     this.devices = { usb: null, serial: null, serialWriter: null, bleChar: null, ws: null };
     this._emit('hal:reset', { ts: Date.now() });
     return this.getStatus();

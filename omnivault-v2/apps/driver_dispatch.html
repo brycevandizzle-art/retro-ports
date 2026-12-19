@@ -1,0 +1,188 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Driver FIFO Dispatch</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#090e1a; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:13px; font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:9px; margin-bottom:12px; }
+  .kpi { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px; }
+  .kpi .lbl { font-size:11px; color:var(--mut); text-transform:uppercase; }
+  .kpi .val { font-size:18px; font-weight:800; margin-top:2px; }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit,minmax(285px,1fr)); gap:12px; }
+  .col { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .col h2 { font-size:12px; text-transform:uppercase; color:var(--mut); border-bottom:1px solid var(--bdr); padding-bottom:6px; display:flex; justify-content:space-between; }
+  .card-item { background:var(--elev); border:1px solid var(--bdr); border-radius:8px; padding:9px; display:flex; flex-direction:column; gap:5px; }
+  .card-item.next-up { border-color:var(--ok); background:rgba(16,185,129,0.12); }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; justify-content:space-between; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:700; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:var(--ok); border-color:var(--ok); color:#042f2e; }
+  .badge { font-size:10px; padding:2px 7px; border-radius:999px; background:var(--bg); border:1px solid var(--bdr); }
+</style>
+</head>
+<body>
+  <div class="row" style="margin-bottom:10px">
+    <strong>🚗 Driver FIFO Dispatch &amp; Route Control</strong>
+    <div class="row">
+      <button class="btn" id="btnCheckIn">+ Check Driver Into FIFO</button>
+      <button class="btn pri" id="btnDispatch">🚀 Dispatch Selected to Next Driver</button>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">Avg Out-the-Door</div><div class="val" id="mOtd">0.0 min</div></div>
+    <div class="kpi"><div class="lbl">Singles vs Doubles+</div><div class="val" id="mRatio">0 / 0</div></div>
+    <div class="kpi"><div class="lbl">Completed Runs</div><div class="val" id="mRuns">0</div></div>
+    <div class="kpi"><div class="lbl">Total Logged Miles</div><div class="val" id="mMiles">0.0 mi</div></div>
+  </div>
+
+  <div class="cols">
+    <section class="col">
+      <h2><span>1. Ready for Dispatch (Batchable)</span><span class="badge" id="cntReady">0</span></h2>
+      <div id="readyList" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+
+    <section class="col">
+      <h2><span>2. Strict FIFO Driver Queue</span><span class="badge" id="cntFifo">0</span></h2>
+      <div id="fifoList" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+
+    <section class="col">
+      <h2><span>3. Drivers On Road (Active Routes)</span><span class="badge" id="cntRoad">0</span></h2>
+      <div id="roadList" style="display:flex;flex-direction:column;gap:7px"></div>
+    </section>
+  </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+let queue = [], orders = [], runs = [];
+
+async function loadAll() {
+  const [q, o, runNode] = await Promise.all([
+    WebOS.vfs.all('driver_queue'), WebOS.vfs.all('orders'),
+    WebOS.vfs.read('/etc/driver_runs.json').catch(() => null)
+  ]);
+  queue = q; orders = o;
+  runs = runNode?.content ? JSON.parse(runNode.content) : [];
+  render();
+}
+
+function render() {
+  const ready = orders.filter((o) => o.stage === 'needs_dispatch');
+  const queued = queue.filter((d) => d.status === 'queued').sort((a, b) => (a.queuedAt || 0) - (b.queuedAt || 0));
+  const onRoad = queue.filter((d) => d.status === 'on_road');
+
+  $('cntReady').textContent = ready.length;
+  $('cntFifo').textContent = queued.length;
+  $('cntRoad').textContent = onRoad.length;
+
+  const singles = runs.filter((r) => r.orderCount === 1).length;
+  const doubles = runs.filter((r) => r.orderCount >= 2).length;
+  const avgMin = runs.length ? (runs.reduce((s, r) => s + r.otdMs, 0) / runs.length / 60000).toFixed(1) : '0.0';
+  const totalMi = (runs.reduce((s, r) => s + (r.mileageTenths || 0), 0) / 10).toFixed(1);
+  $('mOtd').textContent = `${avgMin} min`;
+  $('mRatio').textContent = `${singles} / ${doubles}`;
+  $('mRuns').textContent = runs.length;
+  $('mMiles').textContent = `${totalMi} mi`;
+
+  $('readyList').innerHTML = ready.map((o) => `
+    <label class="card-item" style="cursor:pointer">
+      <div class="row"><span><input type="checkbox" class="ord-chk" value="${esc(o.id)}" checked /> <strong>#${esc(o.external_order_id)}</strong></span><span class="badge">${esc(o.buyer_name)}</span></div>
+      <div style="font-size:11px;color:var(--mut)">📍 ${esc(o.address || 'Local Delivery')}</div>
+    </label>`).join('') || '<div style="color:var(--mut)">No delivery orders waiting.</div>';
+
+  $('fifoList').innerHTML = queued.map((d, idx) => `
+    <div class="card-item ${idx === 0 ? 'next-up' : ''}">
+      <div class="row"><strong>#${idx + 1} ${esc(d.driverName)}</strong><span class="badge">${idx === 0 ? 'NEXT UP (FIFO)' : 'Waiting'}</span></div>
+      <div style="font-size:11px;color:var(--mut)">In Queue Since: ${new Date(d.queuedAt).toLocaleTimeString()}</div>
+      ${idx > 0 ? `<button class="btn" data-jump="${esc(d.id)}" style="font-size:11px;padding:4px 8px">Skip FIFO (L3+ PIN)</button>` : ''}
+    </div>`).join('') || '<div style="color:var(--mut)">No drivers checked in.</div>';
+
+  $('roadList').innerHTML = onRoad.map((d) => `
+    <div class="card-item">
+      <div class="row"><strong>🚗 ${esc(d.driverName)}</strong><span class="badge">${(d.orderIds || []).length} Stop(s)</span></div>
+      <div style="font-size:11px;color:var(--mut)">Out: ${new Date(d.dispatchedAt).toLocaleTimeString()} · Orders: ${esc((d.orderIds || []).join(', '))}</div>
+      <button class="btn ok" data-ret="${esc(d.id)}">✓ Driver Returned (Log Miles)</button>
+    </div>`).join('') || '<div style="color:var(--mut)">No drivers currently on road.</div>';
+
+  document.querySelectorAll('[data-jump]').forEach((b) => b.onclick = () => dispatchToDriver(b.dataset.jump, true));
+  document.querySelectorAll('[data-ret]').forEach((b) => b.onclick = () => returnDriver(b.dataset.ret));
+}
+
+async function dispatchToDriver(driverQueueId = null, isOverride = false) {
+  const chosenIds = [...document.querySelectorAll('.ord-chk:checked')].map((c) => c.value);
+  if (!chosenIds.length) return alert('Select at least one ready delivery order.');
+  const queued = queue.filter((d) => d.status === 'queued').sort((a, b) => (a.queuedAt || 0) - (b.queuedAt || 0));
+  const drv = driverQueueId ? queued.find((d) => d.id === driverQueueId) : queued[0];
+  if (!drv) return alert('No driver available in FIFO queue.');
+
+  if (isOverride) {
+    const ovr = await WebOS.rbac.override({ minLevel: 3, action: `fifo_skip_${drv.driverName}`, entity: 'driver_queue', entityId: drv.id, defaultReason: 'MANAGER_COMP' });
+    if (!ovr.approved) return;
+  }
+
+  const now = Date.now();
+  let maxOtd = 0;
+  for (const oid of chosenIds) {
+    const o = orders.find((x) => x.id === oid);
+    if (o) {
+      o.stage = 'out_for_delivery'; o.driverId = drv.driverId; o.dispatchedAt = now;
+      maxOtd = Math.max(maxOtd, now - (o.created_at || now));
+      await WebOS.vfs.put('orders', o);
+    }
+  }
+  drv.status = 'on_road'; drv.dispatchedAt = now; drv.orderIds = chosenIds; drv._otdMs = maxOtd;
+  await WebOS.vfs.put('driver_queue', drv);
+  WebOS.playSound('chime');
+  await WebOS.events.emit(WebOS.EVENTS.DRIVER_DISPATCHED, { driverId: drv.driverId, orderIds: chosenIds });
+  await loadAll();
+}
+
+async function returnDriver(dqId) {
+  const drv = queue.find((d) => d.id === dqId); if (!drv) return;
+  const miStr = prompt(`Enter trip miles for ${drv.driverName}:`, '3.5');
+  if (miStr === null) return;
+  const mileageTenths = Math.max(0, Math.round((parseFloat(miStr) || 0) * 10));
+  const now = Date.now();
+
+  for (const oid of (drv.orderIds || [])) {
+    const o = orders.find((x) => x.id === oid);
+    if (o) { o.stage = 'sold'; o.deliveredAt = now; await WebOS.vfs.put('orders', o); }
+  }
+  runs.push({ driverId: drv.driverId, orderCount: (drv.orderIds || []).length, otdMs: drv._otdMs || 0, mileageTenths, returnedAt: now });
+  await WebOS.vfs.write('/etc/driver_runs.json', JSON.stringify(runs, null, 2), 'application/json');
+
+  drv.status = 'queued'; drv.queuedAt = now; drv.returnedAt = now; drv.mileageTenths = (drv.mileageTenths || 0) + mileageTenths; drv.orderIds = [];
+  await WebOS.vfs.put('driver_queue', drv);
+  WebOS.playSound('tap');
+  await WebOS.events.emit(WebOS.EVENTS.DRIVER_RETURNED, { driverId: drv.driverId, mileageTenths });
+  await loadAll();
+}
+
+$('btnDispatch').onclick = () => dispatchToDriver(null, false);
+$('btnCheckIn').onclick = async () => {
+  const sess = await WebOS.rbac.session();
+  const name = prompt('Driver Name:', sess.name || 'Driver');
+  if (!name) return;
+  await WebOS.vfs.put('driver_queue', { id: `dq_${Date.now()}`, driverId: sess.userId || `drv_${Date.now()}`, driverName: name.trim(), queuedAt: Date.now(), status: 'queued', orderIds: [], mileageTenths: 0 });
+  await loadAll();
+};
+
+WebOS.events.on(WebOS.EVENTS.KDS_STAGE_CHANGED, loadAll);
+try { window.parent.addEventListener('os:vfs-change', loadAll); } catch {}
+loadAll();
+</script>
+</body>
+</html>

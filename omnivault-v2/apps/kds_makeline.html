@@ -1,0 +1,189 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OmniVault Supreme — Chained KDS &amp; Oven Station</title>
+<script src="../kernel/app_sdk.js"></script>
+<style>
+  :root { --bg:#090e1a; --card:#111827; --elev:#1e293b; --bdr:#2b384e; --txt:#f1f5f9; --mut:#94a3b8; --acc:#3b82f6; --ok:#10b981; --warn:#f59e0b; --bad:#ef4444; }
+  [data-theme="light"] { --bg:#f1f5f9; --card:#ffffff; --elev:#f8fafc; --bdr:#cbd5e1; --txt:#0f172a; --mut:#475569; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Inter',system-ui,sans-serif; background:var(--bg); color:var(--txt); padding:12px; font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; margin-bottom:12px; align-items:center; }
+  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
+  .btn { padding:7px 11px; border-radius:8px; border:1px solid var(--bdr); background:var(--elev); color:var(--txt); font-weight:700; font-size:12px; cursor:pointer; }
+  .btn.pri { background:var(--acc); border-color:var(--acc); color:#fff; }
+  .btn.ok { background:var(--ok); border-color:var(--ok); color:#042f2e; }
+  .btn.warn { background:rgba(245,158,11,0.18); border-color:var(--warn); color:var(--warn); }
+  .cols { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:12px; }
+  .col { background:var(--card); border:1px solid var(--bdr); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:9px; min-height:78vh; }
+  .col h2 { font-size:12px; text-transform:uppercase; color:var(--mut); display:flex; justify-content:space-between; border-bottom:1px solid var(--bdr); padding-bottom:7px; }
+  .tkt { background:var(--elev); border:1px solid var(--bdr); border-radius:9px; padding:10px; display:flex; flex-direction:column; gap:7px; }
+  .tkt.late { border-color:var(--bad); }
+  .tkt-hd { display:flex; justify-content:space-between; align-items:center; font-size:12px; border-bottom:1px dashed var(--bdr); padding-bottom:5px; }
+  .timer { font-family:monospace; font-weight:800; padding:2px 6px; border-radius:6px; background:rgba(16,185,129,0.2); color:#6ee7b7; }
+  .timer.mid { background:rgba(245,158,11,0.2); color:#fcd34d; }
+  .timer.hot { background:rgba(239,68,68,0.25); color:#fca5a5; }
+  .mod { display:inline-block; padding:2px 6px; border-radius:5px; font-size:11px; font-weight:800; margin:2px 3px 0 0; }
+  .mod-NO { background:rgba(239,68,68,0.25); color:#fca5a5; border:1px solid var(--bad); }
+  .mod-LT { background:rgba(245,158,11,0.22); color:#fcd34d; border:1px solid var(--warn); }
+  .mod-EX { background:rgba(16,185,129,0.22); color:#6ee7b7; border:1px solid var(--ok); }
+  .mod-ADD { background:rgba(59,130,246,0.25); color:#93c5fd; border:1px solid var(--acc); }
+  .alert-box { font-size:11px; padding:5px 7px; border-radius:6px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.4); color:#fcd34d; }
+  .modal-bg { position:fixed; inset:0; background:rgba(2,6,23,0.82); display:none; align-items:center; justify-content:center; padding:14px; z-index:999; }
+  .modal-bg.open { display:flex; }
+  .modal { width:100%; max-width:560px; max-height:85vh; overflow-y:auto; background:var(--card); border:1px solid var(--bdr); border-radius:12px; padding:15px; }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <div class="row">
+      <strong>🔥 Chained KDS Pipeline</strong>
+      <button class="btn pri" id="btnLegend">[? Codes]</button>
+      <button class="btn" id="btnRecall">↩ Recall Last Bump</button>
+    </div>
+    <div class="row">
+      <button class="btn warn" id="btnSimTicket">🧪 Fire Test Pizza Ticket</button>
+    </div>
+  </header>
+
+  <div class="cols">
+    <section class="col">
+      <h2><span>1. Makeline / Bar Prep (kdsCode)</span><span id="c_make">0</span></h2>
+      <div id="col_makeline" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+    <section class="col">
+      <h2><span>2. Oven / Cut &amp; Box (posShortName)</span><span id="c_oven">0</span></h2>
+      <div id="col_oven_cut" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+    <section class="col">
+      <h2><span>3. Carryout Ready / Driver Handoff</span><span id="c_ready">0</span></h2>
+      <div id="col_ready" style="display:flex;flex-direction:column;gap:8px"></div>
+    </section>
+  </div>
+
+  <div class="modal-bg" id="legendModal">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px"><strong>📖 [? Codes] Station Abbreviations &amp; Specs</strong><button class="btn" id="btnCloseLegend">✕</button></div>
+      <div id="legendBody" style="font-size:12px"></div>
+    </div>
+  </div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const esc = WebOS.escapeHtml;
+let tickets = [], items = [], boms = [], lastBumpedId = null;
+
+async function loadAll() {
+  [tickets, items, boms] = await Promise.all([WebOS.vfs.all('kds_tickets'), WebOS.vfs.all('items'), WebOS.vfs.all('recipes_bom')]);
+  render();
+}
+
+function fmtElapsed(ts) {
+  const sec = Math.max(0, Math.floor((Date.now() - (ts || Date.now())) / 1000));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  const cls = m >= 10 ? 'hot' : (m >= 5 ? 'mid' : '');
+  return { text: `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`, cls };
+}
+
+function renderModifiers(mods = []) {
+  return mods.map((m) => {
+    const half = m.half && m.half !== 'WHOLE' ? `${m.half}:` : '';
+    return `<span class="mod mod-${esc(m.prefix)}">${esc(half + m.prefix + '-' + m.code)}</span>`;
+  }).join('');
+}
+
+function render() {
+  const byStage = { makeline: [], oven_cut: [], ready: [] };
+  for (const t of tickets) if (byStage[t.stage]) byStage[t.stage].push(t);
+  $('c_make').textContent = byStage.makeline.length;
+  $('c_oven').textContent = byStage.oven_cut.length;
+  $('c_ready').textContent = byStage.ready.length;
+
+  $('col_makeline').innerHTML = byStage.makeline.map((t) => {
+    const tm = fmtElapsed(t.firedAt);
+    return `<div class="tkt ${tm.cls === 'hot' ? 'late' : ''}">
+      <div class="tkt-hd"><strong>#${esc(t.order_id)} · ${esc(t.tableLabel || t.orderMode || 'POS')}</strong><span class="timer ${tm.cls}">${tm.text}</span></div>
+      ${(t.lines || []).map((l) => `<div><strong style="font-size:15px">${l.qty}× ${esc(l.kdsCode)}</strong><div>${renderModifiers(l.modifiers)}</div></div>`).join('')}
+      <button class="btn warn" data-bump="${esc(t.id)}" data-next="oven_cut">🔥 Bump to Oven / Cut →</button>
+    </div>`;
+  }).join('') || '<div style="color:var(--mut)">Makeline clear.</div>';
+
+  $('col_oven_cut').innerHTML = byStage.oven_cut.map((t) => {
+    const tm = fmtElapsed(t.firedAt);
+    const isDeliv = t.orderMode === 'delivery';
+    return `<div class="tkt">
+      <div class="tkt-hd"><strong>#${esc(t.order_id)} · ${esc(t.serverName || 'Expo')}</strong><span class="timer ${tm.cls}">${tm.text}</span></div>
+      ${(t.lines || []).map((l) => `<div><strong>${l.qty}× ${esc(l.posShortName || l.kdsCode)}</strong><div>${renderModifiers(l.modifiers)}</div></div>`).join('')}
+      <div class="alert-box">📦 Box/Condiment Alert: ${isDeliv ? 'Hot Bag + Plates + Napkins + Dip' : 'Check Cut, Garnish &amp; Sides'}</div>
+      <button class="btn ok" data-bump="${esc(t.id)}" data-next="ready">✅ Boxed → ${isDeliv ? 'Driver Ready' : 'Carryout Ready'}</button>
+    </div>`;
+  }).join('') || '<div style="color:var(--mut)">Oven / Cut clear.</div>';
+
+  $('col_ready').innerHTML = byStage.ready.map((t) => {
+    const tm = fmtElapsed(t.firedAt);
+    return `<div class="tkt">
+      <div class="tkt-hd"><strong>#${esc(t.order_id)} · ${esc(t.tableLabel || t.orderMode || 'Ready')}</strong><span class="timer ${tm.cls}">${tm.text}</span></div>
+      <div style="font-size:12px">${(t.lines || []).map((l) => `${l.qty}× ${esc(l.posShortName)}`).join(', ')}</div>
+      <button class="btn pri" data-bump="${esc(t.id)}" data-next="completed">✓ Mark Handed Off / Completed</button>
+    </div>`;
+  }).join('') || '<div style="color:var(--mut)">No ready orders waiting.</div>';
+
+  document.querySelectorAll('[data-bump]').forEach((b) => b.onclick = async () => {
+    const t = tickets.find((x) => x.id === b.dataset.bump); if (!t) return;
+    t._prevStage = t.stage;
+    t.stage = b.dataset.next;
+    t.bumpedAt = Date.now();
+    lastBumpedId = t.id;
+    await WebOS.vfs.put('kds_tickets', t);
+    WebOS.playSound('tap');
+    await WebOS.events.emit(WebOS.EVENTS.KDS_STAGE_CHANGED, { ticketId: t.id, stage: t.stage, orderId: t.order_id });
+    await loadAll();
+  });
+}
+
+$('btnRecall').onclick = async () => {
+  if (!lastBumpedId) return;
+  const t = tickets.find((x) => x.id === lastBumpedId);
+  if (t && t._prevStage) {
+    t.stage = t._prevStage;
+    await WebOS.vfs.put('kds_tickets', t);
+    await loadAll();
+  }
+};
+
+$('btnSimTicket').onclick = async () => {
+  const t = {
+    id: `KDS-${Date.now().toString().slice(-6)}`, order_id: `ORD-${Date.now().toString().slice(-4)}`,
+    orderMode: 'delivery', stage: 'makeline', firedAt: Date.now(), serverName: 'Demo',
+    lines: [{ kdsCode: '14-PE', posShortName: '14" Pep Pizza', qty: 1, modifiers: [{ code: 'IT', prefix: 'EX', half: 'L' }, { code: 'ON', prefix: 'NO', half: 'R' }] }]
+  };
+  await WebOS.vfs.put('kds_tickets', t);
+  WebOS.playSound('chime');
+  await loadAll();
+};
+
+$('btnLegend').onclick = () => {
+  $('legendBody').innerHTML = items.map((i) => {
+    const bom = boms.find((b) => b.parent_item_id === i.id);
+    const spec = bom ? `BOM: ${bom.ingredients.map((g) => `${g.subUnits}×${g.kdsCode}`).join(', ')}` : (i.tareConfig ? `Yield: ${i.tareConfig.pourYieldMl || '-'}ml` : '');
+    return `<div style="padding:5px 0;border-bottom:1px solid var(--bdr)"><strong>${esc(i.kdsCode || '-')}</strong> → ${esc(i.posShortName || i.name)} → <em>${esc(i.fullName || i.name)}</em> <span style="color:var(--mut)">${esc(spec)}</span></div>`;
+  }).join('');
+  $('legendModal').classList.add('open');
+};
+$('btnCloseLegend').onclick = () => $('legendModal').classList.remove('open');
+
+setInterval(render, 1000);
+WebOS.events.on(WebOS.EVENTS.KDS_TICKET_FIRED, loadAll);
+WebOS.events.on(WebOS.EVENTS.KDS_STAGE_CHANGED, loadAll);
+try { window.parent.addEventListener('os:vfs-change', loadAll); } catch {}
+loadAll();
+</script>
+</body>
+</html>

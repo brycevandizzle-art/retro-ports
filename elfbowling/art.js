@@ -330,7 +330,7 @@ const ArtEngine = (() => {
     if (sheet) {
       // Dead-flush pink glow overlays matching exact (x, y) positions inside 240x160
       if (hoverMode === "game1") {
-        ctx.drawImage(sheet, 0, 190, 153, 51, 30, 56, 408, 153);
+        ctx.drawImage(sheet, 0, 190, 153, 51, 35, 61, 408, 153);
       }
       if (hoverMode === "game2") {
         ctx.drawImage(sheet, 154, 169, 135, 72, 35, 213, 360, 216);

@@ -338,9 +338,9 @@ const ArtEngine = (() => {
 
       // Game 1: 3 sets of 3 dancing green elves strictly from row y: 300..350
       const g1Frames = [
-        { sx: 2,   sy: 300, sw: 58, sh: 48 },
-        { sx: 62,  sy: 300, sw: 58, sh: 48 },
-        { sx: 122, sy: 300, sw: 58, sh: 48 }
+        { sx: 2,   sy: 300, sw: 58, sh: 51 },
+        { sx: 62,  sy: 300, sw: 58, sh: 51 },
+        { sx: 122, sy: 300, sw: 58, sh: 51 }
       ];
       const f1 = g1Frames[Math.floor(tick / 14) % g1Frames.length];
       ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 460, 100, 148, 122);

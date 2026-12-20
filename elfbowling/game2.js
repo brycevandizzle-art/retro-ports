@@ -230,7 +230,7 @@ const Game2 = (() => {
       resolvePuckPhysics();
     }
 
-    pucks.forEach((p) => {
+      [...pucks].sort((a, b) => a.y - b.y).forEach((p) => {
       if (p.sunk) return;
       ctx.fillStyle = p.team === "santa" ? "#dc2626" : "#2563eb";
       ctx.beginPath();

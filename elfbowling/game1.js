@@ -104,17 +104,17 @@ const ArcadeRouter = (() => {
 const Game1 = (() => {
   const TAUNTS = ["Elf, elf, baby!", "Is that all you got?", "Ho-ho-hopeless!", "Overtime pay!", "Missed me!"];
   let phase = "pos"; // "pos" | "aim" | "roll" | "settle" | "gameover"
-  let santaX = 320, posDir = 3.2;
-  let aimAngle = 0, aimDir = 0.045;
+  let santaX = 320, posDir = 1.45;
+  let aimAngle = 0, aimDir = 0.018;
   let ball = { x: 320, y: 430, vx: 0, vy: 0, active: false };
   let elves = [], rolls = [], frame = 1, rollInFrame = 1;
   let bubble = { text: "", timer: 0, x: 320, y: 150 };
   let santaState = "idle", settleTimer = 0;
-  let deer = { active: false, x: -40, y: 270, vx: 3.5 };
+  let deer = { active: false, x: -40, y: 275, vx: 1.9 };
   let dodged = false;
 
   function say(text, role = "elf", x = 320, y = 145) {
-    bubble = { text, timer: 110, x, y };
+    bubble = { text, timer: 120, x, y };
     AudioEngine.speak(text, role);
   }
 
@@ -152,9 +152,9 @@ const Game1 = (() => {
     aimAngle = 0;
     ball.active = false;
     dodged = false;
-    deer.active = Math.random() < 0.25;
+    deer.active = Math.random() < 0.28;
     deer.x = deer.active && Math.random() < 0.5 ? -30 : 670;
-    deer.vx = deer.x < 0 ? 3.2 : -3.2;
+    deer.vx = deer.x < 0 ? 1.9 : -1.9;
   }
 
   function action() {
@@ -165,15 +165,16 @@ const Game1 = (() => {
     } else if (phase === "aim") {
       phase = "roll";
       santaState = "throw";
-      ball = { x: santaX, y: 425, vx: Math.sin(aimAngle) * 7.5, vy: -Math.cos(aimAngle) * 8.2, active: true };
+      ball = { x: santaX, y: 425, vx: Math.sin(aimAngle) * 4.8, vy: -Math.cos(aimAngle) * 5.2, active: true };
       AudioEngine.startRoll();
+      AudioEngine.speak("Ho ho ho!", "santa");
     }
   }
 
   function key(code) {
     if (phase === "pos") {
-      if (code === "ArrowLeft") santaX = Math.max(185, santaX - 12);
-      if (code === "ArrowRight") santaX = Math.min(455, santaX + 12);
+      if (code === "ArrowLeft") santaX = Math.max(185, santaX - 10);
+      if (code === "ArrowRight") santaX = Math.min(455, santaX + 10);
     }
   }
 
@@ -213,7 +214,7 @@ const Game1 = (() => {
     }
 
     phase = "settle";
-    settleTimer = 85;
+    settleTimer = 105;
   }
 
   function advanceFrame() {
@@ -266,7 +267,7 @@ const Game1 = (() => {
       if (santaX > 450 || santaX < 190) posDir *= -1;
     } else if (phase === "aim") {
       aimAngle += aimDir;
-      if (aimAngle > 0.42 || aimAngle < -0.42) aimDir *= -1;
+      if (aimAngle > 0.36 || aimAngle < -0.36) aimDir *= -1;
     }
 
     if (deer.active) {
@@ -277,7 +278,7 @@ const Game1 = (() => {
 
     // Head-pin dodge gag
     const headElf = elves.find((e) => e.id === 1 && !e.knocked);
-    if (phase === "roll" && !dodged && headElf && ball.y < 235 && Math.abs(ball.x - headElf.x) < 16 && Math.random() < 0.22) {
+    if (phase === "roll" && !dodged && headElf && ball.y < 235 && Math.abs(ball.x - headElf.x) < 16 && Math.random() < 0.16) {
       dodged = true;
       headElf.x -= 26;
       AudioEngine.playSfx("dodge");
@@ -289,11 +290,11 @@ const Game1 = (() => {
       if (e.knocked) {
         e.x += e.vx;
         e.y += e.vy;
-        e.spin += 0.28;
+        e.spin += 0.22;
       } else if (ball.active && Math.hypot(ball.x - e.x, ball.y - e.y) < 18) {
         e.knocked = true;
-        e.vx = (e.x - ball.x) * 0.45 + (Math.random() - 0.5) * 4;
-        e.vy = -5 - Math.random() * 4;
+        e.vx = (e.x - ball.x) * 0.38 + (Math.random() - 0.5) * 3.5;
+        e.vy = -3.8 - Math.random() * 3;
         knockedThisTick++;
         AudioEngine.playSfx("pin");
       }
@@ -305,7 +306,7 @@ const Game1 = (() => {
       ball.x += ball.vx;
       ball.y += ball.vy;
       if (deer.active && Math.hypot(ball.x - deer.x, ball.y - deer.y) < 22) {
-        ball.vx += deer.vx * 0.9;
+        ball.vx += deer.vx * 0.85;
         AudioEngine.playSfx("pin");
       }
       const progress = Math.max(0, Math.min(1, (ball.y - 120) / 360));
@@ -331,7 +332,7 @@ const Game1 = (() => {
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(santaX, 420);
-      ctx.lineTo(santaX + Math.sin(aimAngle) * 90, 420 - Math.cos(aimAngle) * 90);
+      ctx.lineTo(santaX + Math.sin(aimAngle) * 95, 420 - Math.cos(aimAngle) * 95);
       ctx.stroke();
     }
 

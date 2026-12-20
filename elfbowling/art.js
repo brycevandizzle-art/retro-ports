@@ -1,6 +1,22 @@
 const ArtEngine = (() => {
   const sprites = {};
 
+    // Adjust (sx, sy, sw, sh) to match your downloaded elves.png / santa.png grid
+  const SPRITE_FRAMES = {
+    elf_idle:    { sheet: "elvesSheet", sx: 4,   sy: 4,  sw: 32, sh: 44 },
+    elf_moon:    { sheet: "elvesSheet", sx: 40,  sy: 4,  sw: 32, sh: 44 },
+    elf_sign:    { sheet: "elvesSheet", sx: 76,  sy: 4,  sw: 36, sh: 44 },
+    elf_knocked: { sheet: "elvesSheet", sx: 116, sy: 4,  sw: 36, sh: 44 },
+    santa_idle:  { sheet: "santaSheet", sx: 4,   sy: 4,  sw: 48, sh: 64 }
+  };
+
+  function drawSpriteFrame(ctx, frameKey, dx, dy, dw, dh) {
+    const f = SPRITE_FRAMES[frameKey];
+    if (!f || !hasSprite(f.sheet)) return false;
+    ctx.drawImage(sprites[f.sheet], f.sx, f.sy, f.sw, f.sh, dx, dy, dw, dh);
+    return true;
+  }
+
   // Future asset hook: ArtEngine.registerSprite("santa", "assets/img/santa.png")
   function registerSprite(key, url) {
     const img = new Image();

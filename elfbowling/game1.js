@@ -282,7 +282,7 @@ const Game1 = (() => {
     }
 
     let knockedThisTick = 0;
-    elves.forEach((e) => {
+    [...elves].sort((a, b) => a.y - b.y).forEach((e) => {
       if (e.knocked) {
         e.x += e.vx;
         e.y += e.vy;
@@ -296,6 +296,7 @@ const Game1 = (() => {
       }
       ArtEngine.drawElf(ctx, e, tick);
     });
+
     if (knockedThisTick > 0) ball.knockedCount = (ball.knockedCount || 0) + knockedThisTick;
 
     if (ball.active) {

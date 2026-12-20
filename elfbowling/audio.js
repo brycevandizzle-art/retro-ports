@@ -2,6 +2,7 @@ const AudioEngine = (() => {
   let ctx = null;
   let muted = false;
   let rollNode = null;
+  let hoverBusy = false;
   const customClips = {};
 
   const POOLS = {
@@ -14,6 +15,8 @@ const AudioEngine = (() => {
     splash: ["sfall-1", "stfall-1", "ohno-1", "crabs-1", "frogu-1"],
     gameover: ["gover-1", "gbye-1", "lout-1"],
     hoho: ["hoho-1", "hsanta-1", "cmon-1"],
+    hover1: ["fewer-1", "ebaby-1", "daddy-1", "taunt3-1"],
+    hover2: ["fewer-1", "ebaby-1", "daddy-1", "taunt3-1", "fat-1"],
     taunt: [
       "ebaby-1", "daddy-1", "wdaddy-1", "fat-1", "butt-1", "lookme-1",
       "taunt1-1", "taunt2-1", "taunt3-1", "wedgie-1", "boss-1", "heycr-1"
@@ -48,6 +51,25 @@ const AudioEngine = (() => {
     clip.currentTime = 0;
     clip.play().catch(() => {});
     return true;
+  }
+
+  function playHoverTaunt(gameNum) {
+    if (muted || hoverBusy) return;
+    const poolName = gameNum === 2 ? "hover2" : "hover1";
+    const list = (POOLS[poolName] || []).filter((k) => customClips[k]);
+    if (list.length === 0) return;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    const clip = customClips[pick];
+    hoverBusy = true;
+    const unlock = () => {
+      hoverBusy = false;
+      clip.removeEventListener("ended", unlock);
+      clip.removeEventListener("error", unlock);
+    };
+    clip.addEventListener("ended", unlock);
+    clip.addEventListener("error", unlock);
+    clip.currentTime = 0;
+    clip.play().catch(() => { hoverBusy = false; });
   }
 
   function playTone(freq, type, duration, vol = 0.2, slideTo = null) {
@@ -125,5 +147,5 @@ const AudioEngine = (() => {
     window.speechSynthesis.speak(u);
   }
 
-  return { init, registerClip, setMuted, isMuted, startRoll, stopRoll, playSfx, speak };
+  return { init, registerClip, setMuted, isMuted, playHoverTaunt, startRoll, stopRoll, playSfx, speak };
 })();

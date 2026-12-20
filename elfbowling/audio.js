@@ -4,16 +4,31 @@ const AudioEngine = (() => {
   let rollNode = null;
   const customClips = {};
 
+  const POOLS = {
+    click: ["bell-1", "buy-1"],
+    thud: ["thud-1", "bdrop-1"],
+    pin: ["pins-1", "hit-1", "escream-1", "escream-1-1", "crack-1"],
+    strike: ["stdude-1", "booya-1", "whoo-1", "yea-1", "fgood-1", "good-1"],
+    gutter: ["guter-1", "guter2-1", "laugh-1", "laugh-1-1", "loser-1", "usuck-1", "nboo-1"],
+    dodge: ["missme-1", "sass-1", "rasp-1", "fart-1", "fartd-1"],
+    splash: ["sfall-1", "stfall-1", "ohno-1", "crabs-1", "frogu-1"],
+    gameover: ["gover-1", "gbye-1", "lout-1"],
+    hoho: ["hoho-1", "hsanta-1", "cmon-1"],
+    taunt: [
+      "ebaby-1", "daddy-1", "wdaddy-1", "fat-1", "butt-1", "lookme-1",
+      "taunt1-1", "taunt2-1", "taunt3-1", "wedgie-1", "boss-1", "heycr-1"
+    ]
+  };
+
   function init() {
-    if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-    }
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
     if (ctx.state === "suspended") ctx.resume();
   }
 
   function registerClip(name, url) {
     const audio = new Audio(url);
     audio.preload = "auto";
+    audio.addEventListener("error", () => { delete customClips[name]; });
     customClips[name] = audio;
   }
 
@@ -24,6 +39,16 @@ const AudioEngine = (() => {
   }
 
   function isMuted() { return muted; }
+
+  function playRandomFromPool(poolName) {
+    const list = (POOLS[poolName] || []).filter((k) => customClips[k]);
+    if (list.length === 0) return false;
+    const pick = list[Math.floor(Math.random() * list.length)];
+    const clip = customClips[pick];
+    clip.currentTime = 0;
+    clip.play().catch(() => {});
+    return true;
+  }
 
   function playTone(freq, type, duration, vol = 0.2, slideTo = null) {
     if (muted) return;
@@ -41,21 +66,11 @@ const AudioEngine = (() => {
     osc.stop(ctx.currentTime + duration);
   }
 
-  let customRollAudio = null;
-
   function startRoll() {
     if (muted) return;
-    playSfx("thud");
-    if (customClips["roll"]) {
-      customRollAudio = customClips["roll"];
-      customRollAudio.loop = true;
-      customRollAudio.currentTime = 0;
-      customRollAudio.play().catch(() => {});
-      return;
-    }
+    if (!playRandomFromPool("thud")) playTone(115, "sine", 0.22, 0.28, 42);
     if (rollNode) return;
     init();
-    playTone(115, "sine", 0.22, 0.28, 42);
     const bufSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -67,7 +82,7 @@ const AudioEngine = (() => {
     filter.type = "lowpass";
     filter.frequency.value = 95;
     const gain = ctx.createGain();
-    gain.gain.value = 0.09;
+    gain.gain.value = 0.08;
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(ctx.destination);
@@ -76,10 +91,6 @@ const AudioEngine = (() => {
   }
 
   function stopRoll() {
-    if (customRollAudio) {
-      customRollAudio.pause();
-      customRollAudio = null;
-    }
     if (rollNode) {
       try { rollNode.noise.stop(); } catch (e) {}
       rollNode = null;
@@ -93,17 +104,9 @@ const AudioEngine = (() => {
       customClips[name].play().catch(() => {});
       return;
     }
-    init();
+    if (playRandomFromPool(name)) return;
     if (name === "click") playTone(520, "square", 0.06, 0.12);
-    if (name === "pin") {
-      playTone(320, "triangle", 0.18, 0.25, 90);
-      playTone(780, "sine", 0.14, 0.15, 1150);
-    }
-    if (name === "strike") {
-      [523, 659, 784, 1046].forEach((n, i) =>
-        setTimeout(() => playTone(n, "triangle", 0.25, 0.2), i * 75)
-      );
-    }
+    if (name === "pin") playTone(320, "triangle", 0.18, 0.25, 90);
     if (name === "gutter") playTone(160, "sawtooth", 0.45, 0.2, 55);
     if (name === "splash") playTone(400, "sine", 0.35, 0.2, 85);
     if (name === "dodge") playTone(300, "sine", 0.2, 0.2, 720);
@@ -111,15 +114,8 @@ const AudioEngine = (() => {
 
   function speak(text, role = "elf") {
     if (muted) return;
-    if (role === "santa" && customClips["hoho"]) {
-      playSfx("hoho");
-      return;
-    }
-    const taunts = ["taunt1", "taunt2", "taunt3"].filter((k) => customClips[k]);
-    if (role === "elf" && taunts.length > 0) {
-      playSfx(taunts[Math.floor(Math.random() * taunts.length)]);
-      return;
-    }
+    if (role === "santa" && playRandomFromPool("hoho")) return;
+    if (role !== "santa" && playRandomFromPool("taunt")) return;
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
@@ -128,7 +124,6 @@ const AudioEngine = (() => {
     u.volume = 0.85;
     window.speechSynthesis.speak(u);
   }
-
 
   return { init, registerClip, setMuted, isMuted, startRoll, stopRoll, playSfx, speak };
 })();

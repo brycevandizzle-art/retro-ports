@@ -333,7 +333,7 @@ const ArtEngine = (() => {
         ctx.drawImage(sheet, 0, 190, 153, 51, 42, 63, 408, 153);
       }
       if (hoverMode === "game2") {
-        ctx.drawImage(sheet, 154, 169, 135, 73, 50, 223, 360, 216);
+        ctx.drawImage(sheet, 154, 169, 135, 73, 49, 221, 360, 216);
       }
 
       // Game 1: 3 sets of 3 dancing green elves strictly from row y: 300..350

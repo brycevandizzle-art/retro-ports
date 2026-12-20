@@ -2,7 +2,6 @@ const ArtEngine = (() => {
   const sprites = {};
   const keyedCanvases = {};
 
-  // Automatically removes the solid light-blue background color from ripped sheets
   function buildTransparentSheet(img) {
     const c = document.createElement("canvas");
     c.width = img.naturalWidth;
@@ -15,25 +14,24 @@ const ArtEngine = (() => {
       const bgR = d[0], bgG = d[1], bgB = d[2];
       for (let i = 0; i < d.length; i += 4) {
         if (
-          Math.abs(d[i] - bgR) < 18 &&
-          Math.abs(d[i + 1] - bgG) < 18 &&
-          Math.abs(d[i + 2] - bgB) < 18
+          Math.abs(d[i] - bgR) < 22 &&
+          Math.abs(d[i + 1] - bgG) < 22 &&
+          Math.abs(d[i + 2] - bgB) < 22
         ) {
           d[i + 3] = 0;
         }
       }
       g.putImageData(id, 0, 0);
     } catch (e) {
-      // Fallback if browser blocks pixel read on file://
       return img;
     }
     return c;
   }
 
-  function registerSprite(key, url) {
+  function registerSprite(key, url, autoKey = true) {
     const img = new Image();
     img.onload = () => {
-      keyedCanvases[key] = buildTransparentSheet(img);
+      keyedCanvases[key] = autoKey ? buildTransparentSheet(img) : img;
     };
     img.src = url;
     sprites[key] = img;
@@ -47,26 +45,48 @@ const ArtEngine = (() => {
     return null;
   }
 
-  // Exact pixel regions measured for your 623x956 A.J. Nitro elves.png sheet
-  const ELF_FRAMES = {
-    // Elf Bowling 1 (Green tunic rows 1-7)
-    eb1_idle:    { sx: 4,   sy: 18,  sw: 28, sh: 38 },
-    eb1_taunt:   { sx: 36,  sy: 18,  sw: 28, sh: 38 },
-    eb1_moon:    { sx: 4,   sy: 112, sw: 28, sh: 38 },
-    eb1_sign:    { sx: 64,  sy: 204, sw: 34, sh: 42 },
-    eb1_knocked: { sx: 132, sy: 300, sw: 42, sh: 34 },
-    // Elf Bowling 2 (Swimsuit rows)
-    eb2_idle:    { sx: 128, sy: 416, sw: 28, sh: 38 },
-    eb2_wave:    { sx: 10,  sy: 468, sw: 28, sh: 38 },
-    eb2_flat:    { sx: 6,   sy: 418, sw: 40, sh: 28 },
-    eb2_shark:   { sx: 318, sy: 760, sw: 46, sh: 36 }
+  const CROPS = {
+    // elves.png (623x956)
+    eb1_idle:     { sheet: "elvesSheet", sx: 4,   sy: 18,  sw: 28,  sh: 38 },
+    eb1_taunt:    { sheet: "elvesSheet", sx: 36,  sy: 18,  sw: 28,  sh: 38 },
+    eb1_moon:     { sheet: "elvesSheet", sx: 4,   sy: 112, sw: 28,  sh: 38 },
+    eb1_sign:     { sheet: "elvesSheet", sx: 64,  sy: 204, sw: 34,  sh: 42 },
+    eb1_knocked:  { sheet: "elvesSheet", sx: 132, sy: 300, sw: 42,  sh: 34 },
+    eb2_idle:     { sheet: "elvesSheet", sx: 128, sy: 416, sw: 28,  sh: 38 },
+    eb2_wave:     { sheet: "elvesSheet", sx: 10,  sy: 468, sw: 28,  sh: 38 },
+
+    // santa.png (287x294)
+    santa1_idle:  { sheet: "santaSheet", sx: 4,   sy: 16,  sw: 56,  sh: 58 },
+    santa1_throw: { sheet: "santaSheet", sx: 64,  sy: 16,  sw: 66,  sh: 58 },
+    santa1_cheer: { sheet: "santaSheet", sx: 134, sy: 12,  sw: 58,  sh: 62 },
+    santa1_front: { sheet: "santaSheet", sx: 196, sy: 16,  sw: 64,  sh: 58 },
+    ball_sprite:  { sheet: "santaSheet", sx: 266, sy: 54,  sw: 18,  sh: 18 },
+    santa2_idle:  { sheet: "santaSheet", sx: 4,   sy: 90,  sw: 74,  sh: 78 },
+    santa2_push:  { sheet: "santaSheet", sx: 82,  sy: 90,  sw: 84,  sh: 78 },
+    dingle_idle:  { sheet: "santaSheet", sx: 4,   sy: 172, sw: 82,  sh: 80 },
+    dingle_push:  { sheet: "santaSheet", sx: 90,  sy: 172, sw: 92,  sh: 80 },
+
+    // gameselect.png (481x636) & logos-titlescreen.png (724x322)
+    select_bg:    { sheet: "selectSheet", sx: 0,   sy: 0,   sw: 240, sh: 160, raw: true },
+    logo_eb1_hi:  { sheet: "selectSheet", sx: 2,   sy: 192, sw: 150, sh: 48 },
+    logo_eb2_hi:  { sheet: "selectSheet", sx: 154, sy: 172, sw: 134, sh: 68 },
+    dance_g1_a:   { sheet: "selectSheet", sx: 6,   sy: 284, sw: 46,  sh: 44 },
+    dance_g1_b:   { sheet: "selectSheet", sx: 64,  sy: 284, sw: 46,  sh: 44 },
+    dance_g2_a:   { sheet: "selectSheet", sx: 6,   sy: 416, sw: 58,  sh: 50 },
+    dance_g2_b:   { sheet: "selectSheet", sx: 76,  sy: 416, sw: 58,  sh: 50 },
+    title_art:    { sheet: "titleSheet",  sx: 242, sy: 162, sw: 240, sh: 160, raw: true },
+
+    // endscreens.png (487x481)
+    end_eb1:      { sheet: "endSheet",    sx: 0,   sy: 0,   sw: 240, sh: 160, raw: true },
+    end_eb2:      { sheet: "endSheet",    sx: 0,   sy: 194, sw: 240, sh: 160, raw: true }
   };
 
-  function drawElfSprite(ctx, frameKey, dx, dy, dw, dh) {
-    const sheet = getSheet("elvesSheet");
-    const f = ELF_FRAMES[frameKey];
-    if (!sheet || !f) return false;
-    ctx.drawImage(sheet, f.sx, f.sy, f.sw, f.sh, dx, dy, dw, dh);
+  function drawCrop(ctx, key, dx, dy, dw, dh) {
+    const c = CROPS[key];
+    if (!c) return false;
+    const src = c.raw ? sprites[c.sheet] : getSheet(c.sheet);
+    if (!src || !src.complete || src.naturalWidth === 0) return false;
+    ctx.drawImage(src, c.sx, c.sy, c.sw, c.sh, dx, dy, dw, dh);
     return true;
   }
 
@@ -78,7 +98,6 @@ const ArtEngine = (() => {
     const h = 22;
     const bx = Math.max(8, Math.min(632 - w, x - w / 2));
     const by = Math.max(48, y - 34);
-
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#0f172a";
     ctx.lineWidth = 2;
@@ -86,13 +105,11 @@ const ArtEngine = (() => {
     ctx.roundRect(bx, by, w, h, 5);
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = "#0f172a";
     ctx.textAlign = "center";
     ctx.fillText(text, bx + w / 2, by + 15);
     ctx.restore();
   }
-
   function drawElf(ctx, elf, tick) {
     ctx.save();
     ctx.translate(elf.x, elf.y);
@@ -101,112 +118,122 @@ const ArtEngine = (() => {
       ctx.scale(elf.scale || 1, elf.scale || 1);
     }
 
-    // Pick matching sprite frame for Game 1 vs Game 2
     const isGame2 = Boolean(elf.team);
     let key = "eb1_idle";
     if (isGame2) {
-      key = Math.floor(tick / 20 + elf.id) % 2 === 0 ? "eb2_idle" : "eb2_wave";
+      key = Math.floor(tick / 18 + elf.id) % 2 === 0 ? "eb2_idle" : "eb2_wave";
     } else if (elf.knocked) {
       key = "eb1_knocked";
     } else if (elf.pose === "moon") {
       key = "eb1_moon";
     } else if (elf.pose === "sign") {
       key = "eb1_sign";
-    } else if (Math.floor(tick / 25 + elf.id) % 2 === 1) {
+    } else if (Math.floor(tick / 24 + elf.id) % 2 === 1) {
       key = "eb1_taunt";
     }
 
-    if (drawElfSprite(ctx, key, -16, -38, 32, 42)) {
+    if (drawCrop(ctx, key, -16, -38, 32, 42)) {
       ctx.restore();
       return;
     }
 
-    // Procedural fallback if elves.png is not loaded yet
-    const bob = elf.knocked ? 0 : Math.sin(tick * 0.15 + elf.id) * 2;
-    ctx.fillStyle = "#991b1b";
-    ctx.fillRect(-8, -2, 6, 4);
-    ctx.fillRect(2, -2, 6, 4);
-
-    if (elf.pose === "moon" && !elf.knocked) {
-      ctx.fillStyle = "#16a34a";
-      ctx.beginPath();
-      ctx.ellipse(0, -11, 10, 8, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fde68a";
-      ctx.beginPath();
-      ctx.arc(-3, -11, 4.5, 0, Math.PI * 2);
-      ctx.arc(3, -11, 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = elf.team === "dingle" ? "#2563eb" : "#16a34a";
-      ctx.fillRect(-7, -18 + bob, 14, 15);
-      ctx.fillStyle = "#fed7aa";
-      ctx.beginPath();
-      ctx.arc(0, -23 + bob, 6, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = elf.team === "dingle" ? "#eab308" : "#dc2626";
-      ctx.beginPath();
-      ctx.moveTo(-7, -27 + bob);
-      ctx.lineTo(7, -27 + bob);
-      ctx.lineTo(0, -39 + bob);
-      ctx.closePath();
-      ctx.fill();
-    }
+    // Fallback
+    ctx.fillStyle = elf.team === "dingle" ? "#2563eb" : "#16a34a";
+    ctx.fillRect(-7, -18, 14, 15);
     ctx.restore();
   }
-  function drawSanta(ctx, x, y, state = "idle", isDingle = false) {
+
+  function drawSanta(ctx, x, y, state = "idle", isDingle = false, isGame2 = false) {
     ctx.save();
     ctx.translate(x, y);
+
+    let key = "santa1_idle";
+    let w = 68, h = 72;
+    if (isGame2) {
+      w = 82; h = 84;
+      if (isDingle) key = state === "throw" ? "dingle_push" : "dingle_idle";
+      else key = state === "throw" ? "santa2_push" : "santa2_idle";
+    } else {
+      if (state === "throw") key = "santa1_throw";
+      else if (state === "strike") key = "santa1_cheer";
+      else if (state === "gutter") key = "santa1_front";
+    }
+
+    if (drawCrop(ctx, key, -w / 2, -h + 8, w, h)) {
+      ctx.restore();
+      return;
+    }
 
     ctx.fillStyle = isDingle ? "#0284c7" : "#dc2626";
     ctx.beginPath();
     ctx.ellipse(0, -18, 18, 22, 0, 0, Math.PI * 2);
     ctx.fill();
-
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(-17, -16, 34, 5);
-    ctx.fillStyle = "#facc15";
-    ctx.fillRect(-4, -17, 8, 7);
-
-    ctx.fillStyle = "#fed7aa";
-    ctx.beginPath();
-    ctx.arc(0, -42, 10, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "#ffffff";
-    ctx.beginPath();
-    ctx.arc(0, -37, 11, 0, Math.PI);
-    ctx.fill();
-
-    ctx.fillStyle = isDingle ? "#facc15" : "#dc2626";
-    ctx.beginPath();
-    ctx.moveTo(-11, -47);
-    ctx.lineTo(11, -47);
-    ctx.lineTo(6, -60);
-    ctx.closePath();
-    ctx.fill();
-
-    if (state === "gutter") {
-      ctx.fillStyle = "#fed7aa";
-      ctx.fillRect(-6, -46, 12, 8);
-    }
     ctx.restore();
+  }
+
+  function drawBall(ctx, x, y, r) {
+    if (drawCrop(ctx, "ball_sprite", x - r, y - r, r * 2, r * 2)) return;
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawTitleScreen(ctx, tick, hoverMode) {
+    if (drawCrop(ctx, "select_bg", 0, 0, 640, 480)) {
+      // Highlight hovered game logo
+      if (hoverMode === "game1") drawCrop(ctx, "logo_eb1_hi", 6, 48, 396, 138);
+      if (hoverMode === "game2") drawCrop(ctx, "logo_eb2_hi", 18, 168, 345, 195);
+
+      // Animated dancing elves on the right side of the select screen
+      const f1 = Math.floor(tick / 16) % 2 === 0 ? "dance_g1_a" : "dance_g1_b";
+      const f2 = Math.floor(tick / 16) % 2 === 0 ? "dance_g2_a" : "dance_g2_b";
+      drawCrop(ctx, f1, 445, 85, 110, 105);
+      drawCrop(ctx, f2, 430, 235, 135, 115);
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
+      ctx.fillRect(140, 412, 360, 32);
+      ctx.fillStyle = "#facc15";
+      ctx.font = "bold 14px Courier New, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("CLICK A LOGO TO PLAY!", 320, 433);
+      return true;
+    }
+    return false;
+  }
+
+  function drawEndScreen1(ctx, score) {
+    if (!drawCrop(ctx, "end_eb1", 0, 0, 640, 480)) return false;
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 36px Courier New, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(String(score), 422, 186);
+    ctx.fillStyle = "#facc15";
+    ctx.fillText(String(score), 420, 184);
+    return true;
+  }
+
+  function drawEndScreen2(ctx, santaScore, dingleScore) {
+    if (!drawCrop(ctx, "end_eb2", 0, 0, 640, 480)) return false;
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "bold 24px Courier New, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(String(santaScore), 92, 268);
+    ctx.fillText(String(dingleScore), 548, 268);
+    return true;
   }
 
   function drawTree(ctx, x, y, scale, decorated, tick) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-
     ctx.fillStyle = "#451a03";
     ctx.fillRect(-5, -10, 10, 14);
-
-    const tiers = [
+    [
       { top: -48, bot: -26, w: 18 },
       { top: -36, bot: -14, w: 24 },
       { top: -22, bot: -4, w: 30 }
-    ];
-    tiers.forEach((t) => {
+    ].forEach((t) => {
       ctx.fillStyle = "#14532d";
       ctx.beginPath();
       ctx.moveTo(0, t.top);
@@ -214,7 +241,6 @@ const ArtEngine = (() => {
       ctx.lineTo(t.w, t.bot);
       ctx.closePath();
       ctx.fill();
-
       ctx.fillStyle = "#f8fafc";
       ctx.beginPath();
       ctx.moveTo(0, t.top);
@@ -223,22 +249,7 @@ const ArtEngine = (() => {
       ctx.closePath();
       ctx.fill();
     });
-
     if (decorated) {
-      const bulbs = [
-        { bx: -8, by: -20, c: "#ef4444" },
-        { bx: 9, by: -18, c: "#38bdf8" },
-        { bx: -12, by: -8, c: "#facc15" },
-        { bx: 11, by: -7, c: "#f472b6" },
-        { bx: 0, by: -28, c: "#ef4444" }
-      ];
-      bulbs.forEach((b, idx) => {
-        ctx.fillStyle = (Math.floor(tick / 18) + idx) % 2 === 0 ? b.c : "#ffffff";
-        ctx.beginPath();
-        ctx.arc(b.bx, b.by, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      });
-
       ctx.fillStyle = "#facc15";
       ctx.beginPath();
       ctx.arc(0, -52, 4.5, 0, Math.PI * 2);
@@ -250,69 +261,25 @@ const ArtEngine = (() => {
   function drawLane1(ctx, tick) {
     ctx.fillStyle = "#1e3a8a";
     ctx.fillRect(0, 0, 640, 480);
-
     ctx.fillStyle = "#f1f5f9";
     ctx.beginPath();
-    ctx.moveTo(0, 120);
-    ctx.lineTo(230, 120);
-    ctx.lineTo(110, 480);
-    ctx.lineTo(0, 480);
-    ctx.fill();
-
+    ctx.moveTo(0, 120); ctx.lineTo(230, 120); ctx.lineTo(110, 480); ctx.lineTo(0, 480); ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(640, 120);
-    ctx.lineTo(410, 120);
-    ctx.lineTo(530, 480);
-    ctx.lineTo(640, 480);
-    ctx.fill();
-
+    ctx.moveTo(640, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(640, 480); ctx.fill();
     ctx.fillStyle = "#334155";
     ctx.beginPath();
-    ctx.moveTo(230, 120);
-    ctx.lineTo(410, 120);
-    ctx.lineTo(530, 480);
-    ctx.lineTo(110, 480);
-    ctx.fill();
-
+    ctx.moveTo(230, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(110, 480); ctx.fill();
     const grad = ctx.createLinearGradient(0, 120, 0, 480);
-    grad.addColorStop(0, "#b45309");
-    grad.addColorStop(1, "#f59e0b");
+    grad.addColorStop(0, "#b45309"); grad.addColorStop(1, "#f59e0b");
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(245, 120);
-    ctx.lineTo(395, 120);
-    ctx.lineTo(495, 480);
-    ctx.lineTo(145, 480);
-    ctx.fill();
-
-    ctx.fillStyle = "#78350f";
-    for (let i = -2; i <= 2; i++) {
-      ctx.beginPath();
-      ctx.moveTo(320 + i * 28, 340);
-      ctx.lineTo(315 + i * 28, 355);
-      ctx.lineTo(325 + i * 28, 355);
-      ctx.fill();
-    }
-
-    const trees = [
-      { x: 165, y: 175, s: 0.72, dec: true },
-      { x: 120, y: 235, s: 0.85, dec: false },
-      { x: 85,  y: 335, s: 1.0,  dec: true },
-      { x: 48,  y: 425, s: 1.15, dec: false },
-      { x: 475, y: 175, s: 0.72, dec: false },
-      { x: 520, y: 235, s: 0.85, dec: true },
-      { x: 555, y: 335, s: 1.0,  dec: false },
-      { x: 592, y: 425, s: 1.15, dec: true }
-    ];
-    trees.forEach((t) => drawTree(ctx, t.x, t.y, t.s, t.dec, tick));
-
-    const colors = ["#ef4444", "#22c55e", "#facc15", "#38bdf8"];
-    for (let i = 0; i < 16; i++) {
-      ctx.fillStyle = colors[(i + Math.floor(tick / 15)) % colors.length];
-      ctx.beginPath();
-      ctx.arc(20 + i * 40, 112 + Math.sin(i) * 4, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.moveTo(245, 120); ctx.lineTo(395, 120); ctx.lineTo(495, 480); ctx.lineTo(145, 480); ctx.fill();
+    [
+      { x: 165, y: 175, s: 0.72, dec: true }, { x: 120, y: 235, s: 0.85, dec: false },
+      { x: 85, y: 335, s: 1.0, dec: true }, { x: 48, y: 425, s: 1.15, dec: false },
+      { x: 475, y: 175, s: 0.72, dec: false }, { x: 520, y: 235, s: 0.85, dec: true },
+      { x: 555, y: 335, s: 1.0, dec: false }, { x: 592, y: 425, s: 1.15, dec: true }
+    ].forEach((t) => drawTree(ctx, t.x, t.y, t.s, t.dec, tick));
   }
 
   function drawReindeer(ctx, x, y, tick) {
@@ -334,29 +301,15 @@ const ArtEngine = (() => {
   function drawDeck2(ctx, tick) {
     ctx.fillStyle = "#0284c7";
     ctx.fillRect(0, 0, 640, 480);
-
-    ctx.fillStyle = "#bae6fd";
-    for (let i = 0; i < 20; i++) {
-      const wx = ((i * 97 + tick) % 620) + 10;
-      const wy = 90 + ((i * 53) % 370);
-      ctx.fillRect(wx, wy, 12, 2);
-    }
-
     ctx.fillStyle = "#d97706";
     ctx.beginPath();
-    ctx.moveTo(210, 110);
-    ctx.lineTo(430, 110);
-    ctx.lineTo(520, 480);
-    ctx.lineTo(120, 480);
-    ctx.fill();
-
-    const zones = [
+    ctx.moveTo(210, 110); ctx.lineTo(430, 110); ctx.lineTo(520, 480); ctx.lineTo(120, 480); ctx.fill();
+    [
       { y: 120, h: 35, color: "#ef4444", label: "40" },
       { y: 155, h: 35, color: "#f59e0b", label: "30" },
       { y: 190, h: 40, color: "#10b981", label: "20" },
       { y: 230, h: 45, color: "#3b82f6", label: "10" }
-    ];
-    zones.forEach((z) => {
+    ].forEach((z) => {
       ctx.fillStyle = z.color;
       ctx.globalAlpha = 0.75;
       ctx.fillRect(230, z.y, 180, z.h);
@@ -371,12 +324,8 @@ const ArtEngine = (() => {
   }
 
   return {
-    registerSprite,
-    drawBubble,
-    drawElf,
-    drawSanta,
-    drawLane1,
-    drawReindeer,
-    drawDeck2
+    registerSprite, drawBubble, drawElf, drawSanta, drawBall,
+    drawTitleScreen, drawEndScreen1, drawEndScreen2,
+    drawLane1, drawReindeer, drawDeck2
   };
 })();

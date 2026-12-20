@@ -2,6 +2,12 @@ window.addEventListener("DOMContentLoaded", () => {
   // 1. Register ripped sprite sheets (crop coordinates configured in art.js)
   ArtEngine.registerSprite("elvesSheet", "assets/img/elves.png");
   ArtEngine.registerSprite("santaSheet", "assets/img/santa.png");
+  ArtEngine.registerSprite("endSheet",   "assets/img/endscreens.png");
+  ArtEngine.registerSprite("selectSheet","assets/img/gameselect.png");
+  ArtEngine.registerSprite("titleSheet", "assets/img/logos-titlescreen.png");
+
+  // Keep your 85-clip files array and AudioEngine.registerClip loop below this line
+
 
   // 2. Register original SFX & voice clips
   const sfxMap = {

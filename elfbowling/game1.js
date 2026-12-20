@@ -91,7 +91,6 @@ const ArcadeRouter = (() => {
 
   return { setMode };
 })();
-
 const Game1 = (() => {
   const TAUNTS = ["Elf, elf, baby!", "Is that all you got?", "Ho-ho-hopeless!", "Overtime pay!", "Missed me!"];
   let phase = "pos"; // "pos" | "aim" | "roll" | "settle" | "gameover"
@@ -148,8 +147,13 @@ const Game1 = (() => {
     deer.vx = deer.x < 0 ? 1.9 : -1.9;
   }
 
-  function action() {
-    if (phase === "gameover") return reset();
+  function action(coords) {
+    if (phase === "gameover") {
+      if (coords && coords.x > 330 && coords.y > 360) {
+        return ArcadeRouter.setMode("menu");
+      }
+      return reset();
+    }
     AudioEngine.playSfx("click");
     if (phase === "pos") {
       phase = "aim";
@@ -194,6 +198,7 @@ const Game1 = (() => {
 
     if (knockedNow === 10 && rollInFrame === 1) {
       AudioEngine.playSfx("strike");
+      santaState = "strike";
       say("STRIKE! Take that!", "santa", santaX, 400);
     } else if (knockedNow === 0) {
       AudioEngine.playSfx("gutter");
@@ -201,6 +206,7 @@ const Game1 = (() => {
       say("Gutter ball! Ha-ha!", "elf");
     } else if (standing === 0) {
       AudioEngine.playSfx("strike");
+      santaState = "strike";
       say("Spare!", "santa", santaX, 400);
     }
 
@@ -230,6 +236,7 @@ const Game1 = (() => {
         if (standing === 0) spawnRack();
       } else {
         phase = "gameover";
+        AudioEngine.playSfx("gameover");
         say("Game over! Final score " + computeScore(), "santa", 320, 380);
         return;
       }
@@ -241,7 +248,6 @@ const Game1 = (() => {
   function updateAndDraw(ctx, tick) {
     ArtEngine.drawLane1(ctx, tick);
 
-    // HUD Scoreboard
     ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
     ctx.fillRect(10, 8, 620, 44);
     ctx.strokeStyle = "#475569";
@@ -267,7 +273,6 @@ const Game1 = (() => {
       ArtEngine.drawReindeer(ctx, deer.x, deer.y, tick);
     }
 
-    // Head-pin dodge gag
     const headElf = elves.find((e) => e.id === 1 && !e.knocked);
     if (phase === "roll" && !dodged && headElf && ball.y < 235 && Math.abs(ball.x - headElf.x) < 16 && Math.random() < 0.16) {
       dodged = true;
@@ -306,11 +311,8 @@ const Game1 = (() => {
         ball.vx = 0;
         ball.x = ball.x < 320 ? 320 - halfLane - 10 : 320 + halfLane + 10;
       }
-      const r = 7 + progress * 7;
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, r, 0, Math.PI * 2);
-      ctx.fill();
+      const r = 8 + progress * 8;
+      ArtEngine.drawBall(ctx, ball.x, ball.y, r);
 
       if (ball.y < 115) {
         ball.active = false;
@@ -337,16 +339,14 @@ const Game1 = (() => {
     if (phase === "settle" && --settleTimer <= 0) advanceFrame();
 
     if (phase === "gameover") {
-      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-      ctx.fillRect(140, 180, 360, 120);
-      ctx.strokeStyle = "#facc15";
-      ctx.strokeRect(140, 180, 360, 120);
-      ctx.fillStyle = "#fff";
-      ctx.font = "bold 22px Courier New, monospace";
-      ctx.textAlign = "center";
-      ctx.fillText(`FINAL SCORE: ${computeScore()}`, 320, 230);
-      ctx.font = "14px Courier New, monospace";
-      ctx.fillText("Click or Press Space to Bowl Again", 320, 268);
+      if (!ArtEngine.drawEndScreen1(ctx, computeScore())) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+        ctx.fillRect(140, 180, 360, 120);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 22px Courier New, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`FINAL SCORE: ${computeScore()}`, 320, 230);
+      }
     }
   }
 

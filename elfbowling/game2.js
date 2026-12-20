@@ -72,8 +72,13 @@ const Game2 = (() => {
     if (team === "santa") AudioEngine.speak("Ho ho ho!", "santa");
   }
 
-  function action() {
-    if (phase === "gameover") return reset();
+  function action(coords) {
+    if (phase === "gameover") {
+      if (coords && coords.x > 330 && coords.y > 360) {
+        return ArcadeRouter.setMode("menu");
+      }
+      return reset();
+    }
     if (phase === "round_end") return startRound();
     if (turn !== "santa") return;
 
@@ -111,6 +116,7 @@ const Game2 = (() => {
 
     if (santaScore >= TARGET_SCORE || dingleScore >= TARGET_SCORE) {
       phase = "gameover";
+      AudioEngine.playSfx("gameover");
       const won = santaScore >= dingleScore;
       say(won ? "Santa wins the cruise!" : "Dingle Kringle takes it!", "santa", 320, 360);
     } else {
@@ -137,7 +143,6 @@ const Game2 = (() => {
         p.vy = 0;
       }
 
-      // Check deck rails / overboard splash
       const progress = Math.max(0, Math.min(1, (p.y - 110) / 370));
       const halfDeck = 110 + progress * 90;
       if (Math.abs(p.x - 320) > halfDeck || p.y < 108) {
@@ -148,7 +153,6 @@ const Game2 = (() => {
         say("Man overboard! -10!", "elf", Math.max(120, Math.min(520, p.x)), Math.max(130, p.y));
       }
 
-      // Puck-to-puck shuffleboard bumps
       for (let j = i + 1; j < pucks.length; j++) {
         const q = pucks[j];
         if (q.sunk) continue;
@@ -170,7 +174,7 @@ const Game2 = (() => {
           p.vy -= impulse * ny;
           q.vx += impulse * nx;
           q.vy += impulse * ny;
-          AudioEngine.playSfx("pin");
+          AudioEngine.playSfx("cdeck-1");
           anyMoving = true;
         }
       }
@@ -190,7 +194,6 @@ const Game2 = (() => {
   function updateAndDraw(ctx, tick) {
     ArtEngine.drawDeck2(ctx, tick);
 
-    // Top HUD
     ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
     ctx.fillRect(10, 8, 620, 44);
     ctx.strokeStyle = "#475569";
@@ -227,7 +230,6 @@ const Game2 = (() => {
       resolvePuckPhysics();
     }
 
-    // Draw resting & sliding elf pucks
     pucks.forEach((p) => {
       if (p.sunk) return;
       ctx.fillStyle = p.team === "santa" ? "#dc2626" : "#2563eb";
@@ -240,7 +242,6 @@ const Game2 = (() => {
       ArtEngine.drawElf(ctx, p, tick);
     });
 
-    // Aim line & power bar for Santa
     if (turn === "santa" && (phase === "aim" || phase === "power")) {
       ctx.strokeStyle = "#ef4444";
       ctx.lineWidth = 3;
@@ -259,20 +260,29 @@ const Game2 = (() => {
       ctx.strokeRect(575, 250, 22, 150);
     }
 
-    // Decrement Santa's shot counter right on launch
     if (phase === "slide" && activePuck && activePuck.team === "santa" && !activePuck.counted) {
       activePuck.counted = true;
       shotsLeft.santa--;
     }
 
-    ArtEngine.drawSanta(ctx, shooterX, 468, "idle", turn === "dingle");
+    const shooterState = phase === "slide" ? "throw" : "idle";
+    ArtEngine.drawSanta(ctx, shooterX, 468, shooterState, turn === "dingle", true);
 
     if (bubble.timer > 0) {
       bubble.timer--;
       ArtEngine.drawBubble(ctx, bubble.x, bubble.y, bubble.text);
     }
 
-    if (phase === "round_end" || phase === "gameover") {
+    if (phase === "gameover") {
+      if (!ArtEngine.drawEndScreen2(ctx, santaScore, dingleScore)) {
+        ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+        ctx.fillRect(130, 180, 380, 120);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 20px Courier New, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`FINAL: SANTA ${santaScore} - DINGLE ${dingleScore}`, 320, 228);
+      }
+    } else if (phase === "round_end") {
       ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
       ctx.fillRect(130, 180, 380, 120);
       ctx.strokeStyle = "#facc15";
@@ -280,17 +290,9 @@ const Game2 = (() => {
       ctx.fillStyle = "#fff";
       ctx.font = "bold 20px Courier New, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(
-        phase === "gameover" ? `FINAL: SANTA ${santaScore} - DINGLE ${dingleScore}` : "ROUND COMPLETE!",
-        320,
-        228
-      );
+      ctx.fillText("ROUND COMPLETE!", 320, 228);
       ctx.font = "14px Courier New, monospace";
-      ctx.fillText(
-        phase === "gameover" ? "Click or Space for New Match" : "Click or Space for Next Round",
-        320,
-        266
-      );
+      ctx.fillText("Click or Space for Next Round", 320, 266);
     }
   }
 

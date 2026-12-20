@@ -322,25 +322,45 @@ const ArtEngine = (() => {
     if (drawRulerOverlay(ctx)) return true;
     const rawBg = sprites["selectSheet"];
     if (!rawBg || !rawBg.complete || rawBg.naturalWidth === 0) return false;
+
+    // Top-left 240x160 background scaled 2.6667x horizontally and 3.0x vertically to 640x480
     ctx.drawImage(rawBg, 0, 0, 240, 160, 0, 0, 640, 480);
+
     const sheet = keyedCanvases["selectSheet"];
     if (sheet) {
-      if (hoverMode === "game1") ctx.drawImage(sheet, 2, 190, 152, 50, 16, 48, 405, 150);
-      if (hoverMode === "game2") ctx.drawImage(sheet, 154, 168, 134, 72, 32, 168, 357, 216);
-      const step = Math.floor(tick / 16) % 4;
-      const g1X = [4, 62, 120, 178][step];
-      const g2X = [4, 78, 154, 232][step];
-      ctx.drawImage(sheet, g1X, 286, 54, 48, 435, 82, 128, 112);
-      ctx.drawImage(sheet, g2X, 408, 68, 54, 420, 232, 152, 120);
+      // Dead-flush pink glow overlays matching exact (x, y) positions inside 240x160
+      if (hoverMode === "game1") {
+        ctx.drawImage(sheet, 0, 190, 153, 51, 8, 36, 408, 153);
+      }
+      if (hoverMode === "game2") {
+        ctx.drawImage(sheet, 154, 169, 135, 72, 35, 213, 360, 216);
+      }
+
+      // Game 1: 3 sets of 3 dancing green elves strictly from row y: 300..350
+      const g1Frames = [
+        { sx: 2,   sy: 300, sw: 58, sh: 48 },
+        { sx: 62,  sy: 300, sw: 58, sh: 48 },
+        { sx: 122, sy: 300, sw: 58, sh: 48 }
+      ];
+      const f1 = g1Frames[Math.floor(tick / 14) % g1Frames.length];
+      ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 432, 68, 148, 122);
+
+      // Game 2: 6 sets of 3 dancing swimsuit elves strictly from row y: 413..472
+      const g2Frames = [
+        { sx: 2,   sy: 414, sw: 72, sh: 54 },
+        { sx: 76,  sy: 414, sw: 72, sh: 54 },
+        { sx: 150, sy: 414, sw: 72, sh: 54 },
+        { sx: 244, sy: 414, sw: 72, sh: 54 },
+        { sx: 322, sy: 414, sw: 72, sh: 54 },
+        { sx: 400, sy: 414, sw: 72, sh: 54 }
+      ];
+      const f2 = g2Frames[Math.floor(tick / 14) % g2Frames.length];
+      ctx.drawImage(sheet, f2.sx, f2.sy, f2.sw, f2.sh, 412, 232, 180, 135);
     }
-    ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
-    ctx.fillRect(140, 412, 360, 32);
-    ctx.fillStyle = "#facc15";
-    ctx.font = "bold 14px Courier New, monospace";
-    ctx.textAlign = "center";
-    ctx.fillText("CLICK A LOGO TO PLAY! (Press R for Ruler)", 320, 433);
+
     return true;
   }
+
 
   function drawEndScreen1(ctx, score) {
     if (drawRulerOverlay(ctx)) return true;

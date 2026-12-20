@@ -1,5 +1,6 @@
 const ArcadeRouter = (() => {
   let mode = "menu"; // "menu" | "game1" | "game2"
+  let hoverMode = null;
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
@@ -23,70 +24,59 @@ const ArcadeRouter = (() => {
     e.target.textContent = next ? "Sound: OFF" : "Sound: ON";
   };
 
-  function handleAction() {
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((e.clientX - rect.left) / rect.width) * 640,
+      y: ((e.clientY - rect.top) / rect.height) * 480
+    };
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    if (mode !== "menu") return;
+    const { x, y } = getCanvasCoords(e);
+    if (x >= 10 && x <= 400 && y >= 45 && y <= 185) hoverMode = "game1";
+    else if (x >= 10 && x <= 370 && y >= 190 && y <= 365) hoverMode = "game2";
+    else hoverMode = null;
+  });
+
+  function handleAction(coords) {
     if (mode === "menu") return;
-    if (mode === "game1") Game1.action();
-    if (mode === "game2" && typeof Game2 !== "undefined") Game2.action();
+    if (mode === "game1") Game1.action(coords);
+    if (mode === "game2" && typeof Game2 !== "undefined") Game2.action(coords);
   }
 
   canvas.addEventListener("click", (e) => {
+    const coords = getCanvasCoords(e);
     if (mode === "menu") {
-      const rect = canvas.getBoundingClientRect();
-      const y = ((e.clientY - rect.top) / rect.height) * 480;
-      if (y >= 220 && y <= 290) setMode("game1");
-      if (y >= 310 && y <= 380) setMode("game2");
+      if (coords.y >= 45 && coords.y <= 185) setMode("game1");
+      else if (coords.y >= 190 && coords.y <= 365) setMode("game2");
       return;
     }
-    handleAction();
+    handleAction(coords);
   });
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "Space" || e.code === "Enter") {
       e.preventDefault();
       if (mode === "menu") setMode("game1");
-      else handleAction();
+      else handleAction(null);
     }
     if (mode === "game1") Game1.key(e.code);
     if (mode === "game2" && typeof Game2 !== "undefined") Game2.key(e.code);
   });
 
   function drawMenu(tick) {
+    if (ArtEngine.drawTitleScreen(ctx, tick, hoverMode)) return;
     ArtEngine.drawLane1(ctx, tick);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
-    ctx.fillRect(60, 50, 520, 380);
-    ctx.strokeStyle = "#facc15";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(60, 50, 520, 380);
-
-    ctx.fillStyle = "#ef4444";
-    ctx.font = "bold 36px Courier New, monospace";
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+    ctx.fillRect(120, 140, 400, 200);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 24px Courier New, monospace";
     ctx.textAlign = "center";
-    ctx.fillText("ELF BOWLING 1 & 2", 320, 115);
-
-    ctx.fillStyle = "#f8fafc";
+    ctx.fillText("ELF BOWLING 1 & 2", 320, 220);
     ctx.font = "14px Courier New, monospace";
-    ctx.fillText("1999 NStorm Holiday Classic • HTML5 Edition", 320, 148);
-
-    // Button 1
-    ctx.fillStyle = "#16a34a";
-    ctx.fillRect(150, 220, 340, 65);
-    ctx.strokeStyle = "#fff";
-    ctx.strokeRect(150, 220, 340, 65);
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 20px Courier New, monospace";
-    ctx.fillText("PLAY ELF BOWLING 1", 320, 250);
-    ctx.font = "12px Courier New, monospace";
-    ctx.fillText("Classic 10-Frame North Pole Lane", 320, 270);
-
-    // Button 2
-    ctx.fillStyle = "#0284c7";
-    ctx.fillRect(150, 310, 340, 65);
-    ctx.strokeRect(150, 310, 340, 65);
-    ctx.fillStyle = "#fff";
-    ctx.font = "bold 20px Courier New, monospace";
-    ctx.fillText("PLAY ELF BOWLING 2", 320, 340);
-    ctx.font = "12px Courier New, monospace";
-    ctx.fillText("Elves in Paradise Cruise Shuffleboard", 320, 360);
+    ctx.fillText("Click Top for Game 1 • Bottom for Game 2", 320, 270);
   }
 
   let tick = 0;
@@ -101,6 +91,7 @@ const ArcadeRouter = (() => {
 
   return { setMode };
 })();
+
 const Game1 = (() => {
   const TAUNTS = ["Elf, elf, baby!", "Is that all you got?", "Ho-ho-hopeless!", "Overtime pay!", "Missed me!"];
   let phase = "pos"; // "pos" | "aim" | "roll" | "settle" | "gameover"

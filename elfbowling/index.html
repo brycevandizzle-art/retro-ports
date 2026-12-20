@@ -1,0 +1,38 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elf Bowling 1 & 2</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="arcade-shell">
+    <header id="top-bar">
+      <div class="brand">ELF BOWLING 1 &amp; 2</div>
+      <nav class="controls">
+        <button id="btn-menu" class="nav-btn active">Title</button>
+        <button id="btn-game1" class="nav-btn">1: North Pole</button>
+        <button id="btn-game2" class="nav-btn">2: Paradise</button>
+        <button id="btn-mute" class="nav-btn">Sound: ON</button>
+      </nav>
+    </header>
+    <main id="screen-wrap">
+      <canvas id="gameCanvas" width="640" height="480"></canvas>
+    </main>
+    <footer id="hint-bar">
+      Mouse Click or Spacebar / Arrows to Play • Zero Bloat Edition
+    </footer>
+  </div>
+
+  <script src="audio.js"></script>
+  <script src="art.js"></script>
+  <script src="game1.js"></script>
+  <script src="game2.js"></script>
+</body>
+</html>

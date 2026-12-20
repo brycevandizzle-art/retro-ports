@@ -11,7 +11,6 @@ const AudioEngine = (() => {
     if (ctx.state === "suspended") ctx.resume();
   }
 
-  // Optional future override: AudioEngine.registerClip("strike", "assets/sfx/strike.mp3")
   function registerClip(name, url) {
     const audio = new Audio(url);
     audio.preload = "auto";
@@ -45,6 +44,10 @@ const AudioEngine = (() => {
   function startRoll() {
     if (muted || rollNode) return;
     init();
+    // Heavy wooden floor thud when ball drops
+    playTone(115, "sine", 0.22, 0.28, 42);
+
+    // Subtle low rolling rumble
     const bufSize = ctx.sampleRate * 2;
     const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
@@ -56,10 +59,10 @@ const AudioEngine = (() => {
 
     const filter = ctx.createBiquadFilter();
     filter.type = "lowpass";
-    filter.frequency.value = 110;
+    filter.frequency.value = 95;
 
     const gain = ctx.createGain();
-    gain.gain.value = 0.18;
+    gain.gain.value = 0.09;
 
     noise.connect(filter);
     filter.connect(gain);
@@ -102,8 +105,11 @@ const AudioEngine = (() => {
     if (muted || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.pitch = role === "elf" ? 1.85 : 0.65;
-    u.rate = role === "elf" ? 1.25 : 0.95;
+    const voices = window.speechSynthesis.getVoices();
+    const femalePref = voices.find((v) => /zira|samantha|victoria|female|google us english/i.test(v.name));
+    if (role === "elf" && femalePref) u.voice = femalePref;
+    u.pitch = role === "elf" ? 2.0 : 0.5;
+    u.rate = role === "elf" ? 1.32 : 0.9;
     u.volume = 0.85;
     window.speechSynthesis.speak(u);
   }

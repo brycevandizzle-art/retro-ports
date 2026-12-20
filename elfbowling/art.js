@@ -343,19 +343,19 @@ const ArtEngine = (() => {
         { sx: 122, sy: 300, sw: 58, sh: 51 }
       ];
       const f1 = g1Frames[Math.floor(tick / 14) % g1Frames.length];
-      ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 460, 100, 148, 122);
+      ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 460, 105, 148, 122);
 
       // Game 2: 6 sets of 3 dancing swimsuit elves strictly from row y: 413..472
       const g2Frames = [
-        { sx: 2,   sy: 414, sw: 72, sh: 54 },
-        { sx: 76,  sy: 414, sw: 72, sh: 54 },
-        { sx: 150, sy: 414, sw: 72, sh: 54 },
-        { sx: 244, sy: 414, sw: 72, sh: 54 },
-        { sx: 322, sy: 414, sw: 72, sh: 54 },
-        { sx: 400, sy: 414, sw: 72, sh: 54 }
+        { sx: 2,   sy: 414, sw: 72, sh: 58 },
+        { sx: 76,  sy: 414, sw: 72, sh: 58 },
+        { sx: 150, sy: 414, sw: 72, sh: 58 },
+        { sx: 244, sy: 414, sw: 72, sh: 58 },
+        { sx: 322, sy: 414, sw: 72, sh: 58 },
+        { sx: 400, sy: 414, sw: 72, sh: 58 }
       ];
       const f2 = g2Frames[Math.floor(tick / 14) % g2Frames.length];
-      ctx.drawImage(sheet, f2.sx, f2.sy, f2.sw, f2.sh, 430, 275, 180, 135);
+      ctx.drawImage(sheet, f2.sx, f2.sy, f2.sw, f2.sh, 430, 280, 180, 135);
     }
 
     return true;

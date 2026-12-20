@@ -1,47 +1,55 @@
 const ArtEngine = (() => {
   const sprites = {};
   const keyedCanvases = {};
+  const spriteStatus = {};
 
   function buildTransparentSheet(img) {
-    const c = document.createElement("canvas");
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
-    const g = c.getContext("2d");
-    g.drawImage(img, 0, 0);
     try {
-      const id = g.getImageData(0, 0, c.width, c.height);
+      const w = img.naturalWidth || img.width;
+      const h = img.naturalHeight || img.height;
+      if (!w || !h) return img;
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      g.drawImage(img, 0, 0);
+      const id = g.getImageData(0, 0, w, h);
       const d = id.data;
       const bgR = d[0], bgG = d[1], bgB = d[2];
       for (let i = 0; i < d.length; i += 4) {
         if (
-          Math.abs(d[i] - bgR) < 22 &&
-          Math.abs(d[i + 1] - bgG) < 22 &&
-          Math.abs(d[i + 2] - bgB) < 22
+          Math.abs(d[i] - bgR) < 24 &&
+          Math.abs(d[i + 1] - bgG) < 24 &&
+          Math.abs(d[i + 2] - bgB) < 24
         ) {
           d[i + 3] = 0;
         }
       }
       g.putImageData(id, 0, 0);
+      return c;
     } catch (e) {
       return img;
     }
-    return c;
   }
 
-  function registerSprite(key, url, autoKey = true) {
+  function registerSprite(key, url) {
+    spriteStatus[key] = "LOADING";
     const img = new Image();
     img.onload = () => {
-      keyedCanvases[key] = autoKey ? buildTransparentSheet(img) : img;
+      spriteStatus[key] = `OK (${img.naturalWidth}x${img.naturalHeight})`;
+      keyedCanvases[key] = buildTransparentSheet(img);
+    };
+    img.onerror = () => {
+      spriteStatus[key] = "FAILED: " + url;
     };
     img.src = url;
     sprites[key] = img;
   }
 
-  function getSheet(key) {
-    if (keyedCanvases[key]) return keyedCanvases[key];
-    if (sprites[key] && sprites[key].complete && sprites[key].naturalWidth > 0) {
-      return sprites[key];
-    }
+  function getSheet(key, raw = false) {
+    if (!raw && keyedCanvases[key]) return keyedCanvases[key];
+    const img = sprites[key];
+    if (img && img.complete && (img.naturalWidth > 0 || img.width > 0)) return img;
     return null;
   }
 
@@ -66,7 +74,7 @@ const ArtEngine = (() => {
     dingle_idle:  { sheet: "santaSheet", sx: 4,   sy: 172, sw: 82,  sh: 80 },
     dingle_push:  { sheet: "santaSheet", sx: 90,  sy: 172, sw: 92,  sh: 80 },
 
-    // gameselect.png (481x636) & logos-titlescreen.png (724x322)
+    // gameselect.png & endscreens.png
     select_bg:    { sheet: "selectSheet", sx: 0,   sy: 0,   sw: 240, sh: 160, raw: true },
     logo_eb1_hi:  { sheet: "selectSheet", sx: 2,   sy: 192, sw: 150, sh: 48 },
     logo_eb2_hi:  { sheet: "selectSheet", sx: 154, sy: 172, sw: 134, sh: 68 },
@@ -74,9 +82,6 @@ const ArtEngine = (() => {
     dance_g1_b:   { sheet: "selectSheet", sx: 64,  sy: 284, sw: 46,  sh: 44 },
     dance_g2_a:   { sheet: "selectSheet", sx: 6,   sy: 416, sw: 58,  sh: 50 },
     dance_g2_b:   { sheet: "selectSheet", sx: 76,  sy: 416, sw: 58,  sh: 50 },
-    title_art:    { sheet: "titleSheet",  sx: 242, sy: 162, sw: 240, sh: 160, raw: true },
-
-    // endscreens.png (487x481)
     end_eb1:      { sheet: "endSheet",    sx: 0,   sy: 0,   sw: 240, sh: 160, raw: true },
     end_eb2:      { sheet: "endSheet",    sx: 0,   sy: 194, sw: 240, sh: 160, raw: true }
   };
@@ -84,8 +89,8 @@ const ArtEngine = (() => {
   function drawCrop(ctx, key, dx, dy, dw, dh) {
     const c = CROPS[key];
     if (!c) return false;
-    const src = c.raw ? sprites[c.sheet] : getSheet(c.sheet);
-    if (!src || !src.complete || src.naturalWidth === 0) return false;
+    const src = getSheet(c.sheet, Boolean(c.raw));
+    if (!src) return false;
     ctx.drawImage(src, c.sx, c.sy, c.sw, c.sh, dx, dy, dw, dh);
     return true;
   }
@@ -137,7 +142,6 @@ const ArtEngine = (() => {
       return;
     }
 
-    // Fallback
     ctx.fillStyle = elf.team === "dingle" ? "#2563eb" : "#16a34a";
     ctx.fillRect(-7, -18, 14, 15);
     ctx.restore();
@@ -181,11 +185,9 @@ const ArtEngine = (() => {
 
   function drawTitleScreen(ctx, tick, hoverMode) {
     if (drawCrop(ctx, "select_bg", 0, 0, 640, 480)) {
-      // Highlight hovered game logo
       if (hoverMode === "game1") drawCrop(ctx, "logo_eb1_hi", 6, 48, 396, 138);
       if (hoverMode === "game2") drawCrop(ctx, "logo_eb2_hi", 18, 168, 345, 195);
 
-      // Animated dancing elves on the right side of the select screen
       const f1 = Math.floor(tick / 16) % 2 === 0 ? "dance_g1_a" : "dance_g1_b";
       const f2 = Math.floor(tick / 16) % 2 === 0 ? "dance_g2_a" : "dance_g2_b";
       drawCrop(ctx, f1, 445, 85, 110, 105);
@@ -223,7 +225,7 @@ const ArtEngine = (() => {
     return true;
   }
 
-  function drawTree(ctx, x, y, scale, decorated, tick) {
+  function drawTree(ctx, x, y, scale, decorated) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
@@ -236,50 +238,50 @@ const ArtEngine = (() => {
     ].forEach((t) => {
       ctx.fillStyle = "#14532d";
       ctx.beginPath();
-      ctx.moveTo(0, t.top);
-      ctx.lineTo(-t.w, t.bot);
-      ctx.lineTo(t.w, t.bot);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, t.top); ctx.lineTo(-t.w, t.bot); ctx.lineTo(t.w, t.bot);
+      ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#f8fafc";
       ctx.beginPath();
       ctx.moveTo(0, t.top);
       ctx.lineTo(-t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
       ctx.lineTo(t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
-      ctx.closePath();
-      ctx.fill();
+      ctx.closePath(); ctx.fill();
     });
     if (decorated) {
       ctx.fillStyle = "#facc15";
-      ctx.beginPath();
-      ctx.arc(0, -52, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.beginPath(); ctx.arc(0, -52, 4.5, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
 
-  function drawLane1(ctx, tick) {
+  function drawLane1(ctx) {
     ctx.fillStyle = "#1e3a8a";
     ctx.fillRect(0, 0, 640, 480);
     ctx.fillStyle = "#f1f5f9";
-    ctx.beginPath();
-    ctx.moveTo(0, 120); ctx.lineTo(230, 120); ctx.lineTo(110, 480); ctx.lineTo(0, 480); ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(640, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(640, 480); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 120); ctx.lineTo(230, 120); ctx.lineTo(110, 480); ctx.lineTo(0, 480); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(640, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(640, 480); ctx.fill();
     ctx.fillStyle = "#334155";
-    ctx.beginPath();
-    ctx.moveTo(230, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(110, 480); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(230, 120); ctx.lineTo(410, 120); ctx.lineTo(530, 480); ctx.lineTo(110, 480); ctx.fill();
     const grad = ctx.createLinearGradient(0, 120, 0, 480);
     grad.addColorStop(0, "#b45309"); grad.addColorStop(1, "#f59e0b");
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(245, 120); ctx.lineTo(395, 120); ctx.lineTo(495, 480); ctx.lineTo(145, 480); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(245, 120); ctx.lineTo(395, 120); ctx.lineTo(495, 480); ctx.lineTo(145, 480); ctx.fill();
     [
       { x: 165, y: 175, s: 0.72, dec: true }, { x: 120, y: 235, s: 0.85, dec: false },
       { x: 85, y: 335, s: 1.0, dec: true }, { x: 48, y: 425, s: 1.15, dec: false },
       { x: 475, y: 175, s: 0.72, dec: false }, { x: 520, y: 235, s: 0.85, dec: true },
       { x: 555, y: 335, s: 1.0, dec: false }, { x: 592, y: 425, s: 1.15, dec: true }
-    ].forEach((t) => drawTree(ctx, t.x, t.y, t.s, t.dec, tick));
+    ].forEach((t) => drawTree(ctx, t.x, t.y, t.s, t.dec));
+
+    const entries = Object.entries(spriteStatus);
+    if (entries.some(([, v]) => !v.startsWith("OK"))) {
+      ctx.fillStyle = "rgba(0,0,0,0.8)";
+      ctx.fillRect(10, 56, 380, 16 + entries.length * 14);
+      ctx.fillStyle = "#facc15";
+      ctx.font = "11px monospace";
+      ctx.textAlign = "left";
+      entries.forEach(([k, v], i) => ctx.fillText(`${k}: ${v}`, 16, 70 + i * 14));
+    }
   }
 
   function drawReindeer(ctx, x, y, tick) {
@@ -292,18 +294,15 @@ const ArtEngine = (() => {
     ctx.fillRect(-14, -4, 4, 10 + step);
     ctx.fillRect(10, -4, 4, 10 - step);
     ctx.fillStyle = "#ef4444";
-    ctx.beginPath();
-    ctx.arc(22, -24, 3, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.beginPath(); ctx.arc(22, -24, 3, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
-  function drawDeck2(ctx, tick) {
+  function drawDeck2(ctx) {
     ctx.fillStyle = "#0284c7";
     ctx.fillRect(0, 0, 640, 480);
     ctx.fillStyle = "#d97706";
-    ctx.beginPath();
-    ctx.moveTo(210, 110); ctx.lineTo(430, 110); ctx.lineTo(520, 480); ctx.lineTo(120, 480); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(210, 110); ctx.lineTo(430, 110); ctx.lineTo(520, 480); ctx.lineTo(120, 480); ctx.fill();
     [
       { y: 120, h: 35, color: "#ef4444", label: "40" },
       { y: 155, h: 35, color: "#f59e0b", label: "30" },

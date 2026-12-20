@@ -159,6 +159,65 @@ const ArtEngine = (() => {
     ctx.restore();
   }
 
+    function drawTree(ctx, x, y, scale, decorated, tick) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    // Trunk
+    ctx.fillStyle = "#451a03";
+    ctx.fillRect(-5, -10, 10, 14);
+
+    // Three layered pine tiers + snow caps
+    const tiers = [
+      { top: -48, bot: -26, w: 18 },
+      { top: -36, bot: -14, w: 24 },
+      { top: -22, bot: -4, w: 30 }
+    ];
+    tiers.forEach((t) => {
+      ctx.fillStyle = "#14532d";
+      ctx.beginPath();
+      ctx.moveTo(0, t.top);
+      ctx.lineTo(-t.w, t.bot);
+      ctx.lineTo(t.w, t.bot);
+      ctx.closePath();
+      ctx.fill();
+
+      // Snow dusting on branch tips
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(0, t.top);
+      ctx.lineTo(-t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
+      ctx.lineTo(t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    });
+
+    if (decorated) {
+      // Blinking bulbs
+      const bulbs = [
+        { bx: -8, by: -20, c: "#ef4444" },
+        { bx: 9, by: -18, c: "#38bdf8" },
+        { bx: -12, by: -8, c: "#facc15" },
+        { bx: 11, by: -7, c: "#f472b6" },
+        { bx: 0, by: -28, c: "#ef4444" }
+      ];
+      bulbs.forEach((b, idx) => {
+        ctx.fillStyle = (Math.floor(tick / 18) + idx) % 2 === 0 ? b.c : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(b.bx, b.by, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Star on top
+      ctx.fillStyle = "#facc15";
+      ctx.beginPath();
+      ctx.arc(0, -52, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  
   function drawLane1(ctx, tick) {
     // Snowy backdrop
     ctx.fillStyle = "#1e3a8a";
@@ -211,6 +270,19 @@ const ArtEngine = (() => {
       ctx.fill();
     }
 
+    // Left & right snowbank Christmas trees (with a corridor around y=270 for the reindeer)
+    const trees = [
+      { x: 165, y: 175, s: 0.72, dec: true },
+      { x: 120, y: 235, s: 0.85, dec: false },
+      { x: 85,  y: 335, s: 1.0,  dec: true },
+      { x: 48,  y: 425, s: 1.15, dec: false },
+      { x: 475, y: 175, s: 0.72, dec: false },
+      { x: 520, y: 235, s: 0.85, dec: true },
+      { x: 555, y: 335, s: 1.0,  dec: false },
+      { x: 592, y: 425, s: 1.15, dec: true }
+    ];
+    trees.forEach((t) => drawTree(ctx, t.x, t.y, t.s, t.dec, tick));
+    
     // Blinking string lights
     const colors = ["#ef4444", "#22c55e", "#facc15", "#38bdf8"];
     for (let i = 0; i < 16; i++) {

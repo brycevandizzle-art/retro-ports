@@ -343,7 +343,7 @@ const ArtEngine = (() => {
         { sx: 122, sy: 300, sw: 58, sh: 48 }
       ];
       const f1 = g1Frames[Math.floor(tick / 14) % g1Frames.length];
-      ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 452, 100, 148, 122);
+      ctx.drawImage(sheet, f1.sx, f1.sy, f1.sw, f1.sh, 460, 100, 148, 122);
 
       // Game 2: 6 sets of 3 dancing swimsuit elves strictly from row y: 413..472
       const g2Frames = [

@@ -355,7 +355,7 @@ const ArtEngine = (() => {
         { sx: 400, sy: 414, sw: 72, sh: 58 }
       ];
       const f2 = g2Frames[Math.floor(tick / 14) % g2Frames.length];
-      ctx.drawImage(sheet, f2.sx, f2.sy, f2.sw, f2.sh, 430, 280, 180, 135);
+      ctx.drawImage(sheet, f2.sx, f2.sy, f2.sw, f2.sh, 430, 285, 180, 135);
     }
 
     return true;

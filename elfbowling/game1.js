@@ -114,6 +114,7 @@ const Game1 = (() => {
     AudioEngine.speak(text, role);
   }
 
+  let headlessUsed = false;
   function spawnRack() {
     elves = [];
     const rows = [
@@ -122,12 +123,26 @@ const Game1 = (() => {
       [{ x: 288, y: 151 }, { x: 320, y: 151 }, { x: 352, y: 151 }],
       [{ x: 272, y: 134 }, { x: 304, y: 134 }, { x: 336, y: 134 }, { x: 368, y: 134 }]
     ];
+    const allMoonRound = Math.random() < 0.14;
+    const headlessPin = !headlessUsed && Math.random() < 0.18 ? Math.floor(Math.random() * 10) + 1 : -1;
+    if (headlessPin !== -1) headlessUsed = true;
+
     let id = 1;
     rows.forEach((row) =>
       row.forEach((p) => {
-        const r = Math.random();
-        const pose = r < 0.18 ? "moon" : r < 0.34 ? "sign" : "idle";
-        elves.push({ id: id++, x: p.x, y: p.y, homeX: p.x, knocked: false, vx: 0, vy: 0, spin: 0, pose });
+        let pose = "idle";
+        if (id === headlessPin) {
+          pose = "headless";
+        } else if (allMoonRound) {
+          pose = "moon";
+        } else {
+          const r = Math.random();
+          if (r < 0.16) pose = "moon";
+          else if (r < 0.30) pose = "sign";
+          else if (r < 0.55) pose = "dance";
+          else if (r < 0.78) pose = "heckle";
+        }
+        elves.push({ id: id++, x: p.x, y: p.y, homeX: p.x, knocked: false, vx: 0, vy: 0, spin: 0, pose, headLift: 0 });
       })
     );
     say(TAUNTS[Math.floor(Math.random() * TAUNTS.length)], "elf");
@@ -300,7 +315,7 @@ const Game1 = (() => {
         knockedThisTick++;
         AudioEngine.playSfx("pin");
       }
-      ArtEngine.drawElf(ctx, e, tick);
+      ArtEngine.drawElf(ctx, e, tick, ball.active);
     });
 
     if (knockedThisTick > 0) ball.knockedCount = (ball.knockedCount || 0) + knockedThisTick;

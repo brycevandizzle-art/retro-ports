@@ -13,11 +13,15 @@ const ArcadeRouter = (() => {
     if (btn) btn.classList.add("active");
     if (mode === "game1") Game1.reset();
     if (mode === "game2" && typeof Game2 !== "undefined") Game2.reset();
+    if (mode === "game3" && typeof Game3 !== "undefined") Game3.reset();
   }
 
   document.getElementById("btn-menu").onclick = () => setMode("menu");
   document.getElementById("btn-game1").onclick = () => setMode("game1");
   document.getElementById("btn-game2").onclick = () => setMode("game2");
+  const btn3 = document.getElementById("btn-game3");
+  if (btn3) btn3.onclick = () => setMode("game3");
+
   document.getElementById("btn-mute").onclick = (e) => {
     const next = !AudioEngine.isMuted();
     AudioEngine.setMuted(next);
@@ -49,6 +53,7 @@ const ArcadeRouter = (() => {
     if (mode === "menu") return;
     if (mode === "game1") Game1.action(coords);
     if (mode === "game2" && typeof Game2 !== "undefined") Game2.action(coords);
+    if (mode === "game3" && typeof Game3 !== "undefined") Game3.action(coords);
   }
 
   canvas.addEventListener("click", (e) => {
@@ -91,6 +96,7 @@ const ArcadeRouter = (() => {
     if (mode === "menu") drawMenu(tick);
     if (mode === "game1") Game1.updateAndDraw(ctx, tick);
     if (mode === "game2" && typeof Game2 !== "undefined") Game2.updateAndDraw(ctx, tick);
+    if (mode === "game3" && typeof Game3 !== "undefined") Game3.updateAndDraw(ctx, tick);
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);

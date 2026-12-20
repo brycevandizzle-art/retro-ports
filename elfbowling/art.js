@@ -267,13 +267,39 @@ const ArtEngine = (() => {
     ctx.restore();
   }
 
+  const SANTA_CROPS = {
+    santa1_idle:  { sx: 4,   sy: 17,  sw: 55, sh: 56 },
+    santa1_throw: { sx: 64,  sy: 17,  sw: 64, sh: 56 },
+    santa1_cheer: { sx: 132, sy: 11,  sw: 56, sh: 62 },
+    santa1_front: { sx: 194, sy: 16,  sw: 63, sh: 57 },
+    ball_sprite:  { sx: 264, sy: 54,  sw: 18, sh: 18 },
+    santa2_idle:  { sx: 4,   sy: 90,  sw: 73, sh: 77 },
+    santa2_push:  { sx: 81,  sy: 90,  sw: 84, sh: 77 },
+    dingle_idle:  { sx: 4,   sy: 172, sw: 81, sh: 79 },
+    dingle_push:  { sx: 90,  sy: 172, sw: 89, sh: 79 }
+  };
+
   function drawSanta(ctx, x, y, state = "idle", isDingle = false, isGame2 = false) {
     ctx.save();
     ctx.translate(x, y);
-    let row = 1, col = 0, w = 68, h = 72;
-    if (isGame2) { w = 82; h = 84; row = isDingle ? 3 : 2; col = state === "throw" ? 1 : 0; }
-    else { if (state === "throw") col = 1; else if (state === "strike") col = 2; else if (state === "gutter") col = 3; }
-    if (!drawAutoBox(ctx, "santaSheet", row, col, -w / 2, -h + 8, w, h)) {
+
+    let key = "santa1_idle";
+    let w = 68, h = 72;
+    if (isGame2) {
+      w = 84; h = 86;
+      if (isDingle) key = state === "throw" ? "dingle_push" : "dingle_idle";
+      else key = state === "throw" ? "santa2_push" : "santa2_idle";
+    } else {
+      if (state === "throw") key = "santa1_throw";
+      else if (state === "strike") key = "santa1_cheer";
+      else if (state === "gutter") key = "santa1_front";
+    }
+
+    const sheet = keyedCanvases["santaSheet"];
+    const c = SANTA_CROPS[key];
+    if (sheet && c) {
+      ctx.drawImage(sheet, c.sx, c.sy, c.sw, c.sh, -w / 2, -h + 8, w, h);
+    } else {
       ctx.fillStyle = isDingle ? "#0284c7" : "#dc2626";
       ctx.beginPath(); ctx.ellipse(0, -18, 18, 22, 0, 0, Math.PI * 2); ctx.fill();
     }
@@ -281,10 +307,16 @@ const ArtEngine = (() => {
   }
 
   function drawBall(ctx, x, y, r) {
-    if (!drawAutoBox(ctx, "santaSheet", 1, 4, x - r, y - r, r * 2, r * 2)) {
-      ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    const sheet = keyedCanvases["santaSheet"];
+    const c = SANTA_CROPS.ball_sprite;
+    if (sheet && c) {
+      ctx.drawImage(sheet, c.sx, c.sy, c.sw, c.sh, x - r, y - r, r * 2, r * 2);
+    } else {
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }
   }
+
 
   function drawTitleScreen(ctx, tick, hoverMode) {
     if (drawRulerOverlay(ctx)) return true;

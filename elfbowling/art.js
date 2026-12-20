@@ -330,10 +330,10 @@ const ArtEngine = (() => {
     if (sheet) {
       // Dead-flush pink glow overlays matching exact (x, y) positions inside 240x160
       if (hoverMode === "game1") {
-        ctx.drawImage(sheet, 0, 190, 153, 51, 42, 63, 408, 153);
+        ctx.drawImage(sheet, 0, 187, 153, 54, 42, 63, 408, 153);
       }
       if (hoverMode === "game2") {
-        ctx.drawImage(sheet, 154, 169, 135, 73, 48, 221, 360, 216);
+        ctx.drawImage(sheet, 154, 166, 135, 76, 48, 221, 360, 216);
       }
 
       // Game 1: 3 sets of 3 dancing green elves strictly from row y: 300..350

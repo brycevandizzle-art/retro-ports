@@ -35,9 +35,14 @@ const ArcadeRouter = (() => {
   canvas.addEventListener("mousemove", (e) => {
     if (mode !== "menu") return;
     const { x, y } = getCanvasCoords(e);
-    if (x >= 10 && x <= 400 && y >= 45 && y <= 185) hoverMode = "game1";
-    else if (x >= 10 && x <= 370 && y >= 190 && y <= 365) hoverMode = "game2";
-    else hoverMode = null;
+    let nextHover = null;
+    if (x >= 8 && x <= 416 && y >= 36 && y <= 189) nextHover = "game1";
+    else if (x >= 35 && x <= 395 && y >= 213 && y <= 429) nextHover = "game2";
+
+    if (nextHover && nextHover !== hoverMode) {
+      AudioEngine.playHoverTaunt(nextHover === "game2" ? 2 : 1);
+    }
+    hoverMode = nextHover;
   });
 
   function handleAction(coords) {
@@ -49,12 +54,13 @@ const ArcadeRouter = (() => {
   canvas.addEventListener("click", (e) => {
     const coords = getCanvasCoords(e);
     if (mode === "menu") {
-      if (coords.y >= 45 && coords.y <= 185) setMode("game1");
-      else if (coords.y >= 190 && coords.y <= 365) setMode("game2");
+      if (coords.x >= 8 && coords.x <= 416 && coords.y >= 36 && coords.y <= 189) setMode("game1");
+      else if (coords.x >= 35 && coords.x <= 395 && coords.y >= 213 && coords.y <= 429) setMode("game2");
       return;
     }
     handleAction(coords);
   });
+
 
   window.addEventListener("keydown", (e) => {
     if (e.code === "Space" || e.code === "Enter") {

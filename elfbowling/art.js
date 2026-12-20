@@ -272,7 +272,7 @@ const ArtEngine = (() => {
     santa1_throw: { sx: 64,  sy: 17,  sw: 64, sh: 56 },
     santa1_cheer: { sx: 132, sy: 11,  sw: 56, sh: 62 },
     santa1_front: { sx: 194, sy: 16,  sw: 63, sh: 57 },
-    ball_sprite:  { sx: 264, sy: 54,  sw: 18, sh: 18 },
+    ball_sprite:  { sx: 263, sy: 53,  sw: 22, sh: 22 },
     santa2_idle:  { sx: 4,   sy: 90,  sw: 73, sh: 77 },
     santa2_push:  { sx: 81,  sy: 90,  sw: 84, sh: 77 },
     dingle_idle:  { sx: 4,   sy: 172, sw: 81, sh: 79 },

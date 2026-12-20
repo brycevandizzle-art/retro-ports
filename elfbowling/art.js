@@ -243,6 +243,32 @@ const ArtEngine = (() => {
     else { ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
   }
 
+
+    const CHECKERS_HOSTS = {
+    santa:  [
+      { sx: 4,   sy: 90,  sw: 73, sh: 77 }, // 1st: standing still
+      { sx: 81,  sy: 90,  sw: 84, sh: 77 }, // 2nd: push frame A
+      { sx: 170, sy: 90,  sw: 84, sh: 77 }  // 3rd: push frame B
+    ],
+    dingle: [
+      { sx: 4,   sy: 172, sw: 81, sh: 79 }, // 1st: standing still
+      { sx: 90,  sy: 172, sw: 89, sh: 79 }, // 2nd: push frame A
+      { sx: 184, sy: 172, sw: 89, sh: 79 }  // 3rd: push frame B
+    ]
+  };
+
+  function drawCheckersHost(ctx, who, x, y, animTimer, tick) {
+    const sheet = keyedCanvases["santaSheet"];
+    const frames = CHECKERS_HOSTS[who];
+    if (!sheet || !frames) return;
+    // Frame 0 when idle; alternates frames 1 & 2 while animTimer > 0
+    const idx = animTimer > 0 ? 1 + (Math.floor(tick / 7) % 2) : 0;
+    const c = frames[idx];
+    ctx.drawImage(sheet, c.sx, c.sy, c.sw, c.sh, x - 44, y - 82, 88, 90);
+  }
+
+
+  
   // Your exact, custom-calibrated Title Screen function
   function drawTitleScreen(ctx, tick, hoverMode) {
     if (drawRulerOverlay(ctx)) return true;
@@ -363,7 +389,7 @@ const ArtEngine = (() => {
   }
 
   return {
-    registerSprite, drawBubble, drawElf, drawSanta, drawBall,
+    registerSprite, drawBubble, drawElf, drawSanta, drawCheckersHost, drawBall,
     drawTitleScreen, drawEndScreen1, drawEndScreen2,
     drawLane1, drawReindeer, drawDeck2
   };

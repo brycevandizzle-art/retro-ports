@@ -4,7 +4,6 @@ const ArtEngine = (() => {
   const autoBoxes = {};
   let verifyMode = false;
 
-  // Scans any sprite sheet and finds exact tight pixel bounding boxes per row
   function scanSpriteRows(img, bgR, bgG, bgB) {
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
@@ -26,12 +25,11 @@ const ArtEngine = (() => {
       ) {
         isFg[i] = 1;
       } else {
-        d[p + 3] = 0; // Make background transparent
+        d[p + 3] = 0;
       }
     }
     g.putImageData(id, 0, 0);
 
-    // Find horizontal bands (rows of sprites)
     const rows = [];
     let inRow = false, rStart = 0;
     for (let y = 0; y < h; y++) {
@@ -46,7 +44,6 @@ const ArtEngine = (() => {
       }
     }
 
-    // Within each row band, slice individual sprite columns cleanly
     const slicedRows = rows.map((r) => {
       const cols = [];
       let inCol = false, cStart = 0;
@@ -58,7 +55,7 @@ const ArtEngine = (() => {
         if (hasPixel && !inCol) { inCol = true; cStart = x; }
         else if (!hasPixel && inCol) {
           inCol = false;
-          if (x - cStart >= 12) {
+          if (x - cStart >= 14) {
             cols.push({ sx: cStart, sy: r.y0, sw: x - cStart, sh: r.y1 - r.y0 + 1 });
           }
         }
@@ -137,23 +134,20 @@ const ArtEngine = (() => {
 
     const isGame2 = Boolean(elf.team);
     const anim = Math.floor(tick / 18 + elf.id) % 2;
+    const elfSheet = keyedCanvases["elvesSheet"];
     let drawn = false;
 
     if (isGame2) {
-      // Row 10 of elves.png = swimsuit standing/waving elves
       drawn = drawAutoBox(ctx, "elvesSheet", 10, anim, -15, -40, 30, 42);
     } else if (elf.knocked) {
-      // Row 7 of elves.png = knocked-out flat elves
       drawn = drawAutoBox(ctx, "elvesSheet", 7, 2 + anim, -20, -28, 40, 30);
     } else if (elf.pose === "moon") {
-      // Row 6, col 5 of elves.png = bent-over mooning elf
       drawn = drawAutoBox(ctx, "elvesSheet", 6, 5, -15, -40, 30, 42);
-    } else if (elf.pose === "sign") {
-      // Row 5, col 0 = elf + Row 5, col 2 = "SANTA SUX!" sign held in right hand
+    } else if (elf.pose === "sign" && elfSheet) {
+      // Draw holding elf (Row 5, Col 0) + exact "SANTA SUX!" picket sign crop (x:58..86, y:214..248)
       drawn = drawAutoBox(ctx, "elvesSheet", 5, 0, -15, -40, 30, 42);
-      drawAutoBox(ctx, "elvesSheet", 5, 2, 8, -48, 24, 32);
+      ctx.drawImage(elfSheet, 58, 214, 28, 34, 6, -50, 26, 32);
     } else {
-      // Row 1 of elves.png = idle/taunting green elves
       drawn = drawAutoBox(ctx, "elvesSheet", 1, anim, -15, -40, 30, 42);
     }
 
@@ -198,17 +192,21 @@ const ArtEngine = (() => {
     const rawBg = sprites["selectSheet"];
     if (!rawBg || !rawBg.complete || rawBg.naturalWidth === 0) return false;
 
+    // 240x160 scaled 2.6667x horizontally and 3.0x vertically to 640x480
     ctx.drawImage(rawBg, 0, 0, 240, 160, 0, 0, 640, 480);
     const sheet = keyedCanvases["selectSheet"];
     if (sheet) {
-      if (hoverMode === "game1") ctx.drawImage(sheet, 2, 190, 152, 50, 6, 46, 402, 144);
-      if (hoverMode === "game2") ctx.drawImage(sheet, 154, 168, 134, 72, 18, 166, 350, 204);
-    }
+      // Exact pixel-aligned pink glow overlays matching the 240x160 background positions
+      if (hoverMode === "game1") ctx.drawImage(sheet, 2, 190, 152, 50, 16, 48, 405, 150);
+      if (hoverMode === "game2") ctx.drawImage(sheet, 154, 168, 134, 72, 32, 168, 357, 216);
 
-    // Row 4 = assembled dancing green elves; Row 6 = assembled dancing swimsuit elves
-    const step = Math.floor(tick / 16) % 4;
-    drawAutoBox(ctx, "selectSheet", 4, step, 435, 82, 125, 110);
-    drawAutoBox(ctx, "selectSheet", 6, step, 420, 232, 150, 120);
+      // Exact pixel coordinates for the 4 green dancing elf pairs (y: 286..334) & 5 swimsuit pairs (y: 408..462)
+      const step = Math.floor(tick / 16) % 4;
+      const g1X = [4, 62, 120, 178][step];
+      const g2X = [4, 78, 154, 232][step];
+      ctx.drawImage(sheet, g1X, 286, 54, 48, 435, 82, 128, 112);
+      ctx.drawImage(sheet, g2X, 408, 68, 54, 420, 232, 152, 120);
+    }
 
     ctx.fillStyle = "rgba(15, 23, 42, 0.82)";
     ctx.fillRect(140, 412, 360, 32);
@@ -245,23 +243,17 @@ const ArtEngine = (() => {
   }
 
   function drawTree(ctx, x, y, scale, decorated) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.fillStyle = "#451a03";
-    ctx.fillRect(-5, -10, 10, 14);
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.fillStyle = "#451a03"; ctx.fillRect(-5, -10, 10, 14);
     [
       { top: -48, bot: -26, w: 18 },
       { top: -36, bot: -14, w: 24 },
       { top: -22, bot: -4, w: 30 }
     ].forEach((t) => {
       ctx.fillStyle = "#14532d";
-      ctx.beginPath();
-      ctx.moveTo(0, t.top); ctx.lineTo(-t.w, t.bot); ctx.lineTo(t.w, t.bot);
-      ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, t.top); ctx.lineTo(-t.w, t.bot); ctx.lineTo(t.w, t.bot); ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#f8fafc";
-      ctx.beginPath();
-      ctx.moveTo(0, t.top);
+      ctx.beginPath(); ctx.moveTo(0, t.top);
       ctx.lineTo(-t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
       ctx.lineTo(t.w * 0.45, t.top + (t.bot - t.top) * 0.45);
       ctx.closePath(); ctx.fill();

@@ -19,7 +19,7 @@
     }
     .top-bar {
       width: 100%;
-      max-width: 800px;
+      max-width: 810px;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -35,32 +35,28 @@
     }
     .back-btn:hover { background: rgba(0, 243, 255, 0.15); }
     #game-container {
-      width: 100%;
-      max-width: 800px;
-      aspect-ratio: 3 / 2;
+      width: 810px;
+      max-width: 95vw;
+      height: 540px;
       border: 2px solid #00f3ff;
       border-radius: 8px;
       overflow: hidden;
       box-shadow: 0 0 25px rgba(0, 243, 255, 0.25);
       background: #13192b;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      position: relative;
     }
     .rom-dropzone {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
       text-align: center;
       padding: 2rem;
     }
-    .rom-dropzone h2 {
-      color: #00f3ff;
-      margin-bottom: 0.75rem;
-      font-size: 1.3rem;
-    }
-    .rom-dropzone p {
-      color: #8892b0;
-      font-size: 0.9rem;
-      margin-bottom: 1.5rem;
-    }
+    .rom-dropzone h2 { color: #00f3ff; margin-bottom: 0.75rem; font-size: 1.3rem; }
+    .rom-dropzone p { color: #8892b0; font-size: 0.9rem; margin-bottom: 1.5rem; }
     .upload-btn {
       display: inline-block;
       background: rgba(0, 243, 255, 0.15);
@@ -71,16 +67,12 @@
       cursor: pointer;
       font-weight: bold;
       letter-spacing: 1px;
-      transition: 0.2s ease;
     }
-    .upload-btn:hover {
-      background: #00f3ff;
-      color: #0b0e17;
-      box-shadow: 0 0 15px rgba(0, 243, 255, 0.5);
-    }
+    .upload-btn:hover { background: #00f3ff; color: #0b0e17; }
     #romInput { display: none; }
-    #game { width: 100%; height: 100%; display: none; }
+    #game { width: 100%; height: 100%; }
   </style>
+
 </head>
 <body>
 
@@ -102,15 +94,12 @@
   <script>
     const romInput = document.getElementById("romInput");
     const dropzone = document.getElementById("dropzone");
-    const gameDiv = document.getElementById("game");
 
     romInput.addEventListener("change", (event) => {
       const file = event.target.files[0];
       if (!file) return;
 
-      const blobUrl = URL.createObjectURL(file);
       dropzone.style.display = "none";
-      gameDiv.style.display = "block";
 
       window.EJS_player = "#game";
       window.EJS_core = "gba";
@@ -118,7 +107,10 @@
       window.EJS_color = "#00f3ff";
       window.EJS_startOnLoaded = true;
       window.EJS_pathtodata = "./data/";
-      window.EJS_gameUrl = blobUrl;
+      window.EJS_gameUrl = file;
+      window.EJS_onGameStart = () => {
+        window.dispatchEvent(new Event("resize"));
+      };
 
       const loader = document.createElement("script");
       loader.src = "./data/loader.js";

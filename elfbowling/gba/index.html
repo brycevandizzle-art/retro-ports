@@ -33,9 +33,7 @@
       border-radius: 6px;
       font-size: 0.85rem;
     }
-    .back-btn:hover {
-      background: rgba(0, 243, 255, 0.15);
-    }
+    .back-btn:hover { background: rgba(0, 243, 255, 0.15); }
     #game-container {
       width: 100%;
       max-width: 800px;
@@ -44,34 +42,88 @@
       border-radius: 8px;
       overflow: hidden;
       box-shadow: 0 0 25px rgba(0, 243, 255, 0.25);
-      background: #000;
+      background: #13192b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
-    #game {
-      width: 100%;
-      height: 100%;
+    .rom-dropzone {
+      text-align: center;
+      padding: 2rem;
     }
+    .rom-dropzone h2 {
+      color: #00f3ff;
+      margin-bottom: 0.75rem;
+      font-size: 1.3rem;
+    }
+    .rom-dropzone p {
+      color: #8892b0;
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+    .upload-btn {
+      display: inline-block;
+      background: rgba(0, 243, 255, 0.15);
+      color: #00f3ff;
+      border: 1px solid #00f3ff;
+      padding: 0.75rem 1.5rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: bold;
+      letter-spacing: 1px;
+      transition: 0.2s ease;
+    }
+    .upload-btn:hover {
+      background: #00f3ff;
+      color: #0b0e17;
+      box-shadow: 0 0 15px rgba(0, 243, 255, 0.5);
+    }
+    #romInput { display: none; }
+    #game { width: 100%; height: 100%; display: none; }
   </style>
 </head>
 <body>
 
   <div class="top-bar">
     <a href="../landing.html" class="back-btn">&larr; Back to Elf Bowling Hub</a>
-    <span>GBA PORT // ELF BOWLING 1 &amp; 2</span>
+    <span>GBA EMULATOR // BYO ROM</span>
   </div>
 
   <div id="game-container">
+    <div class="rom-dropzone" id="dropzone">
+      <h2>Load Local GBA Cartridge</h2>
+      <p>Select <strong>Elf Bowling 1 &amp; 2 (.gba)</strong> from your PC to boot locally in browser.</p>
+      <label for="romInput" class="upload-btn">SELECT .GBA ROM FILE</label>
+      <input type="file" id="romInput" accept=".gba,.zip" />
+    </div>
     <div id="game"></div>
   </div>
 
   <script>
-    window.EJS_player = "#game";
-    window.EJS_core = "gba";
-    window.EJS_gameName = "Elf Bowling 1 and 2";
-    window.EJS_color = "#00f3ff";
-    window.EJS_startOnLoaded = true;
-    window.EJS_pathtodata = "./data/";
-    window.EJS_gameUrl = "./roms/elf-bowling.gba";
+    const romInput = document.getElementById("romInput");
+    const dropzone = document.getElementById("dropzone");
+    const gameDiv = document.getElementById("game");
+
+    romInput.addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const blobUrl = URL.createObjectURL(file);
+      dropzone.style.display = "none";
+      gameDiv.style.display = "block";
+
+      window.EJS_player = "#game";
+      window.EJS_core = "gba";
+      window.EJS_gameName = file.name.replace(/\.[^/.]+$/, "");
+      window.EJS_color = "#00f3ff";
+      window.EJS_startOnLoaded = true;
+      window.EJS_pathtodata = "./data/";
+      window.EJS_gameUrl = blobUrl;
+
+      const loader = document.createElement("script");
+      loader.src = "./data/loader.js";
+      document.body.appendChild(loader);
+    });
   </script>
-  <script src="./data/loader.js"></script>
 </body>
 </html>

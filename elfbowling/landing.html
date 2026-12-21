@@ -283,30 +283,38 @@
   </footer>
   <script>
     // =========================================================
-    // 1. EXPANDABLE VERSIONS LIST (Add v3, v4, etc. right here)
+    // 1. EXPANDABLE VERSIONS LIST (Paths relative to /elfbowling/)
     // =========================================================
     const VERSIONS = [
       {
+        version: "CURRENT / LATEST",
+        title: "Elf Bowling // Main Build",
+        desc: "Active release build sitting at the root of the Elf Bowling directory.",
+        href: "./index.html",
+        hoverSfx: "taunt1",
+        status: "LATEST"
+      },
+      {
         version: "VERSION 1",
-        title: "Elf Bowling // Classic v1",
-        desc: "Original single-lane build with classic physics and holiday mayhem.",
+        title: "Elf Bowling // Archive v1",
+        desc: "Original single-lane build archived in the v1 subdirectory.",
         href: "./v1/index.html",
         hoverSfx: "hoho",
         status: "PLAYABLE"
       },
       {
         version: "VERSION 2",
-        title: "Elf Bowling // Upgraded v2",
-        desc: "Expanded multi-mode port with updated sprites, audio engine, and extras.",
-        href: "./index.html",
-        hoverSfx: "taunt1",
-        status: "LATEST"
+        title: "Elf Bowling // Archive v2",
+        desc: "Second iteration archived in the v2 subdirectory.",
+        href: "./v2/index.html",
+        hoverSfx: "taunt2",
+        status: "PLAYABLE"
       },
       {
         version: "VERSION 3",
         title: "Elf Bowling // Next Gen v3",
-        desc: "Future build slot — ready to link as soon as v3 drops.",
-        href: "#",
+        desc: "Future build slot — ready to link as soon as ./v3/index.html drops.",
+        href: "./v3/index.html",
         hoverSfx: "fewer",
         status: "COMING SOON",
         locked: true
@@ -350,7 +358,6 @@
       audioStatus.textContent = "Hover SFX Active // Move cursor over cards or mementos";
     }
 
-    // Unlock audio on first user interaction anywhere on the page
     ["click", "keydown", "touchstart"].forEach(evt => {
       window.addEventListener(evt, unlockAudio, { once: true });
     });
@@ -374,9 +381,7 @@
 
       clip.play().then(() => {
         unlockAudio();
-      }).catch(() => {
-        // Browser blocked hover autoplay prior to first click; unlocks automatically on click
-      });
+      }).catch(() => {});
     }
 
     // Render Version Cards

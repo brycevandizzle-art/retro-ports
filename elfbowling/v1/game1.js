@@ -102,7 +102,7 @@ const ArcadeRouter = (() => {
   return { setMode };
 })();
 const Game1 = (() => {
-  const TAUNTS = ["Elf, elf, baby!", "Is that all you got?", "Ho-ho-hopeless!", "Overtime pay!", "Missed me!"];
+  const TAUNTS = ["Elf, elf, baby!", "Fewer toys, Higher wages!", "Geez Santa, You're slower than Christmas!", "Is that all you got?", "Ho-ho-hopeless!", "Overtime pay!", "Missed me!"];
   let phase = "pos"; // "pos" | "aim" | "roll" | "settle" | "gameover"
   let santaX = 320, posDir = 1.45;
   let aimAngle = 0, aimDir = 0.018;

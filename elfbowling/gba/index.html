@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elf Bowling 1 &amp; 2 (GBA) // Retro Ports</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0b0e17;
+      color: #e6f1ff;
+      font-family: 'Courier New', Courier, monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+    .top-bar {
+      width: 100%;
+      max-width: 800px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.75rem;
+    }
+    .back-btn {
+      color: #00f3ff;
+      text-decoration: none;
+      border: 1px solid rgba(0, 243, 255, 0.4);
+      padding: 0.35rem 0.8rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+    }
+    .back-btn:hover {
+      background: rgba(0, 243, 255, 0.15);
+    }
+    #game-container {
+      width: 100%;
+      max-width: 800px;
+      aspect-ratio: 3 / 2;
+      border: 2px solid #00f3ff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 0 25px rgba(0, 243, 255, 0.25);
+      background: #000;
+    }
+    #game {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <a href="../landing.html" class="back-btn">&larr; Back to Elf Bowling Hub</a>
+    <span>GBA PORT // ELF BOWLING 1 &amp; 2</span>
+  </div>
+
+  <div id="game-container">
+    <div id="game"></div>
+  </div>
+
+  <script>
+    window.EJS_player = "#game";
+    window.EJS_core = "gba";
+    window.EJS_gameName = "Elf Bowling 1 and 2";
+    window.EJS_color = "#00f3ff";
+    window.EJS_startOnLoaded = true;
+    window.EJS_pathtodata = "./data/";
+    window.EJS_gameUrl = "./roms/elf-bowling.gba";
+  </script>
+  <script src="./data/loader.js"></script>
+</body>
+</html>

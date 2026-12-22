@@ -1,0 +1,2800 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pinewood Evidence — A Cozy Sasquatch Mystery</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0d1518;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: #f3ead8;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Overlay Containers */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      pointer-events: auto;
+      transition: opacity 0.35s ease;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Title Screen */
+    #titleScreen {
+      background: radial-gradient(circle at 50% 35%, rgba(26, 44, 48, 0.72), rgba(10, 16, 19, 0.92));
+      backdrop-filter: blur(3px);
+    }
+
+    .title-card {
+      max-width: 680px;
+      width: 92%;
+      background: linear-gradient(165deg, rgba(31, 41, 39, 0.95), rgba(19, 25, 25, 0.97));
+      border: 2px solid #7d6748;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75), inset 0 0 40px rgba(235, 168, 86, 0.08);
+      border-radius: 12px;
+      padding: 34px 38px;
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+      color: #e6b36a;
+      background: rgba(230, 179, 106, 0.12);
+      border: 1px solid rgba(230, 179, 106, 0.35);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 42px;
+      letter-spacing: 1px;
+      color: #f8eed9;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    .subtitle {
+      margin: 0 0 22px;
+      font-size: 15px;
+      line-height: 1.55;
+      color: #c2cabf;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px 16px;
+      text-align: left;
+      background: rgba(11, 16, 17, 0.55);
+      border: 1px solid rgba(125, 103, 72, 0.35);
+      border-radius: 8px;
+      padding: 16px 18px;
+      margin-bottom: 24px;
+      font-size: 13.5px;
+    }
+
+    .ctrl-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #d8d5c8;
+    }
+
+    .key {
+      font-family: 'Courier New', monospace;
+      font-weight: 700;
+      font-size: 12px;
+      background: #2b3432;
+      color: #f5c97b;
+      border: 1px solid #6b5a42;
+      border-bottom-width: 3px;
+      border-radius: 5px;
+      padding: 3px 8px;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #d89242, #b46c27);
+      color: #19130c;
+      border: 1px solid #f5c97b;
+      border-radius: 8px;
+      padding: 14px 34px;
+      font-size: 16px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(216, 146, 66, 0.35);
+      transition: transform 0.12s ease, filter 0.12s ease;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+
+    .btn-primary:active {
+      transform: translateY(0);
+    }
+
+    .btn-secondary {
+      background: rgba(45, 56, 52, 0.9);
+      color: #f3ead8;
+      border: 1px solid #7d6748;
+      border-radius: 7px;
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover {
+      background: rgba(63, 77, 72, 0.95);
+    }
+
+    /* Field Journal / Polaroid Corkboard */
+    #journalModal {
+      background: rgba(9, 13, 15, 0.82);
+      backdrop-filter: blur(5px);
+    }
+
+    .journal-book {
+      width: min(980px, 94vw);
+      max-height: 88vh;
+      background: #2b2118;
+      border: 3px solid #6b5239;
+      border-radius: 12px;
+      box-shadow: 0 25px 70px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .journal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      background: #201812;
+      border-bottom: 1px solid #533e2b;
+    }
+
+    .journal-header h2 {
+      margin: 0;
+      font-family: Georgia, serif;
+      font-size: 24px;
+      color: #f2dfb9;
+    }
+
+    .journal-body {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 20px;
+      padding: 20px 24px;
+      overflow-y: auto;
+    }
+
+    .checklist-panel {
+      background: #efe5cf;
+      color: #2c241b;
+      border-radius: 6px;
+      padding: 18px;
+      box-shadow: inset 0 0 20px rgba(112, 82, 43, 0.22);
+      font-family: Georgia, serif;
+    }
+
+    .checklist-panel h3 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      border-bottom: 2px solid #b59d79;
+      padding-bottom: 6px;
+    }
+
+    .clue-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px dashed #c8b698;
+      font-size: 13.5px;
+    }
+
+    .clue-row.found {
+      color: #225433;
+      font-weight: 600;
+    }
+
+    .corkboard-panel {
+      background: radial-gradient(circle at center, #735133, #523822);
+      border: 4px solid #3c2817;
+      border-radius: 8px;
+      padding: 18px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+      gap: 16px;
+      align-content: start;
+      min-height: 360px;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .polaroid {
+      background: #f6f2e9;
+      color: #221d17;
+      padding: 10px 10px 14px;
+      border-radius: 2px;
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.45);
+      transform: rotate(var(--rot, -1deg));
+      transition: transform 0.15s ease;
+    }
+
+    .polaroid:hover {
+      transform: rotate(0deg) scale(1.04);
+      z-index: 2;
+    }
+
+    .polaroid img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+      background: #141c1f;
+      border: 1px solid #d5cebe;
+    }
+
+    .polaroid-caption {
+      margin-top: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .polaroid-score {
+      margin-top: 3px;
+      font-size: 11px;
+      color: #8c4819;
+      font-weight: 700;
+    }
+
+    .empty-cork {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 60px 20px;
+      color: #e6d6bd;
+      font-style: italic;
+      opacity: 0.85;
+    }
+
+    /* Newspaper Ending Screen */
+    #endingModal {
+      background: rgba(8, 12, 13, 0.88);
+      backdrop-filter: blur(6px);
+    }
+
+    .newspaper {
+      width: min(760px, 94vw);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #e9dfc8;
+      color: #1f1a14;
+      border: 2px solid #96876d;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+      padding: 28px 34px;
+      font-family: Georgia, 'Times New Roman', serif;
+    }
+
+    .paper-masthead {
+      text-align: center;
+      border-top: 4px double #2b241c;
+      border-bottom: 4px double #2b241c;
+      padding: 10px 0;
+      margin-bottom: 16px;
+    }
+
+    .paper-name {
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .paper-meta {
+      font-family: 'Courier New', monospace;
+      font-size: 12px;
+      color: #574b3d;
+      margin-top: 4px;
+    }
+
+    .paper-headline {
+      font-size: 32px;
+      line-height: 1.12;
+      font-weight: 900;
+      text-align: center;
+      margin: 8px 0 18px;
+      text-transform: uppercase;
+    }
+
+    .paper-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 22px;
+      align-items: start;
+      margin-bottom: 20px;
+    }
+
+    .paper-photo-frame {
+      background: #fbf8ef;
+      padding: 10px;
+      border: 1px solid #b8ab92;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+    }
+
+    .paper-photo-frame img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      display: block;
+      filter: sepia(0.18) contrast(1.06);
+    }
+
+    .paper-photo-cap {
+      margin-top: 6px;
+      font-size: 12px;
+      font-style: italic;
+      color: #463c30;
+    }
+
+    .paper-article p {
+      margin: 0 0 12px;
+      font-size: 14.5px;
+      line-height: 1.55;
+    }
+
+    .paper-stats {
+      background: rgba(45, 36, 26, 0.08);
+      border-left: 3px solid #6b4e2e;
+      padding: 10px 14px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+    }
+
+    .ending-actions {
+      display: flex;
+      justify-content: center;
+      gap: 14px;
+      border-top: 2px solid #b8ab92;
+      padding-top: 18px;
+    }
+
+    @media (max-width: 720px) {
+      .journal-body, .paper-grid, .controls-grid {
+        grid-template-columns: 1fr;
+      }
+      h1 { font-size: 32px; }
+      .paper-headline { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- TITLE SCREEN -->
+  <div id="titleScreen" class="overlay">
+    <div class="title-card">
+      <div class="badge">Cedar Hollow, Oregon • Autumn 1994</div>
+      <h1>Pinewood Evidence</h1>
+      <p class="subtitle">
+        Slip into the Pacific Northwest twilight with your 1994 Polaroid camera, a thermos of cider,
+        and a pocketful of wild berries. Track footprints, answer echoing wood-knocks, lure Sasquatch
+        into clearings, and bring back undeniable proof before 2:00 AM fog rolls in.
+      </p>
+
+      <div class="controls-grid">
+        <div class="ctrl-item"><span class="key">WASD / Arrows</span> Move quietly through the woods</div>
+        <div class="ctrl-item"><span class="key">Mouse Aim</span> Point flashlight &amp; camera lens</div>
+        <div class="ctrl-item"><span class="key">Right-Click / Shift</span> Hold viewfinder to frame shot</div>
+        <div class="ctrl-item"><span class="key">Left-Click</span> Snap Polaroid photo (uses film)</div>
+        <div class="ctrl-item"><span class="key">E</span> Inspect clue / Drop berry bait / Camp</div>
+        <div class="ctrl-item"><span class="key">Q</span> Tap tree (Wood-Knock call)</div>
+        <div class="ctrl-item"><span class="key">F</span> Toggle Flashlight (Bright / Dim)</div>
+        <div class="ctrl-item"><span class="key">Tab</span> Open Field Journal &amp; Corkboard</div>
+      </div>
+
+      <button id="startBtn" class="btn-primary">Begin Night Expedition</button>
+    </div>
+  </div>
+
+  <!-- FIELD JOURNAL MODAL -->
+  <div id="journalModal" class="overlay hidden">
+    <div class="journal-book">
+      <div class="journal-header">
+        <h2>Field Journal &amp; Evidence Corkboard</h2>
+        <button id="closeJournalBtn" class="btn-secondary">Close [Tab / Esc]</button>
+      </div>
+      <div class="journal-body">
+        <div class="checklist-panel">
+          <h3>Case File: Cedar Hollow</h3>
+          <div id="journalChecklist"></div>
+          <div style="margin-top: 14px; font-size: 13px; color: #524230; line-height: 1.45;">
+            <strong>Field Tip:</strong> Bright flashlights spook Sasquatch if shone straight at his face.
+            Dim your light (<b>F</b>), drop berries (<b>E</b>), or answer his wood-knocks (<b>Q</b>) so he steps out to investigate!
+          </div>
+        </div>
+        <div id="corkboard" class="corkboard-panel"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEWSPAPER ENDING MODAL -->
+  <div id="endingModal" class="overlay hidden">
+    <div class="newspaper">
+      <div class="paper-masthead">
+        <div class="paper-name">The Cedar Hollow Gazette</div>
+        <div class="paper-meta" id="paperMeta">SPECIAL LATE EDITION • AUTUMN 1994 • 25¢</div>
+      </div>
+      <div class="paper-headline" id="paperHeadline">MYSTERY DEEPENS IN PINEWOODS</div>
+      <div class="paper-grid">
+        <div class="paper-photo-frame">
+          <img id="paperPhoto" alt="Best expedition Polaroid" />
+          <div class="paper-photo-cap" id="paperCaption">Exhibit A from last night's expedition.</div>
+        </div>
+        <div class="paper-article">
+          <p id="paperBody"></p>
+          <div class="paper-stats" id="paperStats"></div>
+        </div>
+      </div>
+      <div class="ending-actions">
+        <button id="viewJournalEndBtn" class="btn-secondary">Review All Photos</button>
+        <button id="restartBtn" class="btn-primary">New Night Expedition</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    // =========================================================================
+    // VIBE-CODING CONFIGURATION (Tweak speeds, atmosphere, & mystery pacing here)
+    // =========================================================================
+    const CONFIG = {
+      WORLD_W: 2400,
+      WORLD_H: 1800,
+      EXPEDITION_SECONDS: 270, // 4.5 real minutes from 7:00 PM to 2:00 AM
+      PLAYER_SPEED: 168,
+      PLAYER_SNEAK_MULT: 0.72,
+      PLAYER_RADIUS: 14,
+      START_FILM: 8,
+      MAX_FILM: 8,
+      START_BERRIES: 3,
+      CAMERA_COOLDOWN: 0.9,
+      KNOCK_COOLDOWN: 3.5,
+      BIGFOOT_WALK_SPEED: 92,
+      BIGFOOT_FLEE_SPEED: 225,
+      BIGFOOT_SPOOK_DIST: 240,
+      COLORS: {
+        grassBase: '#1b2b22',
+        grassPatch: '#213629',
+        clearing: '#273c2c',
+        trail: '#3a3328',
+        water: '#173038',
+        waterShimmer: '#3b6d78',
+        campfireGlow: 'rgba(255, 165, 72, 0.9)',
+        flashlightWarm: 'rgba(255, 232, 178, 0.92)'
+      }
+    };
+
+    // =========================================================================
+    // CANVAS & DOM REFERENCES
+    // =========================================================================
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen darkness/lighting layer for cozy night-cone rendering
+    const lightCanvas = document.createElement('canvas');
+    const lightCtx = lightCanvas.getContext('2d');
+
+    // Offscreen buffer for capturing clean world-only Polaroid snapshots
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = 240;
+    snapCanvas.height = 180;
+    const snapCtx = snapCanvas.getContext('2d');
+
+    const titleScreen = document.getElementById('titleScreen');
+    const journalModal = document.getElementById('journalModal');
+    const endingModal = document.getElementById('endingModal');
+    const startBtn = document.getElementById('startBtn');
+    const closeJournalBtn = document.getElementById('closeJournalBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const viewJournalEndBtn = document.getElementById('viewJournalEndBtn');
+
+    // =========================================================================
+    // DETERMINISTIC PRNG & MATH HELPERS
+    // =========================================================================
+    let seed = 19941024;
+    function rand() {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+    function randRange(min, max) {
+      return min + rand() * (max - min);
+    }
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+    function dist(x1, y1, x2, y2) {
+      return Math.hypot(x2 - x1, y2 - y1);
+    }
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+    function angleDiff(a, b) {
+      let d = (b - a + Math.PI) % (Math.PI * 2);
+      if (d < 0) d += Math.PI * 2;
+      return d - Math.PI;
+    }
+
+    // =========================================================================
+    // PROCEDURAL WEB AUDIO ENGINE (Atmospheric forest, stereo knocks, Polaroid)
+    // =========================================================================
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.ambienceStarted = false;
+        this.noiseBuffer = null;
+        this.campGain = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.createNoiseBuffer();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+        if (this.ctx && !this.ambienceStarted) {
+          this.startAmbience();
+          this.ambienceStarted = true;
+        }
+      }
+
+      createNoiseBuffer() {
+        const sr = this.ctx.sampleRate;
+        const len = sr * 2;
+        const buf = this.ctx.createBuffer(1, len, sr);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        this.noiseBuffer = buf;
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.7, this.ctx.currentTime, 0.05);
+        }
+        return this.muted;
+      }
+
+      startAmbience() {
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : 0.7;
+        this.masterGain.connect(this.ctx.destination);
+
+        // Soft pine wind through filtered noise
+        const windSrc = this.ctx.createBufferSource();
+        windSrc.buffer = this.noiseBuffer;
+        windSrc.loop = true;
+
+        const windFilter = this.ctx.createBiquadFilter();
+        windFilter.type = 'bandpass';
+        windFilter.frequency.value = 340;
+        windFilter.Q.value = 1.6;
+
+        const windGain = this.ctx.createGain();
+        windGain.gain.value = 0.045;
+
+        windSrc.connect(windFilter);
+        windFilter.connect(windGain);
+        windGain.connect(this.masterGain);
+        windSrc.start();
+
+        // Campfire crackle channel (volume modulated by distance to camp)
+        const fireSrc = this.ctx.createBufferSource();
+        fireSrc.buffer = this.noiseBuffer;
+        fireSrc.loop = true;
+        const fireFilter = this.ctx.createBiquadFilter();
+        fireFilter.type = 'highpass';
+        fireFilter.frequency.value = 1400;
+        this.campGain = this.ctx.createGain();
+        this.campGain.gain.value = 0;
+        fireSrc.connect(fireFilter);
+        fireFilter.connect(this.campGain);
+        this.campGain.connect(this.masterGain);
+        fireSrc.start();
+      }
+
+      updateCampfireProximity(d) {
+        if (!this.ctx || !this.campGain) return;
+        const proximity = clamp(1 - d / 420, 0, 1);
+        this.campGain.gain.setTargetAtTime(proximity * 0.035, this.ctx.currentTime, 0.1);
+      }
+
+      playFootstep(surface = 'grass') {
+        if (!this.ctx || this.muted) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = surface === 'water' ? 950 : surface === 'wood' ? 320 : 520;
+        filter.Q.value = surface === 'wood' ? 3.5 : 1.5;
+
+        const gain = this.ctx.createGain();
+        const peak = surface === 'water' ? 0.08 : 0.045;
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(peak, t + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(t);
+        src.stop(t + 0.1);
+      }
+
+      playShutter() {
+        if (!this.ctx || this.muted) return;
+        const t = this.ctx.currentTime;
+
+        // Crisp mechanical click
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(900, t);
+        osc.frequency.exponentialRampToValueAtTime(140, t + 0.04);
+        gain.gain.setValueAtTime(0.22, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+        osc.connect(gain);
+        gain.connect(this.masterGain);
+        osc.start(t);
+        osc.stop(t + 0.06);
+
+        // Polaroid film eject motor whir
+        const motor = this.ctx.createOscillator();
+        const mGain = this.ctx.createGain();
+        motor.type = 'sawtooth';
+        motor.frequency.setValueAtTime(155, t + 0.07);
+        motor.frequency.linearRampToValueAtTime(195, t + 0.42);
+        const mFilter = this.ctx.createBiquadFilter();
+        mFilter.type = 'lowpass';
+        mFilter.frequency.value = 500;
+        mGain.gain.setValueAtTime(0.001, t + 0.06);
+        mGain.gain.linearRampToValueAtTime(0.05, t + 0.12);
+        mGain.gain.exponentialRampToValueAtTime(0.001, t + 0.46);
+        motor.connect(mFilter);
+        mFilter.connect(mGain);
+        mGain.connect(this.masterGain);
+        motor.start(t + 0.06);
+        motor.stop(t + 0.48);
+      }
+
+      playWoodKnock(pan = 0, distanceFactor = 1, doubleKnock = true) {
+        if (!this.ctx || this.muted) return;
+        const playSingle = (delay, pitch) => {
+          const t = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const panner = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(pitch, t);
+          osc.frequency.exponentialRampToValueAtTime(pitch * 0.48, t + 0.09);
+
+          const vol = clamp(0.32 * distanceFactor, 0.04, 0.36);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.exponentialRampToValueAtTime(vol, t + 0.006);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+
+          osc.connect(gain);
+          if (panner) {
+            panner.pan.value = clamp(pan, -0.95, 0.95);
+            gain.connect(panner);
+            panner.connect(this.masterGain);
+          } else {
+            gain.connect(this.masterGain);
+          }
+          osc.start(t);
+          osc.stop(t + 0.18);
+        };
+
+        playSingle(0, 290);
+        if (doubleKnock) {
+          playSingle(0.18, 265);
+        }
+      }
+
+      playDiscoveryChime() {
+        if (!this.ctx || this.muted) return;
+        const notes = [392.0, 493.88, 587.33, 783.99]; // Cozy G-major warm arpeggio
+        notes.forEach((freq, idx) => {
+          const t = this.ctx.currentTime + idx * 0.075;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.58);
+        });
+      }
+
+      playRustle() {
+        if (!this.ctx || this.muted) return;
+        const t = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1100;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.exponentialRampToValueAtTime(0.11, t + 0.04);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.masterGain);
+        src.start(t);
+        src.stop(t + 0.38);
+      }
+
+      playOwlHoot() {
+        if (!this.ctx || this.muted) return;
+        const pattern = [
+          { delay: 0, dur: 0.22, freq: 380 },
+          { delay: 0.34, dur: 0.14, freq: 360 },
+          { delay: 0.58, dur: 0.38, freq: 330 }
+        ];
+        pattern.forEach(p => {
+          const t = this.ctx.currentTime + p.delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(p.freq, t);
+          osc.frequency.linearRampToValueAtTime(p.freq * 0.92, t + p.dur);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.032, t + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + p.dur);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + p.dur + 0.02);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // =========================================================================
+    // GAME STATE & WORLD OBJECTS
+    // =========================================================================
+    let state = {
+      screen: 'title', // 'title' | 'playing' | 'journal' | 'ending'
+      timeElapsed: 0,
+      camera: { x: 1200, y: 1450 },
+      mouse: { x: 0, y: 0, worldX: 1200, worldY: 1450, rightDown: false },
+      keys: {},
+      player: null,
+      bigfoot: null,
+      trees: [],
+      rocks: [],
+      bushes: [],
+      ferns: [],
+      fireflies: [],
+      clues: [],
+      footprints: [],
+      baits: [],
+      soundWaves: [],
+      photos: [],
+      toast: null,
+      developingPolaroid: null,
+      flashBurst: 0,
+      owlTimer: 16,
+      journalReturnToEnd: false
+    };
+
+    const CLUE_DEFINITIONS = [
+      {
+        id: 'footprint_cast',
+        title: '17-Inch Muddy Track',
+        desc: 'Deep dermal ridges along Cedar Creek mudbank.',
+        points: 18
+      },
+      {
+        id: 'hair_sample',
+        title: 'Coarse Auburn Hair Tuft',
+        desc: 'Unidentified primate-like hair snagged on old wire.',
+        points: 18
+      },
+      {
+        id: 'stick_structure',
+        title: 'Twisted Sapling Arch',
+        desc: 'Heavy cedar boughs woven 8 feet off the ground.',
+        points: 18
+      },
+      {
+        id: 'berry_cache',
+        title: 'Crushed Berry & Bark Stash',
+        desc: 'Fresh claw-and-thumb marks in Blackberry Hollow.',
+        points: 16
+      },
+      {
+        id: 'wood_knock',
+        title: 'Acoustic Wood-Knock Reply',
+        desc: 'Resonant call-and-response echoing across the pines.',
+        points: 15
+      },
+      {
+        id: 'bigfoot_photo',
+        title: 'Photographic Sasquatch Proof',
+        desc: 'Clear Polaroid capture of the Cedar Hollow creature.',
+        points: 35
+      }
+    ];
+
+    function creekYAt(x) {
+      return 960 + Math.sin(x * 0.0042) * 72 + Math.cos(x * 0.0018) * 35;
+    }
+
+    function isOnBridge(x, y) {
+      const cy = creekYAt(x);
+      // Old timber bridge at x ~ 1200, width 110
+      return Math.abs(x - 1200) < 58 && Math.abs(y - cy) < 52;
+    }
+
+    function isInWater(x, y) {
+      if (isOnBridge(x, y)) return false;
+      const cy = creekYAt(x);
+      return Math.abs(y - cy) < 34;
+    }
+
+    function buildWorld() {
+      seed = 19941024;
+      state.trees = [];
+      state.rocks = [];
+      state.bushes = [];
+      state.ferns = [];
+      state.fireflies = [];
+      state.clues = [];
+      state.footprints = [];
+      state.baits = [];
+      state.soundWaves = [];
+      state.photos = [];
+      state.toast = null;
+      state.developingPolaroid = null;
+      state.flashBurst = 0;
+      state.timeElapsed = 0;
+
+      state.player = {
+        x: 1200,
+        y: 1475,
+        angle: -Math.PI / 2,
+        flashlightBright: true,
+        flashlightOn: true,
+        film: CONFIG.START_FILM,
+        berries: CONFIG.START_BERRIES,
+        camCooldown: 0,
+        knockCooldown: 0,
+        stepTimer: 0,
+        walkPhase: 0,
+        discovered: {}
+      };
+
+      state.camera.x = state.player.x;
+      state.camera.y = state.player.y;
+
+      // Key landmarks to keep clear of dense trees
+      const clearings = [
+        { x: 1200, y: 1460, r: 170 }, // Base Camp
+        { x: 1200, y: 960, r: 110 },  // Creek Bridge
+        { x: 480, y: 1180, r: 145 },  // Blackberry Hollow
+        { x: 1200, y: 510, r: 175 },  // Moonlit Meadow
+        { x: 520, y: 420, r: 130 },   // Whispering Pines Shrine
+        { x: 1880, y: 470, r: 140 },  // Old Fire Lookout Ruins
+        { x: 1850, y: 1260, r: 120 }  // East Moss Clearing
+      ];
+
+      function nearClearing(x, y, extra = 0) {
+        for (const c of clearings) {
+          if (dist(x, y, c.x, c.y) < c.r + extra) return true;
+        }
+        return false;
+      }
+
+      // Generate lush PNW Pine & Cedar Trees
+      for (let i = 0; i < 260; i++) {
+        const tx = randRange(70, CONFIG.WORLD_W - 70);
+        const ty = randRange(70, CONFIG.WORLD_H - 70);
+        if (Math.abs(ty - creekYAt(tx)) < 68) continue;
+        if (nearClearing(tx, ty)) continue;
+        // Avoid overlapping existing trees
+        let tooClose = false;
+        for (const t of state.trees) {
+          if (dist(tx, ty, t.x, t.y) < 74) {
+            tooClose = true;
+            break;
+          }
+        }
+        if (tooClose) continue;
+
+        state.trees.push({
+          x: tx,
+          y: ty,
+          radius: randRange(15, 22),
+          canopyR: randRange(44, 68),
+          height: randRange(65, 98),
+          shade: randRange(-10, 10),
+          swayOffset: randRange(0, Math.PI * 2),
+          isCedar: rand() > 0.35
+        });
+      }
+
+      // Add landmark perimeter trees for Bigfoot peeking cover around Moonlit Meadow & Pines
+      const peekRing = [
+        { x: 1035, y: 440 }, { x: 1355, y: 430 }, { x: 1055, y: 615 },
+        { x: 1370, y: 605 }, { x: 1190, y: 335 }, { x: 380, y: 1080 },
+        { x: 610, y: 1090 }, { x: 1750, y: 410 }, { x: 1985, y: 555 }
+      ];
+      for (const p of peekRing) {
+        state.trees.push({
+          x: p.x,
+          y: p.y,
+          radius: 19,
+          canopyR: 58,
+          height: 85,
+          shade: 0,
+          swayOffset: randRange(0, 6),
+          isCedar: true
+        });
+      }
+
+      // Generate mossy boulders
+      for (let i = 0; i < 48; i++) {
+        const rx = randRange(100, CONFIG.WORLD_W - 100);
+        const ry = randRange(100, CONFIG.WORLD_H - 100);
+        if (Math.abs(ry - creekYAt(rx)) < 48) continue;
+        if (dist(rx, ry, 1200, 1460) < 130) continue;
+        let bad = false;
+        for (const t of state.trees) {
+          if (dist(rx, ry, t.x, t.y) < 48) { bad = true; break; }
+        }
+        if (bad) continue;
+        state.rocks.push({
+          x: rx,
+          y: ry,
+          radius: randRange(16, 28),
+          moss: rand() > 0.25,
+          rot: randRange(0, Math.PI)
+        });
+      }
+
+      // Generate blackberry bushes (harvestable!) & regular ferns
+      const berrySpots = [
+        { x: 440, y: 1160 }, { x: 525, y: 1205 }, { x: 465, y: 1250 },
+        { x: 1810, y: 1245 }, { x: 1890, y: 1295 }, { x: 880, y: 840 }
+      ];
+      for (const b of berrySpots) {
+        state.bushes.push({
+          x: b.x,
+          y: b.y,
+          radius: 22,
+          hasBerries: true
+        });
+      }
+
+      for (let i = 0; i < 160; i++) {
+        const fx = randRange(60, CONFIG.WORLD_W - 60);
+        const fy = randRange(60, CONFIG.WORLD_H - 60);
+        if (Math.abs(fy - creekYAt(fx)) < 36) continue;
+        state.ferns.push({
+          x: fx,
+          y: fy,
+          scale: randRange(0.7, 1.35),
+          rot: randRange(0, Math.PI * 2)
+        });
+      }
+
+      // Ambient fireflies
+      for (let i = 0; i < 85; i++) {
+        state.fireflies.push({
+          x: randRange(100, CONFIG.WORLD_W - 100),
+          y: randRange(100, CONFIG.WORLD_H - 100),
+          phase: randRange(0, Math.PI * 2),
+          speed: randRange(0.8, 1.8),
+          vx: randRange(-12, 12),
+          vy: randRange(-12, 12)
+        });
+      }
+
+      // Place Physical Mystery Clues across distinct landmarks
+      state.clues = [
+        {
+          id: 'footprint_cast',
+          x: 1030,
+          y: creekYAt(1030) + 46,
+          label: 'Inspect Giant Muddy Track',
+          collected: false,
+          type: 'footprint'
+        },
+        {
+          id: 'hair_sample',
+          x: 1875,
+          y: 475,
+          label: 'Collect Hair on Lookout Fence',
+          collected: false,
+          type: 'hair'
+        },
+        {
+          id: 'stick_structure',
+          x: 520,
+          y: 420,
+          label: 'Examine Woven Cedar Arch',
+          collected: false,
+          type: 'arch'
+        },
+        {
+          id: 'berry_cache',
+          x: 495,
+          y: 1170,
+          label: 'Inspect Crushed Berry Cache',
+          collected: false,
+          type: 'berries'
+        }
+      ];
+
+      // Pre-place a faint trail of leading footprints near creek & north trail
+      const initialTrackPoints = [
+        { x: 1030, y: creekYAt(1030) + 46, a: -1.4 },
+        { x: 1045, y: creekYAt(1045) - 52, a: -1.3 },
+        { x: 1070, y: 830, a: -1.2 },
+        { x: 1110, y: 745, a: -1.1 },
+        { x: 1150, y: 660, a: -1.4 }
+      ];
+      for (const tp of initialTrackPoints) {
+        state.footprints.push({
+          x: tp.x,
+          y: tp.y,
+          angle: tp.a,
+          alpha: 0.78,
+          isLeft: rand() > 0.5
+        });
+      }
+
+      // Initialize Shy, Curious Bigfoot AI
+      state.bigfoot = {
+        x: 1200,
+        y: 380,
+        vx: 0,
+        vy: 0,
+        angle: Math.PI / 2,
+        state: 'WANDER', // 'WANDER' | 'STALK_PEEK' | 'INVESTIGATE_KNOCK' | 'EAT_BAIT' | 'SPOOKED_FLEE'
+        stateTimer: 4,
+        targetX: 1180,
+        targetY: 460,
+        peekTree: null,
+        knockTimer: 5,
+        stepTimer: 0,
+        walkPhase: 0,
+        calmness: 1.0, // Drops if flashed bright up close
+        eyeShine: 0,
+        lastLeftStep: false,
+        bestScoreCaptured: 0
+      };
+    }
+
+    // =========================================================================
+    // INTERACTION, BAIT, WOOD-KNOCKS & JOURNAL TRACKING
+    // =========================================================================
+    function showToast(msg, duration = 3.2) {
+      state.toast = { msg, timer: duration, max: duration };
+    }
+
+    function markClueDiscovered(id, customToast) {
+      if (!state.player.discovered[id]) {
+        state.player.discovered[id] = true;
+        sound.playDiscoveryChime();
+        const def = CLUE_DEFINITIONS.find(c => c.id === id);
+        showToast(customToast || `Evidence Logged: ${def ? def.title : id}!`, 3.6);
+      }
+    }
+
+    function getNearestInteractable() {
+      const p = state.player;
+      // 1. Ranger Truck (Wrap up expedition / restock film)
+      if (dist(p.x, p.y, 1295, 1515) < 75) {
+        return { kind: 'truck', x: 1295, y: 1515, prompt: '[E] Restock Film / End Expedition at Truck' };
+      }
+      // 2. Campfire (Warm up & inspect notes)
+      if (dist(p.x, p.y, 1170, 1445) < 68) {
+        return { kind: 'campfire', x: 1170, y: 1445, prompt: '[E] Warm Hands by Campfire (Restores Film if Low)' };
+      }
+      // 3. Undiscovered physical clues
+      for (const c of state.clues) {
+        if (!c.collected && dist(p.x, p.y, c.x, c.y) < 64) {
+          return { kind: 'clue', clue: c, x: c.x, y: c.y, prompt: `[E] ${c.label}` };
+        }
+      }
+      // 4. Berry bushes
+      for (const b of state.bushes) {
+        if (b.hasBerries && dist(p.x, p.y, b.x, b.y) < 58) {
+          return { kind: 'bush', bush: b, x: b.x, y: b.y, prompt: '[E] Pick Wild Blackberries (+1 Bait)' };
+        }
+      }
+      return null;
+    }
+
+    function handleInteract() {
+      const p = state.player;
+      const target = getNearestInteractable();
+
+      if (target) {
+        if (target.kind === 'clue') {
+          target.clue.collected = true;
+          markClueDiscovered(target.clue.id);
+          return;
+        }
+        if (target.kind === 'bush') {
+          target.bush.hasBerries = false;
+          p.berries++;
+          sound.playRustle();
+          showToast('Picked fresh blackberries! Press [E] anywhere in the woods to leave bait.', 3.2);
+          return;
+        }
+        if (target.kind === 'campfire') {
+          sound.playDiscoveryChime();
+          if (p.film < 4) {
+            p.film = Math.min(CONFIG.MAX_FILM, p.film + 4);
+            showToast('Grabbed spare Polaroid pack by the fire (+4 Film).', 3);
+          } else {
+            showToast('The cedar fire crackles warmly. Tip: Lure Bigfoot near the Moonlit Meadow north of the creek!', 3.6);
+          }
+          return;
+        }
+        if (target.kind === 'truck') {
+          // If player already has some discoveries or wants to wrap up
+          const clueCount = Object.keys(p.discovered).length;
+          if (clueCount === 0 && state.photos.length === 0) {
+            p.film = CONFIG.MAX_FILM;
+            showToast('Film topped up! Head north across Cedar Creek to find proof before wrapping up.', 3.4);
+          } else {
+            finishExpedition('returned');
+          }
+          return;
+        }
+      }
+
+      // Otherwise drop berry bait!
+      if (p.berries > 0) {
+        p.berries--;
+        state.baits.push({
+          x: p.x + Math.cos(p.angle) * 26,
+          y: p.y + Math.sin(p.angle) * 26,
+          timer: 42
+        });
+        sound.playRustle();
+        showToast('Dropped blackberry bait! Back away & dim your light [F] to invite Sasquatch.', 3.6);
+      } else {
+        showToast('No berries left—forage bushes in Blackberry Hollow (west) or East Clearing!', 2.8);
+      }
+    }
+
+    function triggerPlayerWoodKnock() {
+      const p = state.player;
+      if (p.knockCooldown > 0) return;
+      p.knockCooldown = CONFIG.KNOCK_COOLDOWN;
+
+      sound.playWoodKnock(0, 0.9, true);
+      state.soundWaves.push({
+        x: p.x,
+        y: p.y,
+        r: 12,
+        maxR: 320,
+        alpha: 0.8,
+        color: '#f2c472'
+      });
+
+      const bf = state.bigfoot;
+      const d = dist(p.x, p.y, bf.x, bf.y);
+      if (bf.state !== 'SPOOKED_FLEE') {
+        // Bigfoot hears the knock and answers back after a short beat!
+        setTimeout(() => {
+          if (state.screen !== 'playing') return;
+          const bfNow = state.bigfoot;
+          const dx = bfNow.x - state.player.x;
+          const pan = clamp(dx / 650, -0.95, 0.95);
+          const distFactor = clamp(1 - dist(state.player.x, state.player.y, bfNow.x, bfNow.y) / 1500, 0.18, 1);
+          sound.playWoodKnock(pan, distFactor, true);
+
+          state.soundWaves.push({
+            x: bfNow.x,
+            y: bfNow.y,
+            r: 16,
+            maxR: 460,
+            alpha: 0.95,
+            color: '#7cd4b5'
+          });
+
+          markClueDiscovered('wood_knock', 'Sasquatch answered your Wood-Knock! Follow the teal sound rings.');
+
+          // If within reasonable distance, Bigfoot becomes curious and creeps closer to peek!
+          if (d < 950 && bfNow.state !== 'EAT_BAIT') {
+            bfNow.state = 'INVESTIGATE_KNOCK';
+            bfNow.stateTimer = 8;
+            // Pick a spot near player (about 230px away) rather than walking right into flashlight
+            const angToPlayer = Math.atan2(state.player.y - bfNow.y, state.player.x - bfNow.x);
+            bfNow.targetX = clamp(state.player.x - Math.cos(angToPlayer) * 235 + randRange(-50, 50), 100, CONFIG.WORLD_W - 100);
+            bfNow.targetY = clamp(state.player.y - Math.sin(angToPlayer) * 235 + randRange(-50, 50), 100, CONFIG.WORLD_H - 100);
+          }
+        }, 720);
+      }
+    }
+
+    // =========================================================================
+    // POLAROID CAMERA & REAL SCREENSHOT GRADING SYSTEM
+    // =========================================================================
+    function getViewfinderBox() {
+      const aiming = isAimingCamera();
+      const w = aiming ? 240 : 210;
+      const h = aiming ? 180 : 158;
+      // Center viewfinder near mouse cursor, clamped comfortably on screen
+      const cx = clamp(state.mouse.x, w * 0.55, canvas.width - w * 0.55);
+      const cy = clamp(state.mouse.y, h * 0.55, canvas.height - h * 0.55);
+      return { x: cx - w / 2, y: cy - h / 2, w, h, cx, cy };
+    }
+
+    function isAimingCamera() {
+      return Boolean(state.mouse.rightDown || state.keys['ShiftLeft'] || state.keys['ShiftRight']);
+    }
+
+    function isPointInViewfinder(wx, wy, box) {
+      const sx = wx - state.camera.x + canvas.width / 2;
+      const sy = wy - state.camera.y + canvas.height / 2;
+      return sx >= box.x + 12 && sx <= box.x + box.w - 12 && sy >= box.y + 12 && sy <= box.y + box.h - 12;
+    }
+
+    function isTargetOccludedByTree(x1, y1, x2, y2) {
+      // Check if a tree trunk/canopy stands strongly in front of Bigfoot relative to player
+      for (const t of state.trees) {
+        const dToPlayer = dist(x1, y1, t.x, t.y);
+        const dTarget = dist(x1, y1, x2, y2);
+        if (dToPlayer < dTarget - 12) {
+          // Point-to-segment distance from tree center to ray
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const len2 = dx * dx + dy * dy;
+          if (len2 === 0) continue;
+          const proj = clamp(((t.x - x1) * dx + (t.y - y1) * dy) / len2, 0, 1);
+          const px = x1 + proj * dx;
+          const py = y1 + proj * dy;
+          if (dist(px, py, t.x, t.y) < t.radius + 10) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function snapPolaroid() {
+      const p = state.player;
+      if (p.camCooldown > 0) return;
+      if (p.film <= 0) {
+        showToast('Out of Polaroid film! Visit the Campfire or Ranger Truck to grab another pack.', 3.2);
+        return;
+      }
+
+      p.film--;
+      p.camCooldown = CONFIG.CAMERA_COOLDOWN;
+      state.flashBurst = 1.0;
+      sound.playShutter();
+
+      const box = getViewfinderBox();
+
+      // Render a clean frame (world + lighting + flash illumination, WITHOUT HUD/reticle)
+      renderWorldScene(true);
+
+      // Copy the exact viewfinder crop into snapCanvas
+      snapCtx.clearRect(0, 0, snapCanvas.width, snapCanvas.height);
+      snapCtx.drawImage(canvas, box.x, box.y, box.w, box.h, 0, 0, snapCanvas.width, snapCanvas.height);
+
+      // Subtle 1994 warm Polaroid tint
+      snapCtx.fillStyle = 'rgba(235, 195, 130, 0.08)';
+      snapCtx.fillRect(0, 0, snapCanvas.width, snapCanvas.height);
+      const dataUrl = snapCanvas.toDataURL('image/jpeg', 0.86);
+
+      // Grade what was actually captured inside the frame!
+      const bf = state.bigfoot;
+      const bfDist = dist(p.x, p.y, bf.x, bf.y);
+      const bfInBox = isPointInViewfinder(bf.x, bf.y - 18, box);
+      const occluded = isTargetOccludedByTree(p.x, p.y, bf.x, bf.y);
+
+      let caption = 'Quiet Pinewood Shadows';
+      let score = 5;
+      let category = 'scenery';
+
+      if (bfInBox && bfDist < 470) {
+        if (occluded) {
+          caption = 'Peeking Behind Cedar Trunk';
+          score = Math.round(clamp(68 - bfDist * 0.07, 32, 66));
+          category = 'bigfoot_partial';
+          markClueDiscovered('bigfoot_photo', 'Captured partial Sasquatch silhouette! Try luring him into the open for a Pulitzer shot.');
+        } else if (bfDist > 315) {
+          caption = 'Distant "Blobsquatch" Silhouette';
+          score = Math.round(clamp(65 - (bfDist - 250) * 0.1, 35, 62));
+          category = 'bigfoot_far';
+          markClueDiscovered('bigfoot_photo', 'Caught Sasquatch on film! Get a bit closer for crisp detail.');
+        } else if (bf.state === 'EAT_BAIT') {
+          caption = 'Feasting on Wild Berries — Front Page Gold!';
+          score = Math.round(clamp(100 - Math.abs(bfDist - 155) * 0.12, 84, 100));
+          category = 'bigfoot_gold';
+          markClueDiscovered('bigfoot_photo', 'UNBELIEVABLE SHOT! Crystal-clear feeding behavior captured!');
+        } else {
+          caption = 'Clear Full-Body Sasquatch Portrait!';
+          score = Math.round(clamp(95 - Math.abs(bfDist - 165) * 0.14, 72, 96));
+          category = 'bigfoot_clear';
+          markClueDiscovered('bigfoot_photo', 'JACKPOT! Undeniable full-body Sasquatch Polaroid!');
+        }
+
+        if (score > bf.bestScoreCaptured) bf.bestScoreCaptured = score;
+
+        // Flash spook reaction if very close & bright
+        if (bfDist < 260 && bf.state !== 'SPOOKED_FLEE') {
+          bf.state = 'SPOOKED_FLEE';
+          bf.stateTimer = 4.5;
+          const fleeAng = Math.atan2(bf.y - p.y, bf.x - p.x);
+          bf.targetX = clamp(bf.x + Math.cos(fleeAng) * 480, 120, CONFIG.WORLD_W - 120);
+          bf.targetY = clamp(bf.y + Math.sin(fleeAng) * 480, 120, CONFIG.WORLD_H - 120);
+          sound.playRustle();
+        }
+      } else {
+        // Check if physical clues were photographed
+        for (const c of state.clues) {
+          if (dist(p.x, p.y, c.x, c.y) < 320 && isPointInViewfinder(c.x, c.y, box)) {
+            if (c.type === 'footprint') {
+              caption = '17-Inch Sasquatch Footprint Evidence';
+              score = 45;
+              category = 'clue';
+              markClueDiscovered('footprint_cast');
+            } else if (c.type === 'arch') {
+              caption = 'Twisted Cedar Arch Structure';
+              score = 42;
+              category = 'clue';
+              markClueDiscovered('stick_structure');
+            } else if (c.type === 'hair') {
+              caption = 'Unidentified Hair on Rusty Wire';
+              score = 40;
+              category = 'clue';
+              markClueDiscovered('hair_sample');
+            } else if (c.type === 'berries') {
+              caption = 'Foraged Blackberry Stash';
+              score = 38;
+              category = 'clue';
+              markClueDiscovered('berry_cache');
+            }
+            break;
+          }
+        }
+        // Check if fresh footprint trail was photographed
+        if (category === 'scenery') {
+          for (const fp of state.footprints) {
+            if (dist(p.x, p.y, fp.x, fp.y) < 250 && isPointInViewfinder(fp.x, fp.y, box)) {
+              caption = 'Fresh Muddy Track Impression';
+              score = 30;
+              category = 'track';
+              break;
+            }
+          }
+        }
+      }
+
+      const photo = {
+        id: state.photos.length + 1,
+        dataUrl,
+        caption,
+        score,
+        category,
+        timeLabel: getFormattedNightTime()
+      };
+      state.photos.push(photo);
+
+      // Developing Polaroid toast popup in bottom-right
+      const imgObj = new Image();
+      imgObj.src = dataUrl;
+      state.developingPolaroid = {
+        img: imgObj,
+        caption,
+        score,
+        timer: 4.5,
+        max: 4.5
+      };
+    }
+
+    // =========================================================================
+    // PHYSICS, COLLISION & BIGFOOT AI UPDATE
+    // =========================================================================
+    function resolveCircleObstacles(entity, radius) {
+      entity.x = clamp(entity.x, 36, CONFIG.WORLD_W - 36);
+      entity.y = clamp(entity.y, 36, CONFIG.WORLD_H - 36);
+
+      for (const t of state.trees) {
+        const minD = radius + t.radius;
+        const d = dist(entity.x, entity.y, t.x, t.y);
+        if (d < minD && d > 0.001) {
+          const push = minD - d;
+          entity.x += ((entity.x - t.x) / d) * push;
+          entity.y += ((entity.y - t.y) / d) * push;
+        }
+      }
+
+      for (const r of state.rocks) {
+        const minD = radius + r.radius * 0.88;
+        const d = dist(entity.x, entity.y, r.x, r.y);
+        if (d < minD && d > 0.001) {
+          const push = minD - d;
+          entity.x += ((entity.x - r.x) / d) * push;
+          entity.y += ((entity.y - r.y) / d) * push;
+        }
+      }
+
+      // Base Camp Truck collision
+      const truckBox = { x: 1320, y: 1520, r: 42 };
+      const dT = dist(entity.x, entity.y, truckBox.x, truckBox.y);
+      if (dT < radius + truckBox.r && dT > 0.001) {
+        const push = radius + truckBox.r - dT;
+        entity.x += ((entity.x - truckBox.x) / dT) * push;
+        entity.y += ((entity.y - truckBox.y) / dT) * push;
+      }
+    }
+
+    function updatePlayer(dt) {
+      const p = state.player;
+      if (p.camCooldown > 0) p.camCooldown -= dt;
+      if (p.knockCooldown > 0) p.knockCooldown -= dt;
+
+      // Update world mouse coordinates
+      state.mouse.worldX = state.mouse.x - canvas.width / 2 + state.camera.x;
+      state.mouse.worldY = state.mouse.y - canvas.height / 2 + state.camera.y;
+      p.angle = Math.atan2(state.mouse.worldY - p.y, state.mouse.worldX - p.x);
+
+      let mx = 0;
+      let my = 0;
+      if (state.keys['KeyW'] || state.keys['ArrowUp']) my -= 1;
+      if (state.keys['KeyS'] || state.keys['ArrowDown']) my += 1;
+      if (state.keys['KeyA'] || state.keys['ArrowLeft']) mx -= 1;
+      if (state.keys['KeyD'] || state.keys['ArrowRight']) mx += 1;
+
+      const moving = mx !== 0 || my !== 0;
+      if (moving) {
+        const len = Math.hypot(mx, my);
+        mx /= len;
+        my /= len;
+
+        const sneak = isAimingCamera() || !p.flashlightBright;
+        const speed = CONFIG.PLAYER_SPEED * (sneak ? CONFIG.PLAYER_SNEAK_MULT : 1) * (isInWater(p.x, p.y) ? 0.65 : 1);
+        p.x += mx * speed * dt;
+        p.y += my * speed * dt;
+        resolveCircleObstacles(p, CONFIG.PLAYER_RADIUS);
+
+        p.walkPhase += dt * (sneak ? 6 : 9);
+        p.stepTimer -= dt;
+        if (p.stepTimer <= 0) {
+          p.stepTimer = sneak ? 0.45 : 0.32;
+          const surface = isOnBridge(p.x, p.y) ? 'wood' : isInWater(p.x, p.y) ? 'water' : 'grass';
+          sound.playFootstep(surface);
+        }
+      } else {
+        p.stepTimer = 0.08;
+      }
+
+      // Smooth camera with subtle mouse look-ahead
+      const lookAhead = isAimingCamera() ? 75 : 42;
+      const targetCamX = clamp(p.x + Math.cos(p.angle) * lookAhead, canvas.width * 0.25, CONFIG.WORLD_W - canvas.width * 0.25);
+      const targetCamY = clamp(p.y + Math.sin(p.angle) * lookAhead, canvas.height * 0.25, CONFIG.WORLD_H - canvas.height * 0.25);
+      state.camera.x = lerp(state.camera.x, targetCamX, 1 - Math.exp(-7 * dt));
+      state.camera.y = lerp(state.camera.y, targetCamY, 1 - Math.exp(-7 * dt));
+
+      // Campfire spatial audio
+      sound.updateCampfireProximity(dist(p.x, p.y, 1170, 1445));
+    }
+
+    function updateBigfoot(dt) {
+      const bf = state.bigfoot;
+      const p = state.player;
+      const dToPlayer = dist(p.x, p.y, bf.x, bf.y);
+
+      // Check if player's flashlight is hitting Bigfoot directly
+      const angFromPlayer = Math.atan2(bf.y - p.y, bf.x - p.x);
+      const beamDiff = Math.abs(angleDiff(p.angle, angFromPlayer));
+      const beamRange = p.flashlightBright ? 410 : 210;
+      const litByFlashlight = p.flashlightOn && dToPlayer < beamRange && beamDiff < (p.flashlightBright ? 0.36 : 0.28) && !isTargetOccludedByTree(p.x, p.y, bf.x, bf.y);
+
+      bf.eyeShine = lerp(bf.eyeShine, litByFlashlight ? 1 : 0, 1 - Math.exp(-8 * dt));
+
+      // Bright beam up close makes Bigfoot uneasy/spooked
+      if (litByFlashlight && p.flashlightBright && dToPlayer < CONFIG.BIGFOOT_SPOOK_DIST && bf.state !== 'SPOOKED_FLEE') {
+        bf.calmness -= dt * 1.15;
+        if (bf.calmness <= 0) {
+          bf.state = 'SPOOKED_FLEE';
+          bf.stateTimer = 4.2;
+          const away = Math.atan2(bf.y - p.y, bf.x - p.x);
+          bf.targetX = clamp(bf.x + Math.cos(away) * 520, 120, CONFIG.WORLD_W - 120);
+          bf.targetY = clamp(bf.y + Math.sin(away) * 520, 120, CONFIG.WORLD_H - 120);
+          sound.playRustle();
+          showToast('Your bright flashlight startled Sasquatch into the brush! Dim light [F] to sneak.', 3.2);
+        }
+      } else {
+        bf.calmness = Math.min(1.0, bf.calmness + dt * 0.25);
+      }
+
+      // Check for nearby berry bait!
+      if (bf.state !== 'SPOOKED_FLEE' && bf.state !== 'EAT_BAIT') {
+        for (const bait of state.baits) {
+          if (dist(bf.x, bf.y, bait.x, bait.y) < 580 && dist(p.x, p.y, bait.x, bait.y) > 155) {
+            bf.state = 'EAT_BAIT';
+            bf.targetX = bait.x;
+            bf.targetY = bait.y;
+            bf.stateTimer = 14;
+            break;
+          }
+        }
+      }
+
+      // Periodic ambient Wood Knocks so player can always locate his vibe across the valley
+      bf.knockTimer -= dt;
+      if (bf.knockTimer <= 0) {
+        bf.knockTimer = randRange(11, 18);
+        if (bf.state !== 'SPOOKED_FLEE') {
+          const pan = clamp((bf.x - p.x) / 700, -0.95, 0.95);
+          const distFactor = clamp(1 - dToPlayer / 1500, 0.14, 0.85);
+          sound.playWoodKnock(pan, distFactor, rand() > 0.35);
+          state.soundWaves.push({
+            x: bf.x,
+            y: bf.y,
+            r: 14,
+            maxR: 380,
+            alpha: 0.72,
+            color: '#7cd4b5'
+          });
+        }
+      }
+
+      // State Machine Transitions
+      bf.stateTimer -= dt;
+      const dTarget = dist(bf.x, bf.y, bf.targetX, bf.targetY);
+
+      if (bf.state === 'SPOOKED_FLEE') {
+        if (dTarget < 35 || bf.stateTimer <= 0) {
+          bf.state = 'WANDER';
+          bf.stateTimer = 5;
+          bf.calmness = 1;
+        }
+      } else if (bf.state === 'EAT_BAIT') {
+        // Consume bait once reached
+        if (dTarget < 28) {
+          bf.vx = 0;
+          bf.vy = 0;
+          // Remove consumed bait when timer nears end
+          if (bf.stateTimer < 1.5 && state.baits.length > 0) {
+            state.baits.shift();
+          }
+        }
+        if (bf.stateTimer <= 0 || state.baits.length === 0) {
+          bf.state = 'WANDER';
+          bf.stateTimer = 4;
+        }
+      } else if (bf.state === 'INVESTIGATE_KNOCK') {
+        if (dTarget < 36 || bf.stateTimer <= 0) {
+          bf.state = 'STALK_PEEK';
+          bf.stateTimer = 6;
+          bf.targetX = bf.x;
+          bf.targetY = bf.y;
+        }
+      } else if (bf.state === 'STALK_PEEK') {
+        // Face player curiously while peeking from tree cover
+        bf.angle = Math.atan2(p.y - bf.y, p.x - bf.x);
+        if (bf.stateTimer <= 0) {
+          bf.state = 'WANDER';
+          bf.stateTimer = 5;
+        }
+      } else {
+        // WANDER between scenic zones north of camp
+        if (dTarget < 40 || bf.stateTimer <= 0) {
+          if (rand() < 0.45 && dToPlayer < 850) {
+            // Pick a tree ~230-330px from player to peek behind!
+            const candidates = state.trees.filter(t => {
+              const dtP = dist(t.x, t.y, p.x, p.y);
+              return dtP > 210 && dtP < 360 && t.y < 1250;
+            });
+            if (candidates.length > 0) {
+              const chosen = candidates[Math.floor(rand() * candidates.length)];
+              const awayAng = Math.atan2(chosen.y - p.y, chosen.x - p.x);
+              bf.targetX = chosen.x + Math.cos(awayAng) * 34;
+              bf.targetY = chosen.y + Math.sin(awayAng) * 34;
+              bf.state = 'STALK_PEEK';
+              bf.stateTimer = 7.5;
+            } else {
+              bf.targetX = randRange(320, CONFIG.WORLD_W - 320);
+              bf.targetY = randRange(250, 1180);
+              bf.stateTimer = 8;
+            }
+          } else {
+            const patrolZones = [
+              { x: 1200, y: 490 },  // Moonlit Meadow
+              { x: 510, y: 1120 },  // Blackberry Hollow
+              { x: 530, y: 430 },   // Whispering Pines
+              { x: 1840, y: 480 },  // Fire Lookout
+              { x: 1030, y: 830 },  // Creek Bend
+              { x: 1790, y: 1190 }  // East Clearing
+            ];
+            const z = patrolZones[Math.floor(rand() * patrolZones.length)];
+            bf.targetX = z.x + randRange(-90, 90);
+            bf.targetY = z.y + randRange(-90, 90);
+            bf.stateTimer = 9;
+          }
+        }
+      }
+
+      // Movement execution
+      if (dTarget > 20 && !(bf.state === 'STALK_PEEK' && dTarget < 24)) {
+        const speed = bf.state === 'SPOOKED_FLEE' ? CONFIG.BIGFOOT_FLEE_SPEED
+          : bf.state === 'INVESTIGATE_KNOCK' || bf.state === 'EAT_BAIT' ? CONFIG.BIGFOOT_WALK_SPEED * 1.15
+          : CONFIG.BIGFOOT_WALK_SPEED;
+
+        const ang = Math.atan2(bf.targetY - bf.y, bf.targetX - bf.x);
+        bf.angle = ang;
+        bf.x += Math.cos(ang) * speed * dt;
+        bf.y += Math.sin(ang) * speed * dt;
+        resolveCircleObstacles(bf, 18);
+
+        bf.walkPhase += dt * (bf.state === 'SPOOKED_FLEE' ? 11 : 5.5);
+        bf.stepTimer -= dt;
+        if (bf.stepTimer <= 0) {
+          bf.stepTimer = bf.state === 'SPOOKED_FLEE' ? 0.34 : 0.65;
+          bf.lastLeftStep = !bf.lastLeftStep;
+          const side = bf.lastLeftStep ? -8 : 8;
+          state.footprints.push({
+            x: bf.x + Math.cos(ang + Math.PI / 2) * side,
+            y: bf.y + Math.sin(ang + Math.PI / 2) * side,
+            angle: ang,
+            alpha: 0.9,
+            isLeft: bf.lastLeftStep
+          });
+          if (state.footprints.length > 75) state.footprints.shift();
+        }
+      }
+    }
+
+    function updateEnvironment(dt) {
+      // Update baits
+      for (let i = state.baits.length - 1; i >= 0; i--) {
+        state.baits[i].timer -= dt;
+        if (state.baits[i].timer <= 0) state.baits.splice(i, 1);
+      }
+
+      // Fade footprints very gently
+      for (let i = state.footprints.length - 1; i >= 0; i--) {
+        state.footprints[i].alpha -= dt * 0.006;
+        if (state.footprints[i].alpha <= 0.05) state.footprints.splice(i, 1);
+      }
+
+      // Expanding sound-wave rings
+      for (let i = state.soundWaves.length - 1; i >= 0; i--) {
+        const w = state.soundWaves[i];
+        w.r += dt * 240;
+        w.alpha = Math.max(0, 1 - w.r / w.maxR);
+        if (w.r >= w.maxR) state.soundWaves.splice(i, 1);
+      }
+
+      // Fireflies
+      for (const f of state.fireflies) {
+        f.phase += dt * f.speed;
+        f.x += f.vx * dt;
+        f.y += f.vy * dt;
+        if (f.x < 60 || f.x > CONFIG.WORLD_W - 60) f.vx *= -1;
+        if (f.y < 60 || f.y > CONFIG.WORLD_H - 60) f.vy *= -1;
+      }
+
+      // Flash decay & toasts
+      if (state.flashBurst > 0) {
+        state.flashBurst = Math.max(0, state.flashBurst - dt * 4.2);
+      }
+      if (state.toast) {
+        state.toast.timer -= dt;
+        if (state.toast.timer <= 0) state.toast = null;
+      }
+      if (state.developingPolaroid) {
+        state.developingPolaroid.timer -= dt;
+        if (state.developingPolaroid.timer <= 0) state.developingPolaroid = null;
+      }
+
+      // Occasional distant owl hoot
+      state.owlTimer -= dt;
+      if (state.owlTimer <= 0) {
+        state.owlTimer = randRange(18, 30);
+        sound.playOwlHoot();
+      }
+
+      // Night clock progression
+      state.timeElapsed += dt;
+      if (state.timeElapsed >= CONFIG.EXPEDITION_SECONDS) {
+        finishExpedition('dawn');
+      }
+    }
+
+    // =========================================================================
+    // WORLD & COZY LIGHTING RENDERER
+    // =========================================================================
+    function getFormattedNightTime() {
+      // Maps 0 -> CONFIG.EXPEDITION_SECONDS onto 7:00 PM -> 2:00 AM (7 hours = 420 mins)
+      const frac = clamp(state.timeElapsed / CONFIG.EXPEDITION_SECONDS, 0, 1);
+      const totalMins = Math.floor(19 * 60 + frac * 420);
+      const hr24 = Math.floor(totalMins / 60) % 24;
+      const min = totalMins % 60;
+      const ampm = hr24 >= 12 ? 'PM' : 'AM';
+      const hr12 = hr24 % 12 === 0 ? 12 : hr24 % 12;
+      return `${hr12}:${min.toString().padStart(2, '0')} ${ampm}`;
+    }
+
+    function renderWorldScene(forSnapshot = false) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const camX = state.camera.x - W / 2;
+      const camY = state.camera.y - H / 2;
+      const now = performance.now() * 0.001;
+
+      ctx.save();
+      ctx.fillStyle = CONFIG.COLORS.grassBase;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.translate(-camX, -camY);
+
+      // 1. Scenic Ground Clearings & Dirt Trails
+      const zones = [
+        { x: 1200, y: 1460, r: 175, c: '#293326' }, // Base camp
+        { x: 1200, y: 510, r: 185, c: CONFIG.COLORS.clearing }, // Moonlit meadow
+        { x: 480, y: 1180, r: 150, c: '#273527' }, // Blackberry hollow
+        { x: 1880, y: 470, r: 140, c: '#263128' }, // Lookout ruins
+        { x: 520, y: 420, r: 130, c: '#23362a' }   // Pine shrine
+      ];
+      for (const z of zones) {
+        const g = ctx.createRadialGradient(z.x, z.y, z.r * 0.2, z.x, z.y, z.r);
+        g.addColorStop(0, z.c);
+        g.addColorStop(1, 'rgba(27, 43, 34, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft dirt path from Camp -> Bridge -> Moonlit Meadow
+      ctx.strokeStyle = 'rgba(72, 60, 44, 0.55)';
+      ctx.lineWidth = 44;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(1200, 1450);
+      ctx.quadraticCurveTo(1180, 1180, 1200, 960);
+      ctx.quadraticCurveTo(1230, 740, 1200, 520);
+      ctx.stroke();
+
+      // 2. Cedar Creek (Animated flowing water & mossy banks)
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#3b372c'; // Muddy bank
+      ctx.lineWidth = 86;
+      ctx.beginPath();
+      for (let x = 0; x <= CONFIG.WORLD_W; x += 40) {
+        const y = creekYAt(x);
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = CONFIG.COLORS.water;
+      ctx.lineWidth = 64;
+      ctx.stroke();
+
+      // Flowing water shimmer lines
+      ctx.strokeStyle = 'rgba(92, 152, 166, 0.28)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([18, 26]);
+      ctx.lineDashOffset = -now * 28;
+      ctx.beginPath();
+      for (let x = 0; x <= CONFIG.WORLD_W; x += 40) {
+        const y = creekYAt(x) - 8;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Old Timber Bridge across Creek
+      const by = creekYAt(1200);
+      ctx.fillStyle = '#5c4129';
+      ctx.fillRect(1148, by - 50, 104, 100);
+      ctx.strokeStyle = '#3a2717';
+      ctx.lineWidth = 2;
+      for (let py = by - 46; py <= by + 46; py += 12) {
+        ctx.beginPath();
+        ctx.moveTo(1148, py);
+        ctx.lineTo(1252, py);
+        ctx.stroke();
+      }
+      // Bridge side rails
+      ctx.fillStyle = '#735335';
+      ctx.fillRect(1144, by - 52, 8, 104);
+      ctx.fillRect(1248, by - 52, 8, 104);
+
+      // 3. Ferns (Ground foliage)
+      for (const f of state.ferns) {
+        if (f.x < camX - 60 || f.x > camX + W + 60 || f.y < camY - 60 || f.y > camY + H + 60) continue;
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot + Math.sin(now * 1.4 + f.x) * 0.04);
+        ctx.scale(f.scale, f.scale);
+        ctx.fillStyle = '#2b4730';
+        for (let k = 0; k < 5; k++) {
+          ctx.rotate((Math.PI * 2) / 5);
+          ctx.beginPath();
+          ctx.ellipse(9, 0, 10, 3.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 4. Giant 17-Inch Muddy Footprints
+      for (const fp of state.footprints) {
+        ctx.save();
+        ctx.translate(fp.x, fp.y);
+        ctx.rotate(fp.angle);
+        ctx.globalAlpha = fp.alpha;
+        ctx.fillStyle = '#211913';
+        // Heel & sole
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // 5 giant toes
+        for (let t = -2; t <= 2; t++) {
+          ctx.beginPath();
+          ctx.arc(13, t * 2.4, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 5. Dropped Berry Baits
+      for (const bait of state.baits) {
+        ctx.save();
+        ctx.translate(bait.x, bait.y);
+        ctx.fillStyle = 'rgba(240, 215, 165, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 14, 0, Math.PI * 2);
+        ctx.fill();
+        const dots = [[-4, -2], [3, -4], [0, 3], [5, 2], [-3, 4]];
+        for (const [dx, dy] of dots) {
+          ctx.fillStyle = '#6f235b';
+          ctx.beginPath();
+          ctx.arc(dx, dy, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#a8428c';
+          ctx.beginPath();
+          ctx.arc(dx - 1, dy - 1, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 6. Clues & Landmarks (Ground Props)
+      for (const c of state.clues) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        if (c.type === 'footprint') {
+          ctx.fillStyle = c.collected ? '#3c3127' : '#1b140f';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 16, 8, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (c.type === 'hair') {
+          // Old rusty fence post + wire with auburn hair tuft
+          ctx.strokeStyle = '#6e645c';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-24, 0);
+          ctx.lineTo(24, 0);
+          ctx.stroke();
+          ctx.fillStyle = '#5c4632';
+          ctx.fillRect(-26, -12, 6, 22);
+          ctx.fillRect(20, -12, 6, 22);
+          if (!c.collected) {
+            ctx.strokeStyle = '#994726';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-3, -4);
+            ctx.lineTo(4, 6);
+            ctx.moveTo(2, -5);
+            ctx.lineTo(-4, 5);
+            ctx.stroke();
+          }
+        } else if (c.type === 'arch') {
+          ctx.strokeStyle = '#5c432b';
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(-24, 14);
+          ctx.quadraticCurveTo(0, -30, 24, 14);
+          ctx.stroke();
+        } else if (c.type === 'berries') {
+          ctx.fillStyle = '#4e193f';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Subtle sparkle if not yet collected
+        if (!c.collected) {
+          const pulse = 0.5 + 0.5 * Math.sin(now * 3.5);
+          ctx.strokeStyle = `rgba(245, 201, 123, ${0.35 + pulse * 0.45})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 20 + pulse * 5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Base Camp Rug, Campfire & Ranger Truck
+      drawBaseCamp(now);
+
+      // 7. Depth-Sorted Entities (Rocks, Bushes, Player, Bigfoot, Trees)
+      const renderables = [];
+
+      for (const r of state.rocks) {
+        if (r.x < camX - 80 || r.x > camX + W + 80 || r.y < camY - 80 || r.y > camY + H + 80) continue;
+        renderables.push({ y: r.y, draw: () => drawRock(r) });
+      }
+      for (const b of state.bushes) {
+        renderables.push({ y: b.y, draw: () => drawBush(b) });
+      }
+      for (const t of state.trees) {
+        if (t.x < camX - 110 || t.x > camX + W + 110 || t.y < camY - 140 || t.y > camY + H + 120) continue;
+        renderables.push({ y: t.y, draw: () => drawTree(t, now) });
+      }
+
+      renderables.push({ y: state.player.y, draw: () => drawPlayer(state.player) });
+      renderables.push({ y: state.bigfoot.y, draw: () => drawBigfoot(state.bigfoot, now) });
+
+      renderables.sort((a, b) => a.y - b.y);
+      for (const item of renderables) {
+        item.draw();
+      }
+
+      // 8. Fireflies & Sound Wave Ripples
+      for (const f of state.fireflies) {
+        if (f.x < camX - 30 || f.x > camX + W + 30 || f.y < camY - 30 || f.y > camY + H + 30) continue;
+        const glow = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(f.phase));
+        ctx.fillStyle = `rgba(218, 245, 130, ${glow * 0.85})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (const w of state.soundWaves) {
+        ctx.strokeStyle = w.color;
+        ctx.globalAlpha = w.alpha;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.restore();
+
+      // 9. Cozy Twilight / Midnight Lighting Overlay
+      renderLightingOverlay(forSnapshot);
+    }
+
+    function drawBaseCamp(now) {
+      // Campfire stones & flickering logs at (1170, 1445)
+      const fx = 1170, fy = 1445;
+      ctx.fillStyle = '#3d342a';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 22, 0, Math.PI * 2);
+      ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        ctx.fillStyle = '#686b66';
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(a) * 18, fy + Math.sin(a) * 18, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const flicker = Math.sin(now * 14) * 2.5;
+      ctx.fillStyle = '#e86f2c';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 11 + flicker * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd26b';
+      ctx.beginPath();
+      ctx.arc(fx + flicker * 0.3, fy - 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cozy wooden bench
+      ctx.fillStyle = '#6d4b2d';
+      ctx.fillRect(1105, 1435, 16, 48);
+
+      // 1994 Forest-Green Ranger Pickup Truck at (1320, 1520)
+      ctx.save();
+      ctx.translate(1320, 1520);
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(-48, -28, 98, 60);
+      // Truck bed + body
+      ctx.fillStyle = '#2d4d3e';
+      ctx.fillRect(-44, -26, 88, 52);
+      // Bed interior
+      ctx.fillStyle = '#1b2621';
+      ctx.fillRect(-40, -21, 38, 42);
+      // Cab roof
+      ctx.fillStyle = '#3c6350';
+      ctx.fillRect(2, -22, 28, 44);
+      // Windshield
+      ctx.fillStyle = '#7da6b3';
+      ctx.fillRect(28, -19, 6, 38);
+      // Headlights
+      ctx.fillStyle = '#ffdf8e';
+      ctx.fillRect(42, -20, 4, 8);
+      ctx.fillRect(42, 12, 4, 8);
+      ctx.restore();
+    }
+
+    function drawRock(r) {
+      ctx.save();
+      ctx.translate(r.x, r.y);
+      ctx.rotate(r.rot);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath();
+      ctx.ellipse(3, 5, r.radius, r.radius * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#535957';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r.radius, r.radius * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (r.moss) {
+        ctx.fillStyle = '#3b5938';
+        ctx.beginPath();
+        ctx.ellipse(-r.radius * 0.25, -r.radius * 0.15, r.radius * 0.55, r.radius * 0.4, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawBush(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.beginPath();
+      ctx.arc(2, 4, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#254229';
+      ctx.beginPath();
+      ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#305435';
+      ctx.beginPath();
+      ctx.arc(-5, -5, b.radius * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (b.hasBerries) {
+        const pts = [[-8, -4], [6, -7], [9, 4], [-3, 8], [1, -1]];
+        for (const [bx, by] of pts) {
+          ctx.fillStyle = '#8b296f';
+          ctx.beginPath();
+          ctx.arc(bx, by, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawTree(t, now) {
+      const sway = Math.sin(now * 1.1 + t.swayOffset) * 2.5;
+      // Soft ground shadow
+      ctx.fillStyle = 'rgba(5, 10, 8, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(t.x + 12, t.y + 8, t.canopyR * 0.72, t.canopyR * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Trunk
+      ctx.fillStyle = t.isCedar ? '#4c3222' : '#3d2c20';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Layered pine/cedar canopy
+      const layers = [
+        { r: t.canopyR, c: '#152d21', off: 0 },
+        { r: t.canopyR * 0.76, c: '#1d3c2b', off: 0.45 },
+        { r: t.canopyR * 0.48, c: '#264d36', off: 0.9 }
+      ];
+      for (const l of layers) {
+        ctx.fillStyle = l.c;
+        ctx.beginPath();
+        ctx.arc(t.x + sway * l.off, t.y - 12 - l.off * 8, l.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawPlayer(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // Shadow
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 13, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.rotate(p.angle);
+
+      // Backpack
+      ctx.fillStyle = '#6c4d2e';
+      ctx.fillRect(-13, -9, 9, 18);
+
+      // Cozy flannel/parka shoulders
+      const bob = Math.sin(p.walkPhase) * 1.6;
+      ctx.fillStyle = '#c45b35';
+      ctx.beginPath();
+      ctx.ellipse(0, bob * 0.3, 10, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flashlight / Camera held forward
+      ctx.fillStyle = isAimingCamera() ? '#292929' : '#d4aa57';
+      ctx.fillRect(6, 4, 8, 5);
+
+      // Knit beanie head
+      ctx.fillStyle = '#e8c49a';
+      ctx.beginPath();
+      ctx.arc(1, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#d19843'; // Mustard beanie
+      ctx.beginPath();
+      ctx.arc(-1, 0, 7.8, Math.PI * 0.45, Math.PI * 1.55);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawBigfoot(bf, now) {
+      ctx.save();
+      ctx.translate(bf.x, bf.y);
+
+      const breathe = Math.sin(now * 2.4) * 1.2;
+      const sway = Math.sin(bf.walkPhase) * 2.2;
+
+      // Heavy ground shadow
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(0, 12, 22, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Massive shaggy shoulders & arms
+      ctx.fillStyle = '#4b3122';
+      ctx.beginPath();
+      ctx.ellipse(sway * 0.4, -10 + breathe * 0.4, 23, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Long swinging arms
+      ctx.fillStyle = '#3c2519';
+      ctx.beginPath();
+      ctx.ellipse(-20, -4 + sway, 7, 15, 0.25, 0, Math.PI * 2);
+      ctx.ellipse(20, -4 - sway, 7, 15, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Torso fur highlights
+      ctx.fillStyle = '#63412d';
+      ctx.beginPath();
+      ctx.ellipse(0, -14 + breathe * 0.3, 15, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Conical Sasquatch head
+      ctx.fillStyle = '#4b3122';
+      ctx.beginPath();
+      ctx.ellipse(0, -28 + breathe * 0.5, 11, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Face mask
+      ctx.fillStyle = '#2d1c13';
+      ctx.beginPath();
+      ctx.ellipse(0, -26 + breathe * 0.5, 7, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle amber eyeshine ONLY when flashlight or flash catches him
+      if (bf.eyeShine > 0.05 || state.flashBurst > 0.2) {
+        const shine = Math.max(bf.eyeShine, state.flashBurst);
+        ctx.fillStyle = `rgba(255, 208, 102, ${shine})`;
+        ctx.beginPath();
+        ctx.arc(-3, -27 + breathe * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.arc(3, -27 + breathe * 0.5, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function renderLightingOverlay(forSnapshot) {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (lightCanvas.width !== W || lightCanvas.height !== H) {
+        lightCanvas.width = W;
+        lightCanvas.height = H;
+      }
+
+      const camX = state.camera.x - W / 2;
+      const camY = state.camera.y - H / 2;
+      const p = state.player;
+
+      // Ambient darkness deepens smoothly from Dusk (0.50) to Midnight (0.76)
+      const nightFrac = clamp(state.timeElapsed / CONFIG.EXPEDITION_SECONDS, 0, 1);
+      let darkness = lerp(0.50, 0.76, nightFrac);
+      if (state.flashBurst > 0) {
+        darkness = Math.max(0.08, darkness - state.flashBurst * 0.68);
+      }
+
+      lightCtx.globalCompositeOperation = 'source-over';
+      lightCtx.clearRect(0, 0, W, H);
+      lightCtx.fillStyle = `rgba(10, 17, 26, ${darkness})`;
+      lightCtx.fillRect(0, 0, W, H);
+
+      // Carve out cozy warm lights
+      lightCtx.globalCompositeOperation = 'destination-out';
+
+      function carveRadial(wx, wy, r, strength = 1) {
+        const sx = wx - camX;
+        const sy = wy - camY;
+        const g = lightCtx.createRadialGradient(sx, sy, r * 0.1, sx, sy, r);
+        g.addColorStop(0, `rgba(0,0,0,${strength})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        lightCtx.fillStyle = g;
+        lightCtx.beginPath();
+        lightCtx.arc(sx, sy, r, 0, Math.PI * 2);
+        lightCtx.fill();
+      }
+
+      // Player personal lantern warmth
+      carveRadial(p.x, p.y, 125, 0.88);
+      // Campfire cutout
+      carveRadial(1170, 1445, 250 + Math.sin(performance.now() * 0.01) * 10, 0.96);
+      // Truck headlights glow
+      carveRadial(1395, 1520, 165, 0.82);
+
+      // Player Flashlight Cone
+      if (p.flashlightOn) {
+        const px = p.x - camX;
+        const py = p.y - camY;
+        const range = p.flashlightBright ? 430 : 225;
+        const spread = p.flashlightBright ? 0.36 : 0.28;
+
+        const g = lightCtx.createRadialGradient(px, py, 16, px, py, range);
+        g.addColorStop(0, 'rgba(0,0,0,0.98)');
+        g.addColorStop(0.65, 'rgba(0,0,0,0.75)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        lightCtx.fillStyle = g;
+        lightCtx.beginPath();
+        lightCtx.moveTo(px, py);
+        lightCtx.arc(px, py, range, p.angle - spread, p.angle + spread);
+        lightCtx.closePath();
+        lightCtx.fill();
+      }
+
+      // Composite darkness over main canvas
+      ctx.drawImage(lightCanvas, 0, 0);
+
+      // Additive warm glow around campfire & flashlight tint
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const fx = 1170 - camX;
+      const fy = 1445 - camY;
+      const fg = ctx.createRadialGradient(fx, fy, 8, fx, fy, 190);
+      fg.addColorStop(0, 'rgba(255, 145, 55, 0.24)');
+      fg.addColorStop(1, 'rgba(255, 145, 55, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 190, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (p.flashlightOn) {
+        const px = p.x - camX;
+        const py = p.y - camY;
+        const range = p.flashlightBright ? 400 : 210;
+        const spread = p.flashlightBright ? 0.34 : 0.26;
+        const beamG = ctx.createRadialGradient(px, py, 14, px, py, range);
+        beamG.addColorStop(0, p.flashlightBright ? 'rgba(255, 234, 175, 0.14)' : 'rgba(255, 210, 145, 0.08)');
+        beamG.addColorStop(1, 'rgba(255, 234, 175, 0)');
+        ctx.fillStyle = beamG;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.arc(px, py, range, p.angle - spread, p.angle + spread);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      if (!forSnapshot && state.flashBurst > 0) {
+        ctx.fillStyle = `rgba(255, 250, 235, ${state.flashBurst * 0.26})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // HUD, VIEWFINDER & DEVELOPING POLAROID UI
+    // =========================================================================
+    function renderHUD() {
+      const W = canvas.width;
+      const H = canvas.height;
+      const p = state.player;
+
+      // 1. Camera Viewfinder Reticle (always subtle when aiming, or light framing hint)
+      const aiming = isAimingCamera();
+      const box = getViewfinderBox();
+      ctx.save();
+      ctx.strokeStyle = aiming ? 'rgba(245, 224, 166, 0.92)' : 'rgba(245, 224, 166, 0.28)';
+      ctx.lineWidth = aiming ? 2.2 : 1.2;
+
+      const corner = 18;
+      // Top-left
+      ctx.beginPath();
+      ctx.moveTo(box.x, box.y + corner); ctx.lineTo(box.x, box.y); ctx.lineTo(box.x + corner, box.y);
+      // Top-right
+      ctx.moveTo(box.x + box.w - corner, box.y); ctx.lineTo(box.x + box.w, box.y); ctx.lineTo(box.x + box.w, box.y + corner);
+      // Bottom-left
+      ctx.moveTo(box.x, box.y + box.h - corner); ctx.lineTo(box.x, box.y + box.h); ctx.lineTo(box.x + corner, box.y + box.h);
+      // Bottom-right
+      ctx.moveTo(box.x + box.w - corner, box.y + box.h); ctx.lineTo(box.x + box.w, box.y + box.h); ctx.lineTo(box.x + box.w, box.y + box.h - corner);
+      ctx.stroke();
+
+      if (aiming) {
+        // Center focus ring & 1994 date stamp
+        ctx.strokeStyle = 'rgba(245, 224, 166, 0.55)';
+        ctx.beginPath();
+        ctx.arc(box.cx, box.cy, 16, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Check if Sasquatch is inside frame to blink cozy focus lock!
+        const bf = state.bigfoot;
+        if (dist(p.x, p.y, bf.x, bf.y) < 460 && isPointInViewfinder(bf.x, bf.y - 18, box)) {
+          ctx.fillStyle = '#7cd4b5';
+          ctx.font = 'bold 11px "Courier New", monospace';
+          ctx.fillText('● SUBJECT IN FRAME', box.x + 10, box.y + box.h - 10);
+        }
+
+        ctx.fillStyle = 'rgba(255, 168, 76, 0.85)';
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.fillText("'94 10 24", box.x + box.w - 72, box.y + box.h - 10);
+      }
+      ctx.restore();
+
+      // 2. Top-Left Expedition Panel
+      const cluesFound = Object.keys(p.discovered).length;
+      const proofPct = calculateProofPercentage();
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 25, 23, 0.82)';
+      ctx.strokeStyle = '#7d6748';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, 18, 18, 275, 108, 10, true, true);
+
+      ctx.fillStyle = '#f2dfb9';
+      ctx.font = 'bold 15px Georgia, serif';
+      ctx.fillText(`Cedar Hollow • ${getFormattedNightTime()}`, 32, 42);
+
+      ctx.fillStyle = '#c8cfc4';
+      ctx.font = '13px "Courier New", monospace';
+      ctx.fillText(`Proof Score : ${proofPct}% (${cluesFound}/6 Clues)`, 32, 66);
+      ctx.fillText(`Polaroid Film: ${p.film}/${CONFIG.MAX_FILM} shots`, 32, 86);
+      ctx.fillText(`Berry Bait  : ${p.berries}   Light: ${p.flashlightBright ? 'BRIGHT' : 'DIM'}`, 32, 106);
+      ctx.restore();
+
+      // 3. Top-Right Quick Buttons / Hint
+      ctx.save();
+      ctx.fillStyle = 'rgba(18, 25, 23, 0.82)';
+      ctx.strokeStyle = '#7d6748';
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, W - 268, 18, 250, 56, 10, true, true);
+      ctx.fillStyle = '#f5c97b';
+      ctx.font = 'bold 13px "Courier New", monospace';
+      ctx.fillText(`[TAB] Field Journal (${state.photos.length} pics)`, W - 254, 42);
+      ctx.fillStyle = '#c2cabf';
+      ctx.font = '12px "Courier New", monospace';
+      ctx.fillText(`[Q] Wood-Knock  [M] ${sound.muted ? 'Unmute' : 'Audio On'}`, W - 254, 62);
+      ctx.restore();
+
+      // 4. Contextual Interaction Prompt (Bottom Center)
+      const nearest = getNearestInteractable();
+      let promptText = nearest ? nearest.prompt : null;
+      if (!promptText && dist(p.x, p.y, 1200, 1475) > 260 && p.berries > 0) {
+        // Subtle hint when out in woods
+        promptText = null;
+      }
+
+      if (promptText) {
+        ctx.save();
+        ctx.font = '600 14px "Segoe UI", sans-serif';
+        const tw = ctx.measureText(promptText).width + 34;
+        const px = (W - tw) / 2;
+        const py = H - 62;
+        ctx.fillStyle = 'rgba(18, 24, 22, 0.88)';
+        ctx.strokeStyle = '#d89242';
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, px, py, tw, 36, 8, true, true);
+        ctx.fillStyle = '#f8eed9';
+        ctx.fillText(promptText, px + 17, py + 23);
+        ctx.restore();
+      }
+
+      // 5. Cozy Toast Banner (Top Center)
+      if (state.toast) {
+        const alpha = clamp(state.toast.timer * 1.4, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '600 14px "Segoe UI", sans-serif';
+        const tw = ctx.measureText(state.toast.msg).width + 36;
+        const tx = (W - tw) / 2;
+        const ty = 24;
+        ctx.fillStyle = 'rgba(26, 36, 32, 0.92)';
+        ctx.strokeStyle = '#7cd4b5';
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, tx, ty, tw, 38, 8, true, true);
+        ctx.fillStyle = '#f3ead8';
+        ctx.fillText(state.toast.msg, tx + 18, ty + 24);
+        ctx.restore();
+      }
+
+      // 6. Developing Polaroid Pop-Up Card (Bottom Right)
+      if (state.developingPolaroid) {
+        const dp = state.developingPolaroid;
+        const slide = clamp((dp.max - dp.timer) * 4, 0, 1);
+        const fade = clamp(dp.timer * 1.5, 0, 1);
+        const devProgress = clamp((dp.max - dp.timer) / 1.4, 0, 1);
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        const cw = 166;
+        const ch = 186;
+        const cx = W - cw - 24;
+        const cy = lerp(H + 20, H - ch - 22, slide);
+
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.03);
+        ctx.fillStyle = '#f6f2e9';
+        ctx.shadowColor = 'rgba(0,0,0,0.55)';
+        ctx.shadowBlur = 14;
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.shadowBlur = 0;
+
+        // Photo area
+        if (dp.img.complete) {
+          ctx.drawImage(dp.img, 10, 10, cw - 20, 110);
+        }
+        // Chemical film reveal overlay
+        if (devProgress < 1) {
+          ctx.fillStyle = `rgba(26, 46, 42, ${1 - devProgress})`;
+          ctx.fillRect(10, 10, cw - 20, 110);
+        }
+
+        ctx.fillStyle = '#241e18';
+        ctx.font = 'bold 11px "Courier New", monospace';
+        ctx.fillText(dp.caption.slice(0, 22), 10, 140);
+        if (dp.caption.length > 22) {
+          ctx.fillText(dp.caption.slice(22, 44), 10, 154);
+        }
+        ctx.fillStyle = '#8c4819';
+        ctx.fillText(`PROOF VALUE: ${dp.score} PTS`, 10, 173);
+        ctx.restore();
+      }
+    }
+
+    function roundRect(ctx, x, y, w, h, r, fill, stroke) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+      if (fill) ctx.fill();
+      if (stroke) ctx.stroke();
+    }
+
+    // =========================================================================
+    // SCORING, JOURNAL & NEWSPAPER ENDING
+    // =========================================================================
+    function calculateProofPercentage() {
+      let cluePts = 0;
+      for (const c of CLUE_DEFINITIONS) {
+        if (state.player.discovered[c.id]) {
+          cluePts += c.points;
+        }
+      }
+      // Bonus from best Polaroid photo quality (up to +25%)
+      const bestPhoto = state.photos.reduce((m, p) => Math.max(m, p.score), 0);
+      const total = cluePts + Math.round(bestPhoto * 0.25);
+      return clamp(total, 0, 100);
+    }
+
+    function openJournal(fromEnding = false) {
+      state.journalReturnToEnd = fromEnding;
+      state.screen = 'journal';
+      journalModal.classList.remove('hidden');
+
+      const checklistEl = document.getElementById('journalChecklist');
+      checklistEl.innerHTML = '';
+      for (const def of CLUE_DEFINITIONS) {
+        const found = Boolean(state.player.discovered[def.id]);
+        const row = document.createElement('div');
+        row.className = `clue-row ${found ? 'found' : ''}`;
+        row.innerHTML = `
+          <div>
+            <div>${found ? '☑' : '☐'} ${def.title}</div>
+            <div style="font-size:11.5px; opacity:0.78; font-family: sans-serif;">${def.desc}</div>
+          </div>
+          <div style="font-family: monospace; font-size:12px;">+${def.points}</div>
+        `;
+        checklistEl.appendChild(row);
+      }
+
+      const cork = document.getElementById('corkboard');
+      cork.innerHTML = '';
+      if (state.photos.length === 0) {
+        cork.innerHTML = '<div class="empty-cork">No Polaroids pinned yet.<br>Aim with Right-Click (or Shift) and Left-Click to snap evidence!</div>';
+      } else {
+        state.photos.forEach((ph, idx) => {
+          const card = document.createElement('div');
+          card.className = 'polaroid';
+          const rot = ((idx % 5) - 2) * 1.4;
+          card.style.setProperty('--rot', `${rot}deg`);
+          card.innerHTML = `
+            <img src="${ph.dataUrl}" alt="Polaroid ${ph.id}" />
+            <div class="polaroid-caption">${ph.caption}</div>
+            <div class="polaroid-score">${ph.timeLabel} • ${ph.score} PTS</div>
+          `;
+          cork.appendChild(card);
+        });
+      }
+    }
+
+    function closeJournal() {
+      journalModal.classList.add('hidden');
+      if (state.journalReturnToEnd) {
+        state.screen = 'ending';
+        endingModal.classList.remove('hidden');
+      } else {
+        state.screen = 'playing';
+      }
+    }
+
+    function finishExpedition(reason) {
+      if (state.screen === 'ending') return;
+      state.screen = 'ending';
+      sound.updateCampfireProximity(9999);
+      sound.playDiscoveryChime();
+
+      const proof = calculateProofPercentage();
+      const cluesCount = Object.keys(state.player.discovered).length;
+      const bestPhoto = state.photos.slice().sort((a, b) => b.score - a.score)[0] || null;
+
+      let headline = 'STRANGE NOISES REPORTED IN CEDAR HOLLOW';
+      let body = '';
+
+      if (proof >= 85 && bestPhoto && bestPhoto.score >= 72) {
+        headline = 'PULITZER CONTENDER: SASQUATCH PHOTOGRAPHED IN CEDAR HOLLOW!';
+        body = `Wildlife photographers and university biologists are stunned this morning after a local researcher returned from Cedar Creek with crystal-clear Polaroid evidence and ${cluesCount} corroborated physical clues. "I dimmed my flashlight, set out fresh blackberries, and he stepped right into the clearing," the photographer told reporters.`;
+      } else if (proof >= 50 || (bestPhoto && bestPhoto.score >= 38)) {
+        headline = 'COMPELLING TRACKS & BLURRY SILHOUETTE FUEL SASQUATCH FEVER';
+        body = `While skeptics debate the grainy outline caught on film last night, rangers confirmed ${cluesCount} separate physical anomalies near Cedar Creek, including 17-inch footprints and echoing wood-knocks. Tourism boards report cabin bookings have already tripled.`;
+      } else if (reason === 'dawn') {
+        headline = 'MORNING FOG SWALLOWS CEDAR HOLLOW; MYSTERY REMAINS UNSOLVED';
+        body = `As 2:00 AM mist blanketed the pines, our lone researcher emerged with ${state.photos.length} snapshots and ${cluesCount} field notes. Whatever watches from behind the cedars kept its secrets for another night.`;
+      } else {
+        headline = 'QUIET NIGHT IN PINEWOODS: SEARCHERS EMPTY-HANDED';
+        body = `An early return to base camp yielded scenic Polaroids of Oregon timberland, though locals still swear something massive knocks on the cedar trunks after dark. Better luck tomorrow night—try packing more blackberries.`;
+      }
+
+      document.getElementById('paperHeadline').textContent = headline;
+      document.getElementById('paperBody').textContent = body;
+      document.getElementById('paperStats').innerHTML = `
+        FINAL PROOF RATING: <b>${proof}%</b><br>
+        CLUES CATALOGED   : <b>${cluesCount} / 6</b><br>
+        POLAROIDS TAKEN   : <b>${state.photos.length}</b><br>
+        BEST SNAPSHOT     : <b>${bestPhoto ? bestPhoto.score + ' PTS' : 'None'}</b>
+      `;
+
+      const imgEl = document.getElementById('paperPhoto');
+      const capEl = document.getElementById('paperCaption');
+      if (bestPhoto) {
+        imgEl.src = bestPhoto.dataUrl;
+        capEl.textContent = `"${bestPhoto.caption}" — Captured at ${bestPhoto.timeLabel} (${bestPhoto.score} pts)`;
+      } else {
+        // Fallback atmospheric placeholder render if zero photos were taken
+        snapCtx.fillStyle = '#182420';
+        snapCtx.fillRect(0, 0, snapCanvas.width, snapCanvas.height);
+        snapCtx.fillStyle = '#7b8c82';
+        snapCtx.font = '14px Georgia';
+        snapCtx.fillText('No Polaroids Exposed', 52, 95);
+        imgEl.src = snapCanvas.toDataURL();
+        capEl.textContent = 'No film was exposed during this expedition.';
+      }
+
+      endingModal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // MAIN LOOP & INPUT HANDLERS
+    // =========================================================================
+    let lastTime = performance.now();
+
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000, 0.05);
+      lastTime = now;
+
+      if (state.screen === 'title') {
+        // Gentle live forest background behind title card
+        state.camera.x = 1200 + Math.sin(now * 0.00025) * 180;
+        state.camera.y = 700 + Math.cos(now * 0.0002) * 140;
+        updateEnvironment(dt * 0.25);
+        renderWorldScene(true);
+      } else if (state.screen === 'playing') {
+        updatePlayer(dt);
+        updateBigfoot(dt);
+        updateEnvironment(dt);
+        renderWorldScene(false);
+        renderHUD();
+      } else {
+        // Keep subtle ambient render behind modals
+        renderWorldScene(true);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Keyboard Handling (prevent default scrolling on game keys)
+    window.addEventListener('keydown', e => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+        e.preventDefault();
+      }
+      state.keys[e.code] = true;
+
+      if (e.code === 'Tab' || (e.code === 'Escape' && state.screen === 'journal')) {
+        if (state.screen === 'playing') {
+          openJournal(false);
+        } else if (state.screen === 'journal') {
+          closeJournal();
+        }
+        return;
+      }
+
+      if (state.screen !== 'playing') return;
+
+      if (e.code === 'KeyE') handleInteract();
+      if (e.code === 'KeyQ') triggerPlayerWoodKnock();
+      if (e.code === 'KeyF') {
+        state.player.flashlightBright = !state.player.flashlightBright;
+        sound.playRustle();
+        showToast(state.player.flashlightBright ? 'Flashlight: BRIGHT (Spotted eyeshine farther, easier to spook)' : 'Flashlight: DIM (Stealth mode — Sasquatch stays calm)', 2.5);
+      }
+      if (e.code === 'KeyM') {
+        const m = sound.toggleMute();
+        showToast(m ? 'Audio Muted' : 'Forest Audio Enabled', 1.8);
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      state.keys[e.code] = false;
+    });
+
+    // Mouse Aiming, Viewfinder & Polaroid Snap
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      state.mouse.x = e.clientX - rect.left;
+      state.mouse.y = e.clientY - rect.top;
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      sound.init();
+      if (state.screen !== 'playing') return;
+      if (e.button === 2) {
+        state.mouse.rightDown = true;
+      } else if (e.button === 0) {
+        snapPolaroid();
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 2) state.mouse.rightDown = false;
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    // UI Buttons
+    startBtn.addEventListener('click', () => {
+      sound.init();
+      buildWorld();
+      titleScreen.classList.add('hidden');
+      state.screen = 'playing';
+      showToast('Follow muddy tracks north across the creek bridge. Press [Q] to Wood-Knock!', 4.2);
+    });
+
+    closeJournalBtn.addEventListener('click', closeJournal);
+
+    viewJournalEndBtn.addEventListener('click', () => {
+      endingModal.classList.add('hidden');
+      openJournal(true);
+    });
+
+    restartBtn.addEventListener('click', () => {
+      endingModal.classList.add('hidden');
+      buildWorld();
+      state.screen = 'playing';
+      showToast('New Night Expedition! Good luck hunting proof.', 3.4);
+    });
+
+    // Boot up background scene immediately
+    buildWorld();
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,3916 @@
+<!--
+Copyright (c) 2026 Bryce VandeZande. All Rights Reserved.
+PROPRIETARY AND CONFIDENTIAL.
+This software, source code, architecture, and associated documentation are the exclusive intellectual property of Bryce VandeZande. Unauthorized copying, modification, distribution, reverse engineering, or commercial use of this file, via any medium, is strictly prohibited without express written permission from the copyright holder.
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ONE MORE RUN — Operation: Silent Night</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --amber: #ffbe55;
+    --crimson: #e03c3c;
+    --ice: #7ce8ff;
+    --pine: #2eb872;
+    --gold: #ffd866;
+    --text: #eef4ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body {
+    width: 100%; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #stage-wrap {
+    position: relative;
+    width: 100vw; height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at center, #0d1626 0%, #05080e 100%);
+    touch-action: none;
+  }
+  canvas {
+    width: 100%; height: 100%;
+    max-width: 177.78vh;
+    max-height: 56.25vw;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+    box-shadow: 0 0 60px rgba(0, 0, 0, 0.9), 0 0 2px rgba(124, 232, 255, 0.25);
+    cursor: crosshair;
+  }
+</style>
+</head>
+<body>
+<div id="stage-wrap">
+  <canvas id="game" width="960" height="540"></canvas>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ============================================================================
+// 1. CONFIG & TUNABLE CONSTANTS
+// ============================================================================
+const CONFIG = {
+  W: 960,
+  H: 540,
+  GROUND_Y: 492,
+  STORAGE_KEY: 'one_more_run_save_v2',
+  OLD_STORAGE_KEY: 'one_more_run_save_v1',
+
+  // Flight Physics
+  MIN_SPEED: 95,
+  CRUISE_SPEED: 185,
+  MAX_SPEED: 300,
+  BOSS_SCROLL_SPEED: 175,
+  BOSS_ARENA_SPEED: 295,
+  VERT_ACCEL: 980,
+  VERT_DRAG: 4.8,
+  DASH_SPEED: 430,
+  DASH_DURATION: 0.24,
+  DASH_BASE_CD: 2.3,
+
+  // Delivery & Combat
+  GIFT_GRAVITY: 380,
+  CHIMNEY_HIT_RADIUS: 22,
+  CHIMNEY_BULLSEYE_RADIUS: 10,
+  TURRET_BASE_CD: 0.34,
+  TURRET_SPEED: 540,
+
+  // Temporal Storm Rift
+  RIFT_TIME_SCALE: 0.025,
+  RIFT_MAX_DUST: 100,
+  RIFT_MOVE_DRAIN: 24,
+  RIFT_PASSIVE_REGEN: 12,
+
+  // Campaign Sector Lengths (longer, more breathing room across 9 Nights!)
+  // Nights 3, 6, 9 (and every 3rd night in Endless) are Boss Encounters!
+  SECTOR_LENGTHS: {
+    1: 7200,
+    2: 8000,
+    4: 8200,
+    5: 8800,
+    7: 9000,
+    8: 9600
+  },
+  WARP_DURATION: 8.5,
+  WARP_SKIP_GRACE: 1.6,
+  END_LOCKOUT_TIME: 1.8,
+
+  PAL: {
+    skyTop: '#090f1a',
+    skyMid: '#101a2b',
+    skyLow: '#18253a',
+    gridDot: '#1b2b44',
+    amber: '#ffbe55',
+    amberWarm: '#ff8f33',
+    crimson: '#d92b3a',
+    crimsonDark: '#8c1724',
+    gold: '#ffd54f',
+    goldDark: '#c98a1c',
+    ice: '#7ee8ff',
+    iceDeep: '#3588b8',
+    snow: '#eef6ff',
+    snowShade: '#b8cbe0',
+    pine: '#1e7845',
+    pineBright: '#32ad63',
+    pineDark: '#114729',
+    wood: '#694028',
+    woodDark: '#422515',
+  }
+};
+
+// ============================================================================
+// 2. CANVAS & UNIFIED INPUT SYSTEM (KBM + Gamepad + Multi-Touch Auto-Detection)
+// ============================================================================
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+function clientToCanvas(cx, cy) {
+  const r = canvas.getBoundingClientRect();
+  return {
+    x: ((cx - r.left) / r.width) * CONFIG.W,
+    y: ((cy - r.top) / r.height) * CONFIG.H
+  };
+}
+
+const Input = {
+  keys: new Set(),
+  justKeys: new Set(),
+  mouse: { x: CONFIG.W * 0.65, y: CONFIG.H * 0.45, left: false, right: false, justLeft: false, justRight: false, active: false },
+  gamepadIndex: null,
+  gpPrevButtons: [],
+  activeMode: 'KBM', // 'KBM', 'GAMEPAD', 'TOUCH'
+  touchModeSetting: 'AUTO', // 'AUTO', 'ON', 'OFF'
+
+  // Multi-Touch State
+  touches: new Map(), // pointerId -> { x, y, role, originX, originY }
+  touchStick: { id: null, originX: 0, originY: 0, dx: 0, dy: 0 },
+  touchZapHeld: false,
+  touchDropJust: false,
+  touchDashJust: false,
+  touchRiftJust: false,
+  touchPauseJust: false,
+  touchTapPos: null,
+  touchButtons: {
+    drop: { x: 862, y: 428, r: 50 },
+    zap:  { x: 752, y: 446, r: 38 },
+    dash: { x: 874, y: 318, r: 36 }
+  },
+
+  isTouchUI() {
+    if (this.touchModeSetting === 'ON') return true;
+    if (this.touchModeSetting === 'OFF') return false;
+    return this.activeMode === 'TOUCH';
+  },
+
+  init() {
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (!this.keys.has(e.code)) this.justKeys.add(e.code);
+      this.keys.add(e.code);
+      this.activeMode = 'KBM';
+      AudioSys.unlock();
+    }, { passive: false });
+
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+
+    // Unified Pointer Events for Mouse + Multi-Touch Tablets
+    canvas.addEventListener('pointerdown', (e) => {
+      AudioSys.unlock();
+      const pt = clientToCanvas(e.clientX, e.clientY);
+
+      if (e.pointerType === 'touch') {
+        e.preventDefault();
+        this.activeMode = 'TOUCH';
+        this.touchTapPos = { x: pt.x, y: pt.y };
+        this.mouse.x = pt.x;
+        this.mouse.y = pt.y;
+        this.mouse.justLeft = true; // Lets menus/cards respond identically to taps!
+
+        if (Game.state === 'PLAYING') {
+          // Check top HUD direct taps (FTL Bars, Rift, Pause)
+          if (pt.y <= 44) {
+            if (pt.x >= 180 && pt.x < 262) Game.shiftPower('hearth');
+            else if (pt.x >= 262 && pt.x < 344) Game.shiftPower('reins');
+            else if (pt.x >= 344 && pt.x < 430) Game.shiftPower('forge');
+            else if (pt.x >= 575 && pt.x <= 676) this.touchRiftJust = true;
+            else if (pt.x >= CONFIG.W - 54) this.touchPauseJust = true;
+            return;
+          }
+
+          // Check right-hand action circles
+          const tb = this.touchButtons;
+          if (dist(pt.x, pt.y, tb.drop.x, tb.drop.y) <= tb.drop.r + 14) {
+            this.touches.set(e.pointerId, { role: 'drop', x: pt.x, y: pt.y });
+            this.touchDropJust = true;
+            return;
+          }
+          if (dist(pt.x, pt.y, tb.zap.x, tb.zap.y) <= tb.zap.r + 12) {
+            this.touches.set(e.pointerId, { role: 'zap', x: pt.x, y: pt.y });
+            this.touchZapHeld = true;
+            return;
+          }
+          if (dist(pt.x, pt.y, tb.dash.x, tb.dash.y) <= tb.dash.r + 12) {
+            this.touches.set(e.pointerId, { role: 'dash', x: pt.x, y: pt.y });
+            this.touchDashJust = true;
+            return;
+          }
+
+          // Left half = Floating Virtual Thumbstick
+          if (pt.x < CONFIG.W * 0.5 && this.touchStick.id === null) {
+            this.touchStick = { id: e.pointerId, originX: pt.x, originY: pt.y, dx: 0, dy: 0 };
+            this.touches.set(e.pointerId, { role: 'stick', x: pt.x, y: pt.y });
+            return;
+          }
+
+          // Tapping anywhere else on right sky fires aimed bolt at that spot!
+          this.touches.set(e.pointerId, { role: 'aimtap', x: pt.x, y: pt.y });
+          this.mouse.active = true;
+          this.touchZapHeld = true;
+        }
+        return;
+      }
+
+      // Mouse input
+      this.mouse.x = pt.x;
+      this.mouse.y = pt.y;
+      this.mouse.active = true;
+      this.activeMode = 'KBM';
+      if (e.button === 0) { this.mouse.left = true; this.mouse.justLeft = true; }
+      if (e.button === 2) { this.mouse.right = true; this.mouse.justRight = true; }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const pt = clientToCanvas(e.clientX, e.clientY);
+      if (e.pointerType === 'touch') {
+        if (this.touchStick.id === e.pointerId) {
+          const maxR = 54;
+          const vx = pt.x - this.touchStick.originX;
+          const vy = pt.y - this.touchStick.originY;
+          const len = Math.hypot(vx, vy);
+          const scale = len > maxR ? maxR / len : 1;
+          this.touchStick.dx = clamp((vx * scale) / maxR, -1, 1);
+          this.touchStick.dy = clamp((vy * scale) / maxR, -1, 1);
+        } else if (this.touches.has(e.pointerId)) {
+          const t = this.touches.get(e.pointerId);
+          t.x = pt.x; t.y = pt.y;
+          if (t.role === 'aimtap') { this.mouse.x = pt.x; this.mouse.y = pt.y; }
+        }
+        return;
+      }
+      this.mouse.x = pt.x;
+      this.mouse.y = pt.y;
+      this.mouse.active = true;
+      this.activeMode = 'KBM';
+    });
+
+    const releasePointer = (e) => {
+      if (e.pointerType === 'touch') {
+        if (this.touchStick.id === e.pointerId) {
+          this.touchStick = { id: null, originX: 0, originY: 0, dx: 0, dy: 0 };
+        }
+        this.touches.delete(e.pointerId);
+        let zapStill = false;
+        for (const t of this.touches.values()) {
+          if (t.role === 'zap' || t.role === 'aimtap') zapStill = true;
+        }
+        this.touchZapHeld = zapStill;
+        return;
+      }
+      if (e.button === 0) this.mouse.left = false;
+      if (e.button === 2) this.mouse.right = false;
+    };
+    window.addEventListener('pointerup', releasePointer);
+    window.addEventListener('pointercancel', releasePointer);
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('gamepadconnected', (e) => {
+      this.gamepadIndex = e.gamepad.index;
+      this.activeMode = 'GAMEPAD';
+    });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (this.gamepadIndex === e.gamepad.index) this.gamepadIndex = null;
+    });
+  },
+
+  poll() {
+    let moveX = 0, moveY = 0;
+    let aimX = 0, aimY = 0, hasStickAim = false;
+
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveY -= 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveY += 1;
+
+    if (this.touchStick.id !== null) {
+      moveX = clamp(moveX + this.touchStick.dx, -1, 1);
+      moveY = clamp(moveY + this.touchStick.dy, -1, 1);
+    }
+
+    let dropPressed = this.justKeys.has('Space') || this.mouse.justLeft || this.touchDropJust;
+    let fireHeld = this.mouse.right || this.keys.has('KeyF') || this.keys.has('KeyJ') || this.touchZapHeld;
+    let firePressed = this.mouse.justRight || this.justKeys.has('KeyF') || this.justKeys.has('KeyJ') || this.touchZapHeld;
+    let dashPressed = this.justKeys.has('ShiftLeft') || this.justKeys.has('ShiftRight') || this.justKeys.has('KeyK') || this.touchDashJust;
+    let riftPressed = this.justKeys.has('Tab') || this.justKeys.has('KeyQ') || this.justKeys.has('KeyE') || this.touchRiftJust;
+    let pausePressed = this.justKeys.has('Escape') || this.justKeys.has('KeyP') || this.touchPauseJust;
+    let mutePressed = this.justKeys.has('KeyM');
+    let power1 = this.justKeys.has('Digit1');
+    let power2 = this.justKeys.has('Digit2');
+    let power3 = this.justKeys.has('Digit3');
+    let power4 = this.justKeys.has('Digit4');
+    let recruitPressed = this.justKeys.has('KeyR');
+    let repairPressed = this.justKeys.has('KeyH');
+    let enterPressed = this.justKeys.has('Enter');
+    let overtimePressed = this.justKeys.has('KeyO');
+
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let gp = this.gamepadIndex !== null ? pads[this.gamepadIndex] : null;
+    if (!gp) {
+      for (const p of pads) { if (p && p.connected) { gp = p; this.gamepadIndex = p.index; break; } }
+    }
+
+    if (gp) {
+      const dz = 0.18;
+      const lx = Math.abs(gp.axes[0] || 0) > dz ? gp.axes[0] : 0;
+      const ly = Math.abs(gp.axes[1] || 0) > dz ? gp.axes[1] : 0;
+      const rx = Math.abs(gp.axes[2] || 0) > dz ? gp.axes[2] : 0;
+      const ry = Math.abs(gp.axes[3] || 0) > dz ? gp.axes[3] : 0;
+      if (lx || ly) { moveX = clamp(moveX + lx, -1, 1); moveY = clamp(moveY + ly, -1, 1); this.activeMode = 'GAMEPAD'; }
+      if (rx || ry) { aimX = rx; aimY = ry; hasStickAim = true; this.activeMode = 'GAMEPAD'; }
+
+      const btn = (i) => gp.buttons[i] && gp.buttons[i].pressed;
+      const jBtn = (i) => btn(i) && !this.gpPrevButtons[i];
+
+      if (btn(0) || btn(1) || btn(2) || btn(3) || btn(4) || btn(5) || btn(7) || btn(9) || btn(12) || btn(13) || btn(14) || btn(15)) {
+        this.activeMode = 'GAMEPAD';
+      }
+
+      if (jBtn(0)) { dropPressed = true; enterPressed = true; }
+      if (btn(7) || (gp.buttons[7] && gp.buttons[7].value > 0.3)) fireHeld = true;
+      if (jBtn(7) || jBtn(2)) firePressed = true;
+      if (jBtn(1) || jBtn(4)) { dashPressed = true; recruitPressed = true; }
+      if (jBtn(3) || jBtn(5)) { riftPressed = true; repairPressed = true; }
+      if (jBtn(9)) pausePressed = true;
+      if (jBtn(14)) power1 = true;
+      if (jBtn(12)) power2 = true;
+      if (jBtn(15)) power3 = true;
+      if (jBtn(13)) power4 = true;
+
+      this.gpPrevButtons = gp.buttons.map(b => b.pressed);
+    }
+
+    return {
+      moveX, moveY, aimX, aimY, hasStickAim,
+      dropPressed, fireHeld, firePressed, dashPressed, riftPressed, pausePressed, mutePressed,
+      power1, power2, power3, power4, recruitPressed, repairPressed, enterPressed, overtimePressed,
+      anyConfirm: dropPressed || enterPressed
+    };
+  },
+
+  endFrame() {
+    this.justKeys.clear();
+    this.mouse.justLeft = false;
+    this.mouse.justRight = false;
+    this.touchDropJust = false;
+    this.touchDashJust = false;
+    this.touchRiftJust = false;
+    this.touchPauseJust = false;
+    this.touchTapPos = null;
+  }
+};
+
+// ============================================================================
+// 3. UTILITIES & PERSISTENT META-SAVE (North Pole Hangar Progression)
+// ============================================================================
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const rand = (min, max) => min + Math.random() * (max - min);
+const randInt = (min, max) => Math.floor(rand(min, max + 1));
+const dist = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+const SaveData = {
+  data: {
+    version: 2,
+    bestScore: 0,
+    bestNight: 1,
+    totalGifts: 0,
+    wins: 0,
+    muted: false,
+    cozyMode: false,
+    starlight: 0,
+    sleighFrame: 'classic', // 'classic', 'chrono', 'bomber'
+    unlockedFrames: ['classic'],
+    chassis: { hullLv: 0, shieldLv: 0, reactorLv: 0, sackLv: 0 },
+    elves: [], // ['pip', 'holly', 'jingle', 'bramble']
+    stations: {
+      benchLv: 0,   benchElf: null,
+      paintLv: 0,   paintElf: null,
+      wrapLv: 0,    wrapElf: null
+    },
+    stableBondLv: 0,
+    leadBlessing: 'none' // 'none', 'speed', 'magnet', 'lightning'
+  },
+
+  load() {
+    try {
+      const rawV2 = localStorage.getItem(CONFIG.STORAGE_KEY);
+      if (rawV2) {
+        const parsed = JSON.parse(rawV2);
+        if (parsed && parsed.version === 2) {
+          this.data = { ...this.data, ...parsed, chassis: { ...this.data.chassis, ...(parsed.chassis || {}) }, stations: { ...this.data.stations, ...(parsed.stations || {}) } };
+          return;
+        }
+      }
+      // Migrate v1 save seamlessly
+      const rawV1 = localStorage.getItem(CONFIG.OLD_STORAGE_KEY);
+      if (rawV1) {
+        const v1 = JSON.parse(rawV1);
+        if (v1) {
+          this.data.bestScore = v1.bestScore || 0;
+          this.data.bestNight = v1.bestNight || 1;
+          this.data.totalGifts = v1.totalGifts || 0;
+          this.data.wins = v1.wins || 0;
+          this.data.muted = !!v1.muted;
+          this.data.starlight = Math.floor((v1.totalGifts || 0) * 1.5);
+          this.save();
+        }
+      }
+    } catch (_) {}
+  },
+
+  save() {
+    try { localStorage.setItem(CONFIG.STORAGE_KEY, JSON.stringify(this.data)); } catch (_) {}
+  }
+};
+
+// ============================================================================
+// 4. PROCEDURAL WEB AUDIO ENGINE
+// ============================================================================
+const AudioSys = {
+  ctx: null,
+  master: null,
+  musicTimer: 0,
+  musicStep: 0,
+  bellTimer: 0,
+  muted: false,
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.35;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+
+  setMuted(m) {
+    this.muted = m;
+    SaveData.data.muted = m;
+    SaveData.save();
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(m ? 0 : 0.35, this.ctx.currentTime, 0.02);
+    }
+  },
+
+  tone(freq, dur, type = 'triangle', vol = 0.2, slideTo = null, delay = 0) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  },
+
+  noise(dur, filterFreq = 800, vol = 0.2) {
+    if (!this.ctx || this.muted) return;
+    const len = Math.floor(this.ctx.sampleRate * dur);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'lowpass';
+    flt.frequency.value = filterFreq;
+    const g = this.ctx.createGain();
+    const t = this.ctx.currentTime;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    src.connect(flt);
+    flt.connect(g);
+    g.connect(this.master);
+    src.start(t);
+  },
+
+  playDrop() { this.tone(420, 0.14, 'sine', 0.14, 190); },
+
+  playBullseye(combo) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+    const base = scale[Math.min(combo, scale.length - 1)];
+    this.tone(base, 0.22, 'triangle', 0.24);
+    this.tone(base * 1.5, 0.28, 'sine', 0.18, null, 0.05);
+    this.tone(base * 2, 0.35, 'sine', 0.12, null, 0.1);
+  },
+
+  playDelivered() {
+    this.tone(523.25, 0.16, 'triangle', 0.16);
+    this.tone(659.25, 0.2, 'sine', 0.12, null, 0.05);
+  },
+
+  playShoot() { this.tone(920, 0.09, 'square', 0.08, 360); },
+  playHit() { this.noise(0.18, 650, 0.28); this.tone(140, 0.2, 'sawtooth', 0.2, 55); },
+  playPop() { this.noise(0.12, 1400, 0.16); this.tone(360, 0.1, 'triangle', 0.15, 720); },
+
+  playDash() {
+    this.noise(0.16, 2600, 0.14);
+    this.tone(780, 0.16, 'sine', 0.15, 1280);
+    this.tone(1560, 0.12, 'sine', 0.09, null, 0.04);
+  },
+
+  playRift(enter) {
+    if (enter) {
+      this.tone(680, 0.38, 'sine', 0.2, 220);
+      this.tone(1020, 0.45, 'triangle', 0.1, 330, 0.04);
+    } else {
+      this.tone(240, 0.25, 'sine', 0.2, 740);
+      this.noise(0.18, 2200, 0.12);
+    }
+  },
+
+  playWarpStart() {
+    this.noise(2.4, 1200, 0.18);
+    this.tone(160, 1.8, 'sawtooth', 0.11, 520);
+    this.tone(320, 1.8, 'sine', 0.13, 960, 0.1);
+  },
+
+  playPowerClick() { this.tone(720, 0.06, 'square', 0.08, 920); },
+
+  updateAmbient(dt, speedRatio, inRift, isBoss, playing) {
+    if (!this.ctx || this.muted || !playing) return;
+
+    this.musicTimer -= dt * (inRift ? 0.35 : 1);
+    if (this.musicTimer <= 0) {
+      this.musicTimer = isBoss ? 0.19 : 0.27;
+      const holidayProg = [
+        [261.63, 329.63, 392.00, 523.25],
+        [220.00, 261.63, 329.63, 440.00],
+        [174.61, 220.00, 261.63, 349.23],
+        [196.00, 246.94, 293.66, 392.00]
+      ];
+      const bossProg = [
+        [146.83, 220.00, 261.63, 349.23],
+        [130.81, 196.00, 233.08, 311.13],
+        [116.54, 174.61, 220.00, 293.66],
+        [110.00, 164.81, 207.65, 277.18]
+      ];
+      const prog = isBoss ? bossProg : holidayProg;
+      const bar = Math.floor(this.musicStep / 4) % prog.length;
+      const note = prog[bar][this.musicStep % 4];
+      this.tone(note, 0.18, inRift ? 'sine' : 'triangle', inRift ? 0.035 : 0.055);
+      if (this.musicStep % 4 === 0) {
+        this.tone(prog[bar][0] * 0.5, 0.3, 'sine', inRift ? 0.04 : 0.07);
+      }
+      this.musicStep++;
+    }
+
+    if (!inRift && speedRatio > 0.45) {
+      this.bellTimer -= dt;
+      if (this.bellTimer <= 0) {
+        this.bellTimer = lerp(0.55, 0.24, speedRatio);
+        this.tone(2400 + rand(-120, 240), 0.07, 'sine', 0.025);
+      }
+    }
+  }
+};
+
+// ============================================================================
+// 5. PROCEDURAL PIXEL-ART SPRITE LIBRARY
+// ============================================================================
+const Sprites = {};
+
+function compileSprite(rows, palette, scale = 1) {
+  const h = rows.length;
+  const w = rows[0].length;
+  const c = document.createElement('canvas');
+  c.width = w * scale;
+  c.height = h * scale;
+  const x = c.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  for (let r = 0; r < h; r++) {
+    const row = rows[r];
+    for (let col = 0; col < w; col++) {
+      const ch = row[col];
+      if (ch === '.' || ch === ' ') continue;
+      const color = palette[ch];
+      if (!color) continue;
+      x.fillStyle = color;
+      x.fillRect(col * scale, r * scale, scale, scale);
+    }
+  }
+  return c;
+}
+
+function buildSprites() {
+  const P = {
+    R: '#e02938', r: '#961722', D: '#5e0c14',
+    G: '#ffd54f', g: '#c98818',
+    W: '#ffffff', w: '#d6e3f5',
+    B: '#7a4b2a', b: '#4a2a15',
+    F: '#ffcc9e', f: '#e6a57a',
+    K: '#141923',
+    N: '#c77328', n: '#8a4814', H: '#e8c49a',
+    T: '#238c4c', t: '#12522b', L: '#38cc6e',
+    C: '#3bb4ff', Y: '#ffea61', O: '#ff8533',
+    S: '#e8f4ff', s: '#adc7e0',
+    M: '#6e7f94', m: '#3c4859',
+    V: '#4d331f'
+  };
+
+  Sprites.sleigh = compileSprite([
+    '..........rrrr..............',
+    '.........rRRRRW.............',
+    '.........RRRRR..............',
+    '........WWWWWW..............',
+    '........FFKFFW..............',
+    '...bbb..WWWWWW..............',
+    '..bBBBb.RRRRRR..............',
+    '.bBBBBBbKKKKKK..............',
+    '.bBBBBBbRRRRRRw.............',
+    'r.bbbbb.RRRRRRR.........GG..',
+    'RrRRRRRRRRRRRRRRRRRRRR.G..G.',
+    '.RRRRRRRRRRRRRRRRRRRRRG....G',
+    '..RRRRRRRRRRRRRRRRRRRRR.....',
+    '...rrrrrrrrrrrrrrrrrrr......',
+    '.....G.....G.....G....G.....',
+    '....gGGGGGGGGGGGGGGGGGGg....',
+    '...GG..................GG...',
+  ], P, 2);
+
+  Sprites.reindeerA = compileSprite([
+    '.............g.g..',
+    '............g.g.g.',
+    '.............g.g..',
+    '.............NNN..',
+    '............NNNNK.',
+    '...........NNNnn..',
+    '..........NNN.....',
+    '...nNNNNNNNN......',
+    '..nNNNNRNNNN......',
+    '.nNNNNNHHHH.......',
+    '.N..N.....N.N.....',
+    'N...N......N.N....',
+    '....N.........N...',
+  ], P, 2);
+
+  Sprites.reindeerB = compileSprite([
+    '.............g.g..',
+    '............g.g.g.',
+    '.............g.g..',
+    '.............NNN..',
+    '............NNNNK.',
+    '...........NNNnn..',
+    '..........NNN.....',
+    '...nNNNNNNNN......',
+    '..nNNNNRNNNN......',
+    '.nNNNNNHHHH.......',
+    '..N..N....N..N....',
+    '...N..N...N...N...',
+    '....N......N......',
+  ], P, 2);
+
+  Sprites.rudolphA = compileSprite([
+    '.............g.g..',
+    '............g.g.g.',
+    '.............g.g..',
+    '.............NNN..',
+    '............NNNNK.',
+    '...........NNNnnR.',
+    '..........NNN.....',
+    '...nNNNNNNNN......',
+    '..nNNNNRNNNN......',
+    '.nNNNNNHHHH.......',
+    '.N..N.....N.N.....',
+    'N...N......N.N....',
+    '....N.........N...',
+  ], P, 2);
+
+  Sprites.rudolphB = compileSprite([
+    '.............g.g..',
+    '............g.g.g.',
+    '.............g.g..',
+    '.............NNN..',
+    '............NNNNK.',
+    '...........NNNnnR.',
+    '..........NNN.....',
+    '...nNNNNNNNN......',
+    '..nNNNNRNNNN......',
+    '.nNNNNNHHHH.......',
+    '..N..N....N..N....',
+    '...N..N...N...N...',
+    '....N......N......',
+  ], P, 2);
+
+  // Cute Pixel Elf Sprite (for Hangar Barracks & Assembly Line!)
+  Sprites.elf = compileSprite([
+    '....TTT....',
+    '...TTTTT...',
+    '..TTTWTTT..',
+    '..FFKFKFF..',
+    '...FFFFF...',
+    '..TTTTTTT..',
+    '.TTTTTTTTT.',
+    '..TTGGTTT..',
+    '..TTTTTTT..',
+    '..KK...KK..',
+  ], P, 2);
+
+  Sprites.xmasTree = compileSprite([
+    '.........G.........',
+    '........GGG........',
+    '.........T.........',
+    '........TLT........',
+    '.......tTRTt.......',
+    '......tTTLTTt......',
+    '.......tTTTt.......',
+    '......tTLCLLt......',
+    '.....tTTTYTTTt.....',
+    '....tTTRTTTTTTt....',
+    '.....tTTTLTTTt.....',
+    '....tTTLTTTRTTt....',
+    '...tTTCLLTTTYTTt...',
+    '..tTTTTTTTLLTTTTt..',
+    '...tTTRTTTTTCTTt...',
+    '..tTTTLTTTYTTTTTt..',
+    '.tTTCLLTTRTTTTLLTt.',
+    'tTTTTTTTTTTTTTTTTTt',
+    '........bBb........',
+    '....G...bBb..G.....',
+    '..rRRRR.bBb.gGGGG..',
+    '..RRGRR.bBb.GGVGG..',
+    '..rRRRR.bBb.gGGGG..',
+    '..RRRRR.....RRRRR..',
+  ], P, 2);
+
+  Sprites.smallTree = compileSprite([
+    '.....G.....',
+    '.....T.....',
+    '....TLT....',
+    '...tTRTt...',
+    '....tTt....',
+    '...tTYTt...',
+    '..tTTLTTt..',
+    '...tTTTt...',
+    '..tTCLTTt..',
+    '.tTTRTTTTt.',
+    'tTTTTYTTTTt',
+    '....bBb....',
+    '.RR.bBb.GG.',
+    '.RR.....GG.',
+  ], P, 2);
+
+  Sprites.snowman = compileSprite([
+    '...KKKKK...',
+    '...KKKKK...',
+    '..KKKKKKK..',
+    '...SSSSS...',
+    '..SSKSKSS..',
+    '..SSSOOSS..',
+    '...RRRRR...',
+    '..RWWWWWR..',
+    '..SSSSSSS..',
+    '.SSSKSSSSS.',
+    '.SSSSSSSSS.',
+    '.SSSKSSSSS.',
+    '..SSSSSSS..',
+    '..sssssss..',
+  ], P, 2);
+
+  Sprites.turretSnowman = compileSprite([
+    '....KKKKK....',
+    '....RKKKR....',
+    '...KKKKKKK...',
+    '....SSSSS....',
+    '...SSCSCSS...',
+    '...SSSOOSS...',
+    '...CCCCCC....',
+    '..mMMMMMMMm..',
+    '.mMMCCCCCMMm.',
+    '.SSSSKSSSSSS.',
+    '.SSSSSSSSSSS.',
+    '.SSSSKSSSSSS.',
+    '..sssssssss..',
+  ], P, 2);
+
+  Sprites.wagon = compileSprite([
+    '.......SSSSSSSSSSSS.........',
+    '.....SSSSSSSSSSSSSSSS.......',
+    '....SSCCCCCCCCCCCCCCSS......',
+    '..SSSSSSSSSSSSSSSSSSSSSS....',
+    '.YYRRRRBBBBBBBBBBBBRRRRRO...',
+    '.RRRRRRBBBBBBBBBBBBRRRRRR...',
+    '.RRRRRRRRRRRRRRRRRRRRRRRR...',
+    '..KKKKKKKK......KKKKKKKK....',
+    '..KKwWWwKK......KKwWWwKK....',
+    '...KKKKKK........KKKKKK.....',
+  ], P, 2);
+
+  Sprites.streetLamp = compileSprite([
+    '..SSSS..',
+    '.KKKKKK.',
+    '.KYYYYK.',
+    '.KYWWYK.',
+    '.KYYYYK.',
+    '..KKKK..',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '...KK...',
+    '..KKKK..',
+    '..KKKK..',
+  ], P, 2);
+
+  Sprites.nativity = compileSprite([
+    '............G.............',
+    '...........GGG............',
+    '............G.............',
+    '.....SSSSSSSSSSSSSSS......',
+    '...SSbbbbbbbbbbbbbbbSS....',
+    '..bVVbbbbbbbbbbbbbbbVVb...',
+    '..bV.................Vb...',
+    '..bV..CC.......RR....Vb...',
+    '..bV..CC..YYY..RR....Vb...',
+    '..bV.CCC.YWWWY.RRR...Vb...',
+    '..bV.CCC.bGGGb.RRR...Vb...',
+    '..bV.CCC.bbbbb.RRR...Vb...',
+    '.bVVVVVVVVVVVVVVVVVVVVVb..',
+  ], P, 2);
+
+  Sprites.giftRed = compileSprite([
+    '..G...G..',
+    '.GGG.GGG.',
+    'RRRRGRRRR',
+    'RRRRGRRRR',
+    'GGGGGGGGG',
+    'RRRRGRRRR',
+    'RRRRGRRRR',
+    'rrrrrrrrr',
+  ], P, 2);
+
+  Sprites.giftGold = compileSprite([
+    '..R...R..',
+    '.RRR.RRR.',
+    'GGGGRGGGG',
+    'GGGGRGGGG',
+    'RRRRRRRRR',
+    'GGGGRGGGG',
+    'GGGGRGGGG',
+    'ggggggggg',
+  ], P, 2);
+
+  Sprites.iceMine = compileSprite([
+    '.....CC.....',
+    '...CCCCCC...',
+    '..CCWWWWCC..',
+    '.CCWCCCCWCC.',
+    'CCWCCKKCCWCC',
+    'CCWCCKKCCWCC',
+    '.CCWCCCCWCC.',
+    '..CCWWWWCC..',
+    '...CCCCCC...',
+    '.....mm.....',
+    '....m..m....',
+    '.....mm.....',
+  ], P, 2);
+
+  Sprites.elfRocket = compileSprite([
+    '........RRRR......',
+    '......RRRRRRR.....',
+    '....mmmmmmmmmm....',
+    '.OOmmMMMMMMMMmmC..',
+    'OOYmmMMMMMMMMmmCC.',
+    '.OOmmMMMMMMMMmmC..',
+    '....mmmmmmmmmm....',
+    '.......rr.........',
+  ], P, 2);
+
+  Sprites.snowflake = compileSprite([
+    '.....W.....',
+    '..W..W..W..',
+    '...W.W.W...',
+    '.W..WWW..W.',
+    '..WWWWWWW..',
+    'WWWWWWWWWWW',
+    '..WWWWWWW..',
+    '.W..WWW..W.',
+    '...W.W.W...',
+    '..W..W..W..',
+    '.....W.....',
+  ], P, 2);
+}
+
+// ============================================================================
+// 6. CATALOGS: REINDEER, SYNERGIES, ELVES, HANGAR BAYS
+// ============================================================================
+const REINDEER_ROSTER = [
+  { id: 'dasher',  name: 'Dasher',  perk: '+18% Top Airspeed & Surge',      apply: (s, m) => { s.speedMult += 0.18 * m; } },
+  { id: 'dancer',  name: 'Dancer',  perk: '+22% Vertical Agility',           apply: (s, m) => { s.agilityMult += 0.22 * m; } },
+  { id: 'prancer', name: 'Prancer', perk: '-25% Jingle-Dash Cooldown',       apply: (s, m) => { s.dashCdMult *= Math.pow(0.75, m); } },
+  { id: 'vixen',   name: 'Vixen',   perk: '+70 Chimney Magnetic Pull',       apply: (s, m) => { s.magnetForce += 70 * m; } },
+  { id: 'comet',   name: 'Comet',   perk: 'Bullseyes restore +10% Rift Dust',apply: (s, m) => { s.cometBonus = true; } },
+  { id: 'cupid',   name: 'Cupid',   perk: 'Every 8 Combo repairs +1 Hull',   apply: (s, m) => { s.cupidHeal = true; } },
+  { id: 'donner',  name: 'Donner',  perk: '+50% Turret Bolt Damage',         apply: (s, m) => { s.turretDmg += 0.5 * m; } },
+  { id: 'blitzen', name: 'Blitzen', perk: 'Turret bolts arc Frost Lightning',apply: (s, m) => { s.chainLightning = true; } },
+  { id: 'rudolph', name: 'Rudolph', perk: 'High-Beam Nose + Golden Chimneys',isRudolph: true, apply: (s) => { s.hasRudolph = true; } }
+];
+
+const UPGRADE_POOL = [
+  { id: 'cluster',  title: 'Cluster Stockings',   tag: 'SYNERGY', desc: 'Gifts split into 3 mini-presents mid-air for wider rooftop coverage.', apply: (s) => { s.clusterGifts = true; } },
+  { id: 'magnet',   title: 'Magnetic Flues',      tag: 'SYNERGY', desc: 'Dropped gifts curve smoothly toward open chimneys & smokestacks.', apply: (s) => { s.magnetForce += 115; } },
+  { id: 'coal',     title: 'Naughty Coal Bomb',   tag: 'CHAOS',   desc: 'Missed gifts explode into coal blasts that destroy turrets & flak!', apply: (s) => { s.coalBombs = true; } },
+  { id: 'cocoa',    title: 'Hot Cocoa Overdrive', tag: 'SYNERGY', desc: 'Chimney Bullseyes launch homing ember sparks at nearby enemies.', apply: (s) => { s.cocoaSparks = true; } },
+  { id: 'railgun',  title: 'Tinsel Railgun',      tag: 'DEFENSE', desc: 'Starlight Turret bolts pierce up to 3 mines/rockets in a line.', apply: (s) => { s.pierceShots += 2; } },
+  { id: 'chrono',   title: 'Chrono-Bells',        tag: 'RIFT',    desc: 'Entering or exiting the Storm Rift shatters nearby enemy flak!', apply: (s) => { s.chronoBurst = true; } },
+  { id: 'miracle',  title: 'Miracle Burlap Sack', tag: 'CARGO',   desc: '+2 Max Gift Capacity & +35% faster Gift Printer reload.', apply: (s) => { s.maxGifts += 2; s.reloadMult += 0.35; } },
+  { id: 'reactor',  title: 'Auxiliary Hearth',    tag: 'FTL CORE',desc: '+1 Extra FTL Reactor Power Pip & +2 Max Sleigh Hull.', apply: (s) => { s.reactorTotal += 1; s.maxHull += 2; s.hull = Math.min(s.maxHull, s.hull + 2); } },
+  { id: 'twinshot', title: 'Twin-Ornament Pod',   tag: 'DEFENSE', desc: 'Starlight Turret fires twin angled bolts per shot.', apply: (s) => { s.twinShot = true; } }
+];
+
+const ELF_ROSTER = [
+  { id: 'pip',     name: 'Pip',     role: 'Tinker Elf',    cost: 40, perk: '+20% Turret Fire Rate & +0.25 Dmg' },
+  { id: 'holly',   name: 'Holly',   role: 'Tinsel Elf',    cost: 45, perk: '+14% Golden Chimneys & +15% Cheer' },
+  { id: 'jingle',  name: 'Jingle',  role: 'Chrono Elf',    cost: 50, perk: '+35% Rift Dust Recharge Speed' },
+  { id: 'bramble', name: 'Bramble', role: 'Loader Elf',    cost: 40, perk: '+25% Gift Printer Reload Speed' }
+];
+
+const SLEIGH_FRAMES = [
+  { id: 'classic', name: 'Classic Crimson',   cost: 0,   desc: 'Balanced North Pole standard. Reliable agility & hull.' },
+  { id: 'chrono',  name: 'Chrono-Rift Sleigh',cost: 90,  desc: '+50% Max Rift Dust & Chrono-Bells built-in!' },
+  { id: 'bomber',  name: 'Heavy Toy-Bomber',  cost: 110, desc: '+2 Max Gifts, +1 Hull, & wider Chimney/Boss drop blast!' }
+];
+
+// ============================================================================
+// 7. MAIN GAME STATE & WORLD ENGINE
+// ============================================================================
+const Game = {
+  state: 'TITLE', // TITLE, HANGAR, PLAYING, WARP, WORKSHOP, PAUSED, GAMEOVER, VICTORY
+  hangarTab: 0,   // 0: Sleigh, 1: Elves, 2: Assembly Line, 3: Stables
+  night: 1,
+  endlessMode: false,
+  worldX: 0,
+  worldScrollSpeed: CONFIG.CRUISE_SPEED,
+  sectorDist: 0,
+  time: 0,
+  hitstop: 0,
+  shake: 0,
+  flash: 0,
+  endLockTimer: 0,
+  lastStarlightGain: 0,
+  lastAssemblyBonus: 0,
+
+  stats: null,
+  player: null,
+  reactor: { hearth: 2, reins: 1, forge: 1 },
+
+  houses: [],
+  props: [],
+  chimneys: [],
+  enemies: [],
+  gifts: [],
+  bullets: [],
+  enemyShots: [],
+  particles: [],
+  popups: [],
+  stars: [],
+  snow: [],
+
+  nextHouseX: 200,
+  nextEnemyX: 700,
+  boss: null,
+
+  inRift: false,
+  riftDust: 100,
+  riftMaxDust: 100,
+  riftBlend: 0,
+  warpTimer: 0,
+  warpStars: [],
+  warpTilt: 0,
+  workshopChoices: [],
+  workshopRecruit: null,
+
+  score: 0,
+  cheer: 0,
+  combo: 0,
+  bestCombo: 0,
+  deliveredCount: 0,
+  bullseyeCount: 0,
+  missedCount: 0,
+
+  init() {
+    SaveData.load();
+    AudioSys.setMuted(SaveData.data.muted);
+    buildSprites();
+    Input.init();
+    this.initSky();
+    this.resetRun(true);
+    this.state = 'TITLE';
+  },
+
+  initSky() {
+    this.stars = [];
+    for (let i = 0; i < 85; i++) {
+      this.stars.push({
+        x: rand(0, CONFIG.W),
+        y: rand(12, 340),
+        size: Math.random() < 0.25 ? 2 : 1,
+        phase: rand(0, Math.PI * 2),
+        speed: rand(1.5, 4)
+      });
+    }
+    this.snow = [];
+    for (let i = 0; i < 110; i++) {
+      this.snow.push({
+        x: rand(0, CONFIG.W),
+        y: rand(0, CONFIG.H),
+        vx: rand(-35, -10),
+        vy: rand(22, 65),
+        layer: Math.random() < 0.16 ? 2 : (Math.random() < 0.5 ? 1 : 0),
+        rot: rand(0, Math.PI * 2)
+      });
+    }
+    this.warpStars = [];
+    for (let i = 0; i < 150; i++) {
+      this.warpStars.push({
+        angle: rand(0, Math.PI * 2),
+        dist: rand(8, 120),
+        speed: rand(220, 620),
+        color: Math.random() < 0.22 ? CONFIG.PAL.ice : (Math.random() < 0.16 ? CONFIG.PAL.amber : '#ffffff')
+      });
+    }
+  },
+
+  isBossNight(n) {
+    return n % 3 === 0;
+  },
+
+  resetRun(attractMode = false) {
+    const sv = SaveData.data;
+    this.night = 1;
+    this.endlessMode = false;
+    this.worldX = 0;
+    this.score = 0;
+    this.cheer = sv.stations.benchLv * 25 + (sv.stations.benchElf ? 20 : 0);
+    this.combo = 0;
+    this.bestCombo = 0;
+    this.deliveredCount = 0;
+    this.bullseyeCount = 0;
+    this.missedCount = 0;
+    this.inRift = false;
+    this.riftMaxDust = sv.sleighFrame === 'chrono' ? 150 : CONFIG.RIFT_MAX_DUST;
+    this.riftDust = this.riftMaxDust;
+    this.riftBlend = 0;
+    this.boss = null;
+
+    const cozy = sv.cozyMode;
+    const startCount = sv.stableBondLv >= 2 ? 5 : 4;
+    const startTeam = REINDEER_ROSTER.slice(0, startCount);
+    const perkMult = 1 + sv.stableBondLv * 0.25;
+
+    const baseHull = 6 + sv.chassis.hullLv + (sv.sleighFrame === 'bomber' ? 1 : 0) + (cozy ? 2 : 0);
+    const baseShield = 2 + sv.chassis.shieldLv + (cozy ? 1 : 0);
+    const baseReactor = 4 + sv.chassis.reactorLv;
+    const baseGifts = 5 + sv.chassis.sackLv + (sv.sleighFrame === 'bomber' ? 2 : 0);
+
+    const hasElf = (id) => sv.elves.includes(id);
+
+    this.stats = {
+      reindeer: startTeam,
+      perkMult,
+      ownedUpgrades: [],
+      hull: baseHull,
+      maxHull: baseHull,
+      shield: baseShield,
+      maxShield: baseShield,
+      shieldTimer: 0,
+      reactorTotal: baseReactor,
+      maxGifts: baseGifts,
+      reloadMult: 1 + (hasElf('bramble') ? 0.25 : 0) + (sv.stations.wrapElf ? 0.15 : 0),
+      speedMult: 1 + (sv.leadBlessing === 'speed' ? 0.14 : 0),
+      agilityMult: 1,
+      dashCdMult: 1,
+      magnetForce: (sv.leadBlessing === 'magnet' ? 65 : 0) + (cozy ? 55 : 0),
+      turretDmg: 1 + (hasElf('pip') ? 0.25 : 0),
+      turretRateMult: 1 + (hasElf('pip') ? 0.20 : 0),
+      pierceShots: 1,
+      twinShot: false,
+      clusterGifts: false,
+      coalBombs: false,
+      cocoaSparks: false,
+      chronoBurst: sv.sleighFrame === 'chrono',
+      cometBonus: false,
+      cupidHeal: false,
+      chainLightning: sv.leadBlessing === 'lightning',
+      hasRudolph: false,
+      goldenOddsBonus: (hasElf('holly') ? 0.12 : 0) + (sv.stations.paintElf ? 0.06 : 0),
+      cheerMult: (1 + (hasElf('holly') ? 0.15 : 0) + sv.stations.paintLv * 0.15) * (cozy ? 1.4 : 1),
+      riftRegenMult: 1 + (hasElf('jingle') ? 0.35 : 0) + (sv.sleighFrame === 'chrono' ? 0.35 : 0),
+      goldenCargoCharges: sv.stations.wrapLv + (sv.stations.wrapElf ? 1 : 0),
+      hitRadiusBonus: sv.sleighFrame === 'bomber' ? 8 : 0
+    };
+    this.stats.reindeer.forEach(r => r.apply(this.stats, perkMult));
+
+    // Distribute Reactor Pips cleanly
+    this.reactor = { hearth: 2, reins: 1, forge: 1 };
+    let extraPips = baseReactor - 4;
+    if (extraPips > 0) { this.reactor.forge = Math.min(3, this.reactor.forge + 1); extraPips--; }
+    if (extraPips > 0) { this.reactor.reins = Math.min(3, this.reactor.reins + 1); extraPips--; }
+
+    this.player = {
+      x: 200,
+      y: 170,
+      vx: CONFIG.CRUISE_SPEED,
+      screenVx: 0,
+      vy: 0,
+      pitch: 0,
+      giftAmmo: this.stats.maxGifts,
+      giftReload: 0,
+      turretCd: 0,
+      dashTimer: 0,
+      dashCd: 0,
+      invuln: 0,
+      aimAngle: 0,
+      trail: []
+    };
+
+    this.setupSector(1, attractMode);
+  },
+
+  setupSector(nightNum, attractMode = false) {
+    this.night = nightNum;
+    this.sectorDist = 0;
+    this.houses = [];
+    this.props = [];
+    this.chimneys = [];
+    this.enemies = [];
+    this.gifts = [];
+    this.bullets = [];
+    this.enemyShots = [];
+    this.particles = [];
+    this.popups = [];
+    this.boss = null;
+    this.inRift = false;
+    this.nextHouseX = 280;
+    this.nextEnemyX = attractMode ? 999999 : 740;
+
+    while (this.nextHouseX < this.worldX + CONFIG.W + 500) {
+      this.spawnTownChunk();
+    }
+
+    if (this.isBossNight(nightNum)) {
+      this.spawnBoss(nightNum);
+      this.player.y = 135;
+      this.player.x = 180;
+      this.spawnPopup(CONFIG.W / 2, 112, `NIGHT ${nightNum} BOSS: ${this.boss.title}!`, CONFIG.PAL.gold);
+    } else if (!attractMode) {
+      const actName = nightNum <= 3 ? 'PINEHOLLOW SUBURBS' : (nightNum <= 6 ? 'CLOCKWORK HARBOR' : 'KRAMPUS STORMFRONT');
+      this.spawnPopup(CONFIG.W / 2, 108, `NIGHT ${nightNum} — ${actName}`, CONFIG.PAL.ice);
+    }
+  },
+
+  getCurrentSectorLength() {
+    if (CONFIG.SECTOR_LENGTHS[this.night]) return CONFIG.SECTOR_LENGTHS[this.night];
+    return 9400 + Math.max(0, this.night - 9) * 600;
+  },
+
+  spawnTownChunk() {
+    const x = this.nextHouseX;
+    const isBoss = this.isBossNight(this.night);
+    const houseW = randInt(86, 138);
+    const houseH = randInt(64, 118);
+    const roofH = randInt(24, 38);
+    const baseColor = ['#273247', '#382b3a', '#263a3e', '#3c2e28', '#222b3d'][randInt(0, 4)];
+
+    const windows = [];
+    const cols = Math.floor((houseW - 22) / 26);
+    const rows = Math.floor((houseH - 20) / 30);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        windows.push({
+          ox: 14 + c * 26 + randInt(-2, 2),
+          oy: 14 + r * 28,
+          lit: Math.random() < 0.78,
+          flicker: rand(0, 10)
+        });
+      }
+    }
+
+    const lights = [];
+    const lightColors = ['#ff3b4e', '#ffd54f', '#38e079', '#4cc3ff'];
+    for (let lx = 6; lx < houseW - 6; lx += 9) {
+      lights.push({ ox: lx, oy: Math.sin(lx * 0.25) * 3, color: lightColors[Math.floor(lx / 9) % 4] });
+    }
+
+    this.houses.push({
+      x, y: CONFIG.GROUND_Y - houseH, w: houseW, h: houseH, roofH,
+      baseColor, windows, lights
+    });
+
+    if (!isBoss && Math.random() < 0.86) {
+      const cx = x + rand(22, houseW - 22);
+      const cy = CONFIG.GROUND_Y - houseH - roofH * 0.65;
+      const baseGold = this.stats.hasRudolph ? 0.26 : 0.08;
+      const isGolden = Math.random() < (baseGold + this.stats.goldenOddsBonus);
+      this.chimneys.push({
+        x: cx, y: cy, w: 18, h: 22,
+        delivered: false, golden: isGolden,
+        smokeTimer: 0
+      });
+    }
+
+    const gap = randInt(58, 128);
+    const yardX = x + houseW + 10;
+
+    if (gap > 92 && Math.random() < 0.42) {
+      this.props.push({ type: 'wagon', x: yardX + 8, y: CONFIG.GROUND_Y - 26 });
+      if (Math.random() < 0.7) this.props.push({ type: 'streetLamp', x: yardX + 74, y: CONFIG.GROUND_Y - 48 });
+    } else if (gap > 86 && Math.random() < 0.24) {
+      this.props.push({ type: 'nativity', x: yardX + 12, y: CONFIG.GROUND_Y - 32 });
+      this.props.push({ type: 'smallTree', x: yardX + 68, y: CONFIG.GROUND_Y - 32 });
+    } else {
+      const roll = Math.random();
+      if (roll < 0.36) {
+        this.props.push({ type: 'xmasTree', x: yardX + 6, y: CONFIG.GROUND_Y - 52 });
+      } else if (roll < 0.62) {
+        this.props.push({ type: 'snowman', x: yardX + 10, y: CONFIG.GROUND_Y - 32 });
+        this.props.push({ type: 'smallTree', x: yardX + 36, y: CONFIG.GROUND_Y - 32 });
+      } else {
+        this.props.push({ type: 'streetLamp', x: yardX + 14, y: CONFIG.GROUND_Y - 48 });
+        if (Math.random() < 0.65) this.props.push({ type: 'smallTree', x: yardX + 34, y: CONFIG.GROUND_Y - 32 });
+      }
+    }
+
+    this.nextHouseX = x + houseW + gap;
+  },
+
+  spawnEnemyWave() {
+    if (this.isBossNight(this.night)) return;
+    const x = this.worldX + CONFIG.W + 80;
+    const roll = Math.random();
+    const cozy = SaveData.data.cozyMode;
+    const act = this.night <= 2 ? 1 : (this.night <= 5 ? 2 : 3);
+    const scale = 1 + Math.max(0, this.night - 9) * 0.15;
+
+    if (act === 1) {
+      if (roll < 0.62) {
+        this.enemies.push({ type: 'turret', x, y: CONFIG.GROUND_Y - 34, hp: 2, maxHp: 2, cd: rand(0.9, 2.0) });
+      } else {
+        const y = rand(110, 310);
+        this.enemies.push({ type: 'mine', x, y, baseY: y, phase: rand(0, 6), hp: 1, maxHp: 1 });
+      }
+      this.nextEnemyX = x + rand(cozy ? 330 : 250, cozy ? 460 : 390);
+    } else if (act === 2) {
+      if (roll < 0.34) {
+        this.enemies.push({ type: 'turret', x, y: CONFIG.GROUND_Y - 34, hp: 2 * scale, maxHp: 2 * scale, cd: rand(0.7, 1.5) });
+      } else if (roll < 0.64) {
+        this.enemies.push({ type: 'searchlight', x, y: CONFIG.GROUND_Y - 40, hp: 3 * scale, maxHp: 3 * scale, angle: -Math.PI * 0.65, dir: 1, alertCd: 0 });
+      } else if (roll < 0.85) {
+        const y = rand(95, 290);
+        this.enemies.push({ type: 'mine', x, y, baseY: y, phase: rand(0, 6), hp: 2 * scale, maxHp: 2 * scale });
+      } else {
+        this.enemies.push({ type: 'elf', x, y: rand(90, 260), vx: -145, hp: 2 * scale, maxHp: 2 * scale, cd: 1.2 });
+      }
+      this.nextEnemyX = x + rand(cozy ? 280 : 210, cozy ? 400 : 320);
+    } else {
+      if (roll < 0.28) {
+        this.enemies.push({ type: 'turret', x, y: CONFIG.GROUND_Y - 34, hp: 3 * scale, maxHp: 3 * scale, cd: rand(0.6, 1.2) });
+      } else if (roll < 0.52) {
+        this.enemies.push({ type: 'searchlight', x, y: CONFIG.GROUND_Y - 40, hp: 3 * scale, maxHp: 3 * scale, angle: -Math.PI * 0.7, dir: 1, alertCd: 0 });
+      } else if (roll < 0.76) {
+        const y = rand(85, 310);
+        this.enemies.push({ type: 'mine', x, y, baseY: y, phase: rand(0, 6), hp: 2 * scale, maxHp: 2 * scale });
+      } else {
+        this.enemies.push({ type: 'elf', x, y: rand(80, 280), vx: -170, hp: 3 * scale, maxHp: 3 * scale, cd: 1.0 });
+      }
+      this.nextEnemyX = x + rand(cozy ? 250 : 175, cozy ? 360 : 280);
+    }
+  },
+
+  spawnBoss(nightNum) {
+    const cycle = Math.floor((nightNum - 1) / 3) % 3; // 0: Zeppelin, 1: Ironclad, 2: Dreadnought
+    const endlessMult = 1 + Math.max(0, Math.floor((nightNum - 9) / 3)) * 0.35;
+    const cozyMult = SaveData.data.cozyMode ? 0.72 : 1;
+
+    if (cycle === 0) {
+      // ACT I BOSS: THE ABOMINABLE FROST-ZEPPELIN
+      this.boss = {
+        kind: 'zeppelin',
+        title: 'ABOMINABLE FROST-ZEPPELIN',
+        screenX: 620, baseScreenX: 580,
+        y: 330, baseY: 330,
+        phase: 1,
+        pylons: [
+          { ox: -56, oy: 26, hp: Math.round(7 * endlessMult * cozyMult), maxHp: 7 },
+          { ox: 48,  oy: 26, hp: Math.round(7 * endlessMult * cozyMult), maxHp: 7 }
+        ],
+        boilerHp: Math.round(12 * endlessMult * cozyMult),
+        boilerMaxHp: Math.round(12 * endlessMult * cozyMult),
+        attackCd: 1.8,
+        elfCd: 5.5,
+        hurtFlash: 0
+      };
+    } else if (cycle === 1) {
+      // ACT II BOSS: THE NUTCRACKER IRONCLAD
+      this.boss = {
+        kind: 'ironclad',
+        title: 'NUTCRACKER IRONCLAD',
+        screenX: 630, baseScreenX: 585,
+        y: 335, baseY: 335,
+        phase: 1,
+        pylons: [
+          { ox: -54, oy: -40, hp: Math.round(9 * endlessMult * cozyMult), maxHp: 9 },
+          { ox: 46,  oy: -40, hp: Math.round(9 * endlessMult * cozyMult), maxHp: 9 }
+        ],
+        boilerHp: Math.round(15 * endlessMult * cozyMult),
+        boilerMaxHp: Math.round(15 * endlessMult * cozyMult),
+        attackCd: 1.6,
+        elfCd: 4.8,
+        hurtFlash: 0
+      };
+    } else {
+      // ACT III FINALE BOSS: KRAMPUS'S IRON DREADNOUGHT
+      this.boss = {
+        kind: 'dreadnought',
+        title: "KRAMPUS'S IRON DREADNOUGHT",
+        screenX: 640, baseScreenX: 590,
+        y: 335, baseY: 335,
+        phase: 1,
+        pylons: [
+          { ox: -52, oy: -42, hp: Math.round(11 * endlessMult * cozyMult), maxHp: 11 },
+          { ox: 44,  oy: -42, hp: Math.round(11 * endlessMult * cozyMult), maxHp: 11 }
+        ],
+        boilerHp: Math.round(18 * endlessMult * cozyMult),
+        boilerMaxHp: Math.round(18 * endlessMult * cozyMult),
+        attackCd: 1.5,
+        elfCd: 4.2,
+        hurtFlash: 0
+      };
+    }
+  },
+
+  // ==========================================================================
+  // CORE UPDATE LOOP
+  // ==========================================================================
+  update(rawDt) {
+    const dt = Math.min(rawDt, 0.05);
+    this.time += dt;
+
+    if (this.hitstop > 0) {
+      this.hitstop -= dt;
+      this.shake = Math.max(0, this.shake - dt * 28);
+      Input.endFrame();
+      return;
+    }
+
+    const inp = Input.poll();
+    if (inp.mutePressed) AudioSys.setMuted(!AudioSys.muted);
+
+    if (this.state === 'TITLE') {
+      this.updateAttractMode(dt);
+      this.updateTitleInput(inp);
+      Input.endFrame();
+      return;
+    }
+
+    if (this.state === 'HANGAR') {
+      this.updateSnowAndParticles(dt * 0.45);
+      this.updateHangarInput(inp);
+      Input.endFrame();
+      return;
+    }
+
+    if (this.state === 'PAUSED') {
+      if (inp.pausePressed || inp.enterPressed) this.state = 'PLAYING';
+      if (Input.mouse.justLeft) {
+        const mx = Input.mouse.x, my = Input.mouse.y;
+        if (mx >= CONFIG.W / 2 - 140 && mx <= CONFIG.W / 2 + 140 && my >= 255 && my <= 295) this.state = 'PLAYING';
+        if (mx >= CONFIG.W / 2 - 140 && mx <= CONFIG.W / 2 + 140 && my >= 310 && my <= 350) { this.state = 'HANGAR'; }
+      }
+      Input.endFrame();
+      return;
+    }
+
+    if (this.state === 'GAMEOVER' || this.state === 'VICTORY') {
+      this.updateSnowAndParticles(dt * 0.4);
+      this.endLockTimer = Math.max(0, this.endLockTimer - dt);
+      if (this.endLockTimer <= 0) {
+        this.updateEndScreenInput(inp);
+      }
+      Input.endFrame();
+      return;
+    }
+
+    if (this.state === 'WARP') {
+      this.updateWarp(dt, inp);
+      Input.endFrame();
+      return;
+    }
+
+    if (this.state === 'WORKSHOP') {
+      this.updateWorkshopInput(inp);
+      Input.endFrame();
+      return;
+    }
+
+    // PLAYING STATE
+    if (inp.pausePressed) {
+      this.state = 'PAUSED';
+      Input.endFrame();
+      return;
+    }
+
+    if (inp.power1) this.shiftPower('hearth');
+    if (inp.power2) this.shiftPower('reins');
+    if (inp.power3) this.shiftPower('forge');
+    if (inp.riftPressed) this.toggleRift();
+
+    this.riftBlend = lerp(this.riftBlend, this.inRift ? 1 : 0, dt * 8);
+    this.shake = Math.max(0, this.shake - dt * 26);
+    this.flash = Math.max(0, this.flash - dt * 3);
+
+    const worldScale = this.inRift ? CONFIG.RIFT_TIME_SCALE : 1.0;
+    const wDt = dt * worldScale;
+
+    this.updatePlayer(dt, wDt, inp);
+    this.updateWorld(wDt);
+    this.updateGifts(wDt);
+    this.updateBullets(wDt);
+    this.updateEnemies(wDt);
+    if (this.isBossNight(this.night) && this.boss) this.updateBoss(wDt);
+    this.updateSnowAndParticles(this.inRift ? dt * 0.25 : dt);
+
+    const speedRatio = clamp((this.player.vx - CONFIG.MIN_SPEED) / (CONFIG.MAX_SPEED - CONFIG.MIN_SPEED), 0, 1);
+    AudioSys.updateAmbient(dt, speedRatio, this.inRift, this.isBossNight(this.night), true);
+
+    if (!this.isBossNight(this.night) && this.sectorDist >= this.getCurrentSectorLength()) {
+      this.enterWarpTransition();
+    }
+
+    Input.endFrame();
+  },
+
+  updateTitleInput(inp) {
+    if (inp.enterPressed || this.justKeySpace()) {
+      AudioSys.unlock();
+      this.resetRun(false);
+      this.state = 'PLAYING';
+      AudioSys.playDash();
+      return;
+    }
+    if (this.justKeyH()) {
+      this.state = 'HANGAR';
+      return;
+    }
+    if (Input.mouse.justLeft) {
+      const mx = Input.mouse.x, my = Input.mouse.y;
+      // Launch Button
+      if (mx >= 170 && mx <= 465 && my >= 295 && my <= 345) {
+        this.resetRun(false);
+        this.state = 'PLAYING';
+        AudioSys.playDash();
+      }
+      // Hangar Button
+      else if (mx >= 495 && mx <= 790 && my >= 295 && my <= 345) {
+        this.state = 'HANGAR';
+        AudioSys.playPowerClick();
+      }
+      // Mode Toggle (Standard vs Cozy Kids)
+      else if (mx >= 170 && mx <= 465 && my >= 355 && my <= 385) {
+        SaveData.data.cozyMode = !SaveData.data.cozyMode;
+        SaveData.save();
+        AudioSys.playPowerClick();
+      }
+      // Touch UI Toggle
+      else if (mx >= 495 && mx <= 790 && my >= 355 && my <= 385) {
+        const order = ['AUTO', 'ON', 'OFF'];
+        Input.touchModeSetting = order[(order.indexOf(Input.touchModeSetting) + 1) % 3];
+        AudioSys.playPowerClick();
+      }
+    }
+  },
+
+  justKeySpace() { return Input.justKeys.has('Space'); },
+  justKeyH() { return Input.justKeys.has('KeyH'); },
+
+  shiftPower(target) {
+    if (this.reactor[target] >= 3) return;
+    const order = ['hearth', 'reins', 'forge'].filter(k => k !== target);
+    order.sort((a, b) => this.reactor[b] - this.reactor[a]);
+    if (this.reactor[order[0]] > 0) {
+      this.reactor[order[0]]--;
+      this.reactor[target]++;
+      AudioSys.playPowerClick();
+    }
+  },
+
+  toggleRift() {
+    this.inRift = !this.inRift;
+    AudioSys.playRift(this.inRift);
+    this.spawnRing(this.player.x + 28, this.player.y + 18, CONFIG.PAL.ice, 48);
+
+    if (this.stats.chronoBurst) {
+      const sx = this.player.x + 28;
+      const sy = this.player.y + 18;
+      this.enemyShots = this.enemyShots.filter(s => {
+        if (dist(s.x - this.worldX, s.y, sx, sy) < 155) {
+          this.spawnBurst(s.x - this.worldX, s.y, CONFIG.PAL.ice, 6);
+          return false;
+        }
+        return true;
+      });
+    }
+  },
+
+  updateAttractMode(dt) {
+    const p = this.player;
+    p.vx = CONFIG.CRUISE_SPEED;
+    this.worldScrollSpeed = CONFIG.CRUISE_SPEED;
+    p.y = 175 + Math.sin(this.time * 1.1) * 42;
+    p.pitch = Math.cos(this.time * 1.1) * 0.14;
+    this.worldX += p.vx * dt;
+    while (this.nextHouseX < this.worldX + CONFIG.W + 450) this.spawnTownChunk();
+    this.houses = this.houses.filter(h => h.x + h.w > this.worldX - 180);
+    this.props = this.props.filter(pr => pr.x > this.worldX - 160);
+    this.chimneys = this.chimneys.filter(c => c.x > this.worldX - 120);
+    this.updateSnowAndParticles(dt);
+  },
+
+  updatePlayer(dt, wDt, inp) {
+    const p = this.player;
+    const s = this.stats;
+    const isBoss = this.isBossNight(this.night);
+    const cozy = SaveData.data.cozyMode;
+
+    const hearthLvl = this.reactor.hearth;
+    const reinsLvl = this.reactor.reins;
+    const forgeLvl = this.reactor.forge;
+
+    if (!this.inRift && s.shield < s.maxShield && (hearthLvl > 0 || cozy)) {
+      s.shieldTimer += dt * (0.45 + hearthLvl * 0.45 + (cozy ? 0.55 : 0));
+      if (s.shieldTimer >= 4.0) {
+        s.shieldTimer = 0;
+        s.shield++;
+        this.spawnPopup(p.x + 25, p.y - 10, '+THERMAL SHIELD', CONFIG.PAL.ice);
+      }
+    }
+
+    if (this.inRift) {
+      const moving = Math.abs(inp.moveX) > 0.1 || Math.abs(inp.moveY) > 0.1;
+      if (moving && this.riftDust > 0) {
+        p.y = clamp(p.y + inp.moveY * 145 * dt, 38, CONFIG.GROUND_Y - 72);
+        p.x = clamp(p.x + inp.moveX * (isBoss ? 190 : 100) * dt, 45, isBoss ? 760 : 320);
+        this.riftDust = Math.max(0, this.riftDust - CONFIG.RIFT_MOVE_DRAIN * dt);
+      }
+      return;
+    }
+
+    this.riftDust = Math.min(this.riftMaxDust, this.riftDust + CONFIG.RIFT_PASSIVE_REGEN * s.riftRegenMult * dt);
+
+    p.dashCd = Math.max(0, p.dashCd - dt * (1 + reinsLvl * 0.25));
+    p.invuln = Math.max(0, p.invuln - dt);
+
+    if (inp.dashPressed && p.dashCd <= 0) {
+      p.dashTimer = CONFIG.DASH_DURATION;
+      p.dashCd = CONFIG.DASH_BASE_CD * s.dashCdMult;
+      p.invuln = Math.max(p.invuln, CONFIG.DASH_DURATION + 0.15);
+      AudioSys.playDash();
+      this.spawnBurst(p.x + 18, p.y + 22, CONFIG.PAL.gold, 14);
+      this.shake = 4;
+    }
+
+    if (isBoss) {
+      this.worldScrollSpeed = CONFIG.BOSS_SCROLL_SPEED;
+      const moveSpeed = CONFIG.BOSS_ARENA_SPEED * s.speedMult * (1 + reinsLvl * 0.1);
+      if (p.dashTimer > 0) {
+        p.dashTimer -= dt;
+        const dashDirX = Math.abs(inp.moveX) > 0.15 ? Math.sign(inp.moveX) : 1;
+        p.screenVx = dashDirX * CONFIG.DASH_SPEED * 0.9;
+      } else {
+        p.screenVx = lerp(p.screenVx, inp.moveX * moveSpeed, dt * 8.5);
+      }
+      p.x = clamp(p.x + p.screenVx * dt, 42, 760);
+      p.vx = this.worldScrollSpeed + p.screenVx;
+
+      const vertForce = inp.moveY * CONFIG.VERT_ACCEL * s.agilityMult * (1 + reinsLvl * 0.14);
+      p.vy += vertForce * dt;
+      p.vy -= p.vy * CONFIG.VERT_DRAG * dt;
+      p.vy = clamp(p.vy, -360, 360);
+    } else {
+      if (p.dashTimer > 0) {
+        p.dashTimer -= dt;
+        p.vx = CONFIG.DASH_SPEED * s.speedMult;
+        p.vy *= 0.85;
+      } else {
+        const targetSpeed = lerp(
+          CONFIG.MIN_SPEED,
+          CONFIG.MAX_SPEED * s.speedMult * (1 + reinsLvl * 0.1),
+          (inp.moveX + 1) * 0.5
+        );
+        p.vx = lerp(p.vx, targetSpeed, dt * 4.5);
+
+        const vertForce = inp.moveY * CONFIG.VERT_ACCEL * s.agilityMult * (1 + reinsLvl * 0.14);
+        p.vy += vertForce * dt;
+        p.vy -= p.vy * CONFIG.VERT_DRAG * dt;
+        p.vy = clamp(p.vy, -360, 360);
+      }
+      this.worldScrollSpeed = p.vx;
+      p.screenVx = 0;
+      p.x = lerp(p.x, 165 + ((p.vx - CONFIG.MIN_SPEED) / (CONFIG.MAX_SPEED - CONFIG.MIN_SPEED)) * 75, dt * 3);
+    }
+
+    p.y += p.vy * dt;
+    if (p.y < 36) { p.y = 36; p.vy = Math.max(0, p.vy); }
+    if (p.y > CONFIG.GROUND_Y - 76) {
+      p.y = CONFIG.GROUND_Y - 76;
+      p.vy = -140;
+      if (!cozy) this.damagePlayer(1, true); // Cozy mode safely snow-bounces off roofs!
+    }
+
+    p.pitch = lerp(p.pitch, clamp(p.vy / 480, -0.35, 0.35), dt * 10);
+    this.worldX += this.worldScrollSpeed * dt;
+    this.sectorDist += this.worldScrollSpeed * dt;
+
+    if (Math.random() < 0.65) {
+      p.trail.push({ x: p.x + 8, y: p.y + 30, life: 0.45, color: p.dashTimer > 0 ? CONFIG.PAL.gold : CONFIG.PAL.amberWarm });
+    }
+    p.trail.forEach(t => { t.x -= this.worldScrollSpeed * dt * 0.7; t.life -= dt; });
+    p.trail = p.trail.filter(t => t.life > 0);
+
+    // Gift Printer Reload
+    if (p.giftAmmo < s.maxGifts) {
+      p.giftReload += dt * s.reloadMult * (0.85 + forgeLvl * 0.32);
+      if (p.giftReload >= 1.05) {
+        p.giftReload = 0;
+        p.giftAmmo++;
+      }
+    }
+
+    // Drop Gift
+    if (inp.dropPressed && p.giftAmmo > 0) {
+      p.giftAmmo--;
+      AudioSys.playDrop();
+      const gx = this.worldX + p.x + 16;
+      const gy = p.y + 26;
+      const isGoldenCharge = s.goldenCargoCharges > 0;
+      if (isGoldenCharge) s.goldenCargoCharges--;
+      const worldGiftVx = isBoss ? this.worldScrollSpeed + p.screenVx * 0.35 : p.vx * 0.52;
+      this.gifts.push({
+        x: gx, y: gy,
+        vx: worldGiftVx,
+        vy: Math.max(40, p.vy * 0.35 + 45),
+        splitDone: false,
+        mini: false,
+        wrappedGold: isGoldenCharge,
+        rot: 0
+      });
+    }
+
+    // Starlight Defense Turret Aim & Fire (Smart Auto-Aim for Touch & Cozy Assist!)
+    const gunX = p.x + 36;
+    const gunY = p.y + 18;
+    const nearest = this.findNearestEnemy(gunX, gunY);
+    if (inp.hasStickAim) {
+      p.aimAngle = Math.atan2(inp.aimY, inp.aimX);
+    } else if (Input.activeMode === 'TOUCH') {
+      // If user tapped a specific sky spot, aim there; otherwise smart auto-aim!
+      let tappedAim = null;
+      for (const t of Input.touches.values()) { if (t.role === 'aimtap') tappedAim = t; }
+      if (tappedAim) p.aimAngle = Math.atan2(tappedAim.y - gunY, tappedAim.x - gunX);
+      else p.aimAngle = nearest ? Math.atan2(nearest.sy - gunY, nearest.sx - gunX) : -0.05;
+    } else if (Input.mouse.active && Input.activeMode === 'KBM') {
+      p.aimAngle = Math.atan2(Input.mouse.y - gunY, Input.mouse.x - gunX);
+    } else {
+      p.aimAngle = nearest ? Math.atan2(nearest.sy - gunY, nearest.sx - gunX) : -0.05;
+    }
+
+    p.turretCd = Math.max(0, p.turretCd - dt);
+    const cozyAutoFire = cozy && nearest && dist(gunX, gunY, nearest.sx, nearest.sy) < 340;
+    if ((inp.fireHeld || inp.firePressed || cozyAutoFire) && p.turretCd <= 0) {
+      p.turretCd = (CONFIG.TURRET_BASE_CD / s.turretRateMult) / (0.85 + forgeLvl * 0.28);
+      if (!cozyAutoFire || inp.fireHeld) AudioSys.playShoot();
+      const fireAng = cozyAutoFire && !inp.fireHeld && nearest ? Math.atan2(nearest.sy - gunY, nearest.sx - gunX) : p.aimAngle;
+      const angles = s.twinShot ? [fireAng - 0.08, fireAng + 0.08] : [fireAng];
+      for (const a of angles) {
+        this.bullets.push({
+          x: this.worldX + gunX,
+          y: gunY,
+          vx: Math.cos(a) * CONFIG.TURRET_SPEED + this.worldScrollSpeed * 0.28,
+          vy: Math.sin(a) * CONFIG.TURRET_SPEED,
+          pierce: s.pierceShots,
+          life: 1.5
+        });
+      }
+    }
+  },
+
+  findNearestEnemy(sx, sy) {
+    let best = null, bestD = 560;
+    for (const e of this.enemies) {
+      const ex = e.x - this.worldX;
+      if (ex < sx - 40 || ex > CONFIG.W) continue;
+      const d = dist(sx, sy, ex, e.y);
+      if (d < bestD) { bestD = d; best = { sx: ex, sy: e.y }; }
+    }
+    if (this.boss) {
+      if (this.boss.phase === 1) {
+        for (const py of this.boss.pylons) {
+          if (py.hp <= 0) continue;
+          const bx = this.boss.screenX + py.ox;
+          const by = this.boss.y + py.oy;
+          const d = dist(sx, sy, bx, by);
+          if (d < bestD) { bestD = d; best = { sx: bx, sy: by }; }
+        }
+      } else {
+        const bx = this.boss.screenX;
+        const by = this.boss.y + 12;
+        const d = dist(sx, sy, bx, by);
+        if (d < bestD) best = { sx: bx, sy: by };
+      }
+    }
+    return best;
+  },
+
+  updateWorld(wDt) {
+    while (this.nextHouseX < this.worldX + CONFIG.W + 500) {
+      this.spawnTownChunk();
+    }
+    if (this.worldX > this.nextEnemyX && !this.isBossNight(this.night)) {
+      this.spawnEnemyWave();
+    }
+
+    for (const c of this.chimneys) {
+      c.smokeTimer -= wDt;
+      if (c.smokeTimer <= 0 && c.x > this.worldX - 40 && c.x < this.worldX + CONFIG.W + 40) {
+        c.smokeTimer = 0.28;
+        this.particles.push({
+          x: c.x - this.worldX + rand(-3, 3),
+          y: c.y - 6,
+          vx: -28 + rand(-8, 8),
+          vy: rand(-34, -18),
+          size: rand(3, 6),
+          life: 1.2, maxLife: 1.2,
+          color: c.golden ? 'rgba(255,213,79,0.5)' : 'rgba(195,215,240,0.28)'
+        });
+      }
+    }
+
+    this.houses = this.houses.filter(h => h.x + h.w > this.worldX - 200);
+    this.props = this.props.filter(pr => pr.x > this.worldX - 180);
+    this.chimneys = this.chimneys.filter(c => c.x > this.worldX - 140);
+  },
+
+  updateGifts(wDt) {
+    const s = this.stats;
+    for (let i = this.gifts.length - 1; i >= 0; i--) {
+      const g = this.gifts[i];
+      g.vy += CONFIG.GIFT_GRAVITY * wDt;
+      if (!this.isBossNight(this.night)) g.vx -= 18 * wDt;
+      g.rot += 4 * wDt;
+
+      if (s.clusterGifts && !g.splitDone && !g.mini && g.vy > 135) {
+        g.splitDone = true;
+        for (const offset of [-75, 75]) {
+          this.gifts.push({ x: g.x, y: g.y, vx: g.vx + offset, vy: g.vy - 30, mini: true, wrappedGold: g.wrappedGold, splitDone: true, rot: 0 });
+        }
+      }
+
+      if (s.magnetForce > 0) {
+        let targetX = null, targetY = null, bestD = 185;
+        for (const c of this.chimneys) {
+          if (c.delivered) continue;
+          const d = dist(g.x, g.y, c.x, c.y);
+          if (d < bestD) { bestD = d; targetX = c.x; targetY = c.y; }
+        }
+        if (this.boss && this.boss.phase >= 2) {
+          const targets = this.boss.kind === 'zeppelin' ? [0] : [-20, 22];
+          for (const ox of targets) {
+            const wx = this.worldX + this.boss.screenX + ox;
+            const wy = this.boss.y - 38;
+            const d = dist(g.x, g.y, wx, wy);
+            if (d < bestD) { bestD = d; targetX = wx; targetY = wy; }
+          }
+        }
+        if (targetX !== null) {
+          const ang = Math.atan2(targetY - g.y, targetX - g.x);
+          g.vx += Math.cos(ang) * s.magnetForce * wDt * 3.2;
+          g.vy += Math.sin(ang) * s.magnetForce * wDt * 2.2;
+        }
+      }
+
+      g.x += g.vx * wDt;
+      g.y += g.vy * wDt;
+
+      let removed = false;
+      const hitRad = CONFIG.CHIMNEY_HIT_RADIUS + s.hitRadiusBonus;
+      for (const c of this.chimneys) {
+        if (c.delivered) continue;
+        if (Math.abs(g.x - c.x) < hitRad && Math.abs(g.y - c.y) < 18) {
+          c.delivered = true;
+          const isBullseye = g.wrappedGold || Math.abs(g.x - c.x) < (CONFIG.CHIMNEY_BULLSEYE_RADIUS + s.hitRadiusBonus * 0.4);
+          this.onChimneyDelivered(c, isBullseye, g.wrappedGold);
+          removed = true;
+          break;
+        }
+      }
+
+      // Boss Smokestack / Hatch Bombardment (Phase 2+)
+      if (!removed && this.boss && this.boss.phase >= 2) {
+        const gScreenX = g.x - this.worldX;
+        const bx = this.boss.screenX;
+        const by = this.boss.y;
+        const bonusDmg = g.wrappedGold ? 1 : 0;
+        const hitStackL = dist(gScreenX, g.y, bx - 20, by - 38) < (32 + s.hitRadiusBonus);
+        const hitStackR = dist(gScreenX, g.y, bx + 22, by - 38) < (32 + s.hitRadiusBonus);
+        const hitDeck = Math.abs(gScreenX - bx) < (88 + s.hitRadiusBonus) && Math.abs(g.y - (by - 14)) < 26;
+
+        if (hitStackL || hitStackR) {
+          this.hitBossBoiler((g.mini ? 1.5 : 3) + bonusDmg, true);
+          removed = true;
+        } else if (hitDeck) {
+          this.hitBossBoiler((g.mini ? 1 : 2) + bonusDmg, false);
+          removed = true;
+        }
+      }
+
+      if (!removed && g.y >= CONFIG.GROUND_Y - 12) {
+        if (!g.mini) {
+          this.combo = 0;
+          this.missedCount++;
+        }
+        if (s.coalBombs) {
+          const gx = g.x - this.worldX;
+          this.spawnRing(gx, CONFIG.GROUND_Y - 14, CONFIG.PAL.amberWarm, 72);
+          this.spawnBurst(gx, CONFIG.GROUND_Y - 14, CONFIG.PAL.crimson, 14);
+          AudioSys.playPop();
+          for (const e of this.enemies) {
+            if (dist(e.x, e.y, g.x, CONFIG.GROUND_Y - 14) < 95) e.hp -= 3;
+          }
+        } else {
+          this.spawnBurst(g.x - this.worldX, CONFIG.GROUND_Y - 8, CONFIG.PAL.snow, 6);
+        }
+        removed = true;
+      }
+
+      if (removed) this.gifts.splice(i, 1);
+    }
+  },
+
+  onChimneyDelivered(c, isBullseye, wasWrappedGold = false) {
+    this.deliveredCount++;
+    this.combo++;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
+
+    const sx = c.x - this.worldX;
+    const goldMult = (c.golden ? 3 : 1) * (wasWrappedGold ? 1.5 : 1);
+    const cheerGain = Math.round(((isBullseye ? 15 : 8) * goldMult + Math.min(this.combo, 12)) * this.stats.cheerMult);
+    const pts = Math.round((isBullseye ? 250 : 120) * goldMult * (1 + Math.floor(this.combo / 4)));
+
+    this.cheer += cheerGain;
+    this.score += pts;
+
+    if (isBullseye) {
+      this.bullseyeCount++;
+      AudioSys.playBullseye(this.combo);
+      this.spawnRing(sx, c.y, CONFIG.PAL.gold, 42);
+      this.spawnBurst(sx, c.y, CONFIG.PAL.gold, 16);
+      this.spawnPopup(sx, c.y - 18, c.golden ? `GOLDEN BULLSEYE! +${pts}` : `BULLSEYE x${this.combo}!`, CONFIG.PAL.gold);
+      if (this.stats.cometBonus) this.riftDust = Math.min(this.riftMaxDust, this.riftDust + 10);
+      if (this.stats.cocoaSparks) {
+        const target = this.findNearestEnemy(sx, c.y);
+        if (target) {
+          const ang = Math.atan2(target.sy - c.y, target.sx - sx);
+          this.bullets.push({ x: c.x, y: c.y - 8, vx: Math.cos(ang) * 420, vy: Math.sin(ang) * 420, pierce: 1, life: 1.4, ember: true });
+        }
+      }
+    } else {
+      AudioSys.playDelivered();
+      this.spawnBurst(sx, c.y, CONFIG.PAL.amber, 9);
+      this.spawnPopup(sx, c.y - 14, `+${pts}`, CONFIG.PAL.amber);
+    }
+
+    if (this.stats.cupidHeal && this.combo > 0 && this.combo % 8 === 0) {
+      this.stats.hull = Math.min(this.stats.maxHull, this.stats.hull + 1);
+      this.spawnPopup(this.player.x + 20, this.player.y - 18, 'CUPID +1 HULL', '#ff85b3');
+    }
+  },
+
+  updateBullets(wDt) {
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.x += b.vx * wDt;
+      b.y += b.vy * wDt;
+      b.life -= wDt;
+
+      let alive = b.life > 0 && b.y > -20 && b.y < CONFIG.GROUND_Y;
+      const bx = b.x - this.worldX;
+
+      if (alive) {
+        for (const e of this.enemies) {
+          if (e.hp <= 0) continue;
+          if (dist(b.x, b.y, e.x, e.y) < 22) {
+            e.hp -= this.stats.turretDmg;
+            b.pierce--;
+            this.spawnBurst(bx, b.y, CONFIG.PAL.ice, 7);
+            AudioSys.playPop();
+
+            if (this.stats.chainLightning) {
+              for (const e2 of this.enemies) {
+                if (e2 !== e && e2.hp > 0 && dist(e.x, e.y, e2.x, e2.y) < 150) {
+                  e2.hp -= 1;
+                  this.particles.push({ x: e.x - this.worldX, y: e.y, tx: e2.x - this.worldX, ty: e2.y, lightning: true, life: 0.16, maxLife: 0.16 });
+                  break;
+                }
+              }
+            }
+            if (b.pierce <= 0) { alive = false; break; }
+          }
+        }
+      }
+
+      if (alive && this.boss) {
+        if (this.boss.phase === 1) {
+          for (const py of this.boss.pylons) {
+            if (py.hp <= 0) continue;
+            const px = this.boss.screenX + py.ox;
+            const pyy = this.boss.y + py.oy;
+            if (dist(bx, b.y, px, pyy) < 28) {
+              py.hp -= this.stats.turretDmg;
+              b.pierce--;
+              this.boss.hurtFlash = 0.12;
+              this.spawnBurst(px, pyy, CONFIG.PAL.ice, 8);
+              AudioSys.playPop();
+              if (py.hp <= 0) {
+                this.spawnRing(px, pyy, CONFIG.PAL.ice, 64);
+                this.shake = 7;
+                this.score += 500;
+              }
+              if (b.pierce <= 0) { alive = false; break; }
+            }
+          }
+        } else {
+          const hitFurnace = Math.abs(bx - this.boss.screenX) < 58 && Math.abs(b.y - (this.boss.y + 12)) < 24;
+          const hitTop = Math.abs(bx - this.boss.screenX) < 42 && Math.abs(b.y - (this.boss.y - 34)) < 22;
+          if (hitFurnace || hitTop) {
+            b.pierce--;
+            this.boss.hurtFlash = 0.08;
+            this.boss.boilerHp -= 0.45 * this.stats.turretDmg;
+            this.spawnBurst(bx, b.y, CONFIG.PAL.amberWarm, 5);
+            AudioSys.playPop();
+            if (this.boss.boilerHp <= 0) {
+              this.onBossDefeated();
+            }
+            if (b.pierce <= 0) alive = false;
+          }
+        }
+      }
+
+      if (!alive) this.bullets.splice(i, 1);
+    }
+  },
+
+  updateEnemies(wDt) {
+    const px = this.worldX + this.player.x + 24;
+    const py = this.player.y + 18;
+    const shotSpeedMult = SaveData.data.cozyMode ? 0.7 : 1;
+
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.hp <= 0) {
+        const sx = e.x - this.worldX;
+        this.spawnBurst(sx, e.y, CONFIG.PAL.ice, 16);
+        this.spawnRing(sx, e.y, CONFIG.PAL.amber, 34);
+        this.score += 150;
+        this.cheer += Math.round(6 * this.stats.cheerMult);
+        AudioSys.playPop();
+        this.enemies.splice(i, 1);
+        continue;
+      }
+
+      if (e.type === 'mine') {
+        e.phase += wDt * 2.4;
+        e.y = e.baseY + Math.sin(e.phase) * 24;
+      } else if (e.type === 'turret') {
+        e.cd -= wDt;
+        if (e.cd <= 0 && e.x > this.worldX + 80 && e.x < this.worldX + CONFIG.W - 20) {
+          e.cd = (this.night <= 2 ? 2.4 : 1.7) * (SaveData.data.cozyMode ? 1.35 : 1);
+          const ang = Math.atan2(py - e.y, px - e.x);
+          this.enemyShots.push({ x: e.x, y: e.y - 12, vx: Math.cos(ang) * 205 * shotSpeedMult, vy: Math.sin(ang) * 205 * shotSpeedMult, life: 4 });
+        }
+      } else if (e.type === 'searchlight') {
+        e.angle += e.dir * 0.9 * wDt;
+        if (e.angle > -0.75) { e.angle = -0.75; e.dir = -1; }
+        if (e.angle < -2.35) { e.angle = -2.35; e.dir = 1; }
+        e.alertCd = Math.max(0, e.alertCd - wDt);
+
+        const dToSleigh = dist(e.x, e.y, px, py);
+        if (dToSleigh < 360) {
+          const angToPlayer = Math.atan2(py - e.y, px - e.x);
+          if (Math.abs(angToPlayer - e.angle) < 0.22 && e.alertCd <= 0) {
+            e.alertCd = SaveData.data.cozyMode ? 1.25 : 0.85;
+            this.enemyShots.push({ x: e.x, y: e.y - 14, vx: Math.cos(angToPlayer) * 265 * shotSpeedMult, vy: Math.sin(angToPlayer) * 265 * shotSpeedMult, life: 3.5, flak: true });
+          }
+        }
+      } else if (e.type === 'elf') {
+        e.x += (e.vx + this.worldScrollSpeed * 0.45) * wDt;
+        e.y += Math.sin(this.time * 4 + e.x * 0.02) * 55 * wDt;
+        e.cd -= wDt;
+        if (e.cd <= 0 && e.x > this.worldX + 200 && e.x < this.worldX + CONFIG.W) {
+          e.cd = SaveData.data.cozyMode ? 2.1 : 1.5;
+          const ang = Math.atan2(py - e.y, px - e.x);
+          this.enemyShots.push({ x: e.x - 14, y: e.y, vx: Math.cos(ang) * 250 * shotSpeedMult, vy: Math.sin(ang) * 250 * shotSpeedMult, life: 3.5 });
+        }
+      }
+
+      if (dist(e.x, e.y, px, py) < 28) {
+        this.damagePlayer(1);
+        e.hp = 0;
+      }
+
+      if (e.x < this.worldX - 160) this.enemies.splice(i, 1);
+    }
+
+    for (let i = this.enemyShots.length - 1; i >= 0; i--) {
+      const s = this.enemyShots[i];
+      s.x += s.vx * wDt;
+      s.y += s.vy * wDt;
+      s.life -= wDt;
+
+      if (dist(s.x, s.y, px, py) < 20) {
+        this.damagePlayer(1);
+        this.enemyShots.splice(i, 1);
+        continue;
+      }
+      if (s.life <= 0 || s.y > CONFIG.GROUND_Y || s.x < this.worldX - 120) {
+        this.enemyShots.splice(i, 1);
+      }
+    }
+  },
+
+  updateBoss(wDt) {
+    const b = this.boss;
+    b.hurtFlash = Math.max(0, b.hurtFlash - wDt);
+    b.screenX = b.baseScreenX + Math.sin(this.time * 0.72) * 145;
+    b.y = b.baseY + Math.sin(this.time * 1.3) * 28;
+
+    if (b.phase === 1 && b.pylons.every(p => p.hp <= 0)) {
+      b.phase = 2;
+      this.shake = 10;
+      this.hitstop = 0.08;
+      this.spawnRing(b.screenX, b.y, CONFIG.PAL.amber, 110);
+      this.spawnPopup(CONFIG.W / 2, 110, 'SHIELDS DOWN! FLY OVERHEAD & BOMB THE TOP!', CONFIG.PAL.gold);
+    }
+    if (b.phase === 2 && b.boilerHp <= b.boilerMaxHp * 0.4) {
+      b.phase = 3;
+      this.spawnPopup(b.screenX, b.y - 78, `${b.title} OVERDRIVE!`, CONFIG.PAL.crimson);
+    }
+
+    if (Math.abs(this.player.x + 24 - b.screenX) < 88 && Math.abs(this.player.y + 18 - b.y) < 24) {
+      this.damagePlayer(1);
+    }
+
+    const cozy = SaveData.data.cozyMode;
+    const shotMult = cozy ? 0.72 : 1;
+    b.attackCd -= wDt;
+    if (b.attackCd <= 0) {
+      b.attackCd = (b.phase === 3 ? 1.25 : 1.85) * (cozy ? 1.3 : 1);
+      const sx = this.worldX + b.screenX - 40;
+      const sy = b.y + 8;
+      const count = b.phase === 3 ? (cozy ? 3 : 5) : (cozy ? 2 : 3);
+      const spread = 0.27;
+      const baseAng = Math.atan2(this.player.y - sy, (this.worldX + this.player.x) - sx);
+      for (let i = 0; i < count; i++) {
+        const a = baseAng + (i - (count - 1) / 2) * spread;
+        this.enemyShots.push({ x: sx, y: sy, vx: Math.cos(a) * 230 * shotMult + this.worldScrollSpeed * 0.55, vy: Math.sin(a) * 230 * shotMult, life: 4, flak: true });
+      }
+    }
+
+    b.elfCd -= wDt;
+    if (b.elfCd <= 0 && b.kind !== 'zeppelin') {
+      b.elfCd = (b.phase === 3 ? 3.5 : 5.2) * (cozy ? 1.35 : 1);
+      this.enemies.push({ type: 'elf', x: this.worldX + CONFIG.W + 30, y: rand(90, 260), vx: -160, hp: 2, maxHp: 2, cd: 1.0 });
+    }
+  },
+
+  hitBossBoiler(dmg, directStack) {
+    const b = this.boss;
+    if (!b) return;
+    b.boilerHp -= dmg;
+    b.hurtFlash = 0.2;
+    this.hitstop = 0.06;
+    this.shake = 9;
+    AudioSys.playHit();
+    this.spawnBurst(b.screenX, b.y - 36, CONFIG.PAL.gold, 22);
+    this.spawnRing(b.screenX, b.y - 36, CONFIG.PAL.amberWarm, 60);
+    this.spawnPopup(b.screenX, b.y - 68, directStack ? `DIRECT HIT! -${dmg}` : `DECK HIT! -${dmg}`, CONFIG.PAL.gold);
+    this.score += directStack ? 550 : 300;
+    this.cheer += directStack ? 24 : 12;
+
+    if (b.boilerHp <= 0) {
+      this.onBossDefeated();
+    }
+  },
+
+  onBossDefeated() {
+    if (!this.boss) return;
+    const b = this.boss;
+    this.spawnBurst(b.screenX, b.y, CONFIG.PAL.gold, 42);
+    this.spawnRing(b.screenX, b.y, CONFIG.PAL.crimson, 140);
+    this.score += 1800 + this.night * 250;
+    this.cheer += 75;
+    this.boss = null;
+    this.enemyShots = [];
+    AudioSys.playBullseye(7);
+
+    if (this.night === 9 && !this.endlessMode) {
+      this.finishRun(true); // Victory on Night 9! (With Endless Overtime option!)
+    } else {
+      this.enterWarpTransition(); // Act 1/2 Boss cleared -> Warp to Workshop & Next Act!
+    }
+  },
+
+  damagePlayer(dmg, fromGround = false) {
+    if (this.inRift || this.player.invuln > 0) return;
+    const s = this.stats;
+    this.player.invuln = SaveData.data.cozyMode ? 1.45 : 1.05;
+    this.hitstop = 0.06;
+    this.shake = 9;
+    this.flash = 0.65;
+    AudioSys.playHit();
+    this.spawnBurst(this.player.x + 22, this.player.y + 18, CONFIG.PAL.crimson, 16);
+
+    if (!fromGround) this.combo = 0;
+
+    if (s.shield > 0) {
+      s.shield--;
+      s.shieldTimer = 0;
+      this.spawnPopup(this.player.x + 20, this.player.y - 12, 'SHIELD HIT!', CONFIG.PAL.ice);
+    } else {
+      s.hull -= dmg;
+      this.spawnPopup(this.player.x + 20, this.player.y - 12, '-1 HULL', CONFIG.PAL.crimson);
+      if (s.hull <= 0) {
+        this.finishRun(false);
+      }
+    }
+  },
+
+  finishRun(won) {
+    const sv = SaveData.data;
+    sv.bestScore = Math.max(sv.bestScore, this.score);
+    sv.bestNight = Math.max(sv.bestNight, this.night);
+    sv.totalGifts += this.deliveredCount;
+    if (won) sv.wins++;
+
+    // Meta-Progression payout: Starlight Dust + Assembly Line Bonus!
+    const baseDust = Math.floor(this.score / 110) + this.deliveredCount * 2 + (this.night - 1) * 14 + (won ? 85 : 0);
+    const assemblyBonus = sv.stations.benchLv * 8 + sv.stations.paintLv * 8 + sv.stations.wrapLv * 10 + sv.elves.length * 6;
+    this.lastStarlightGain = Math.max(12, baseDust);
+    this.lastAssemblyBonus = assemblyBonus;
+    sv.starlight += this.lastStarlightGain + this.lastAssemblyBonus;
+    sv.save();
+
+    this.endLockTimer = CONFIG.END_LOCKOUT_TIME; // Anti-Spacebar-Spam Guard!
+    this.state = won ? 'VICTORY' : 'GAMEOVER';
+  },
+
+  updateEndScreenInput(inp) {
+    const won = this.state === 'VICTORY';
+    if (inp.enterPressed) {
+      this.resetRun(false);
+      this.state = 'PLAYING';
+      AudioSys.playDash();
+      return;
+    }
+    if (this.justKeyH()) {
+      this.state = 'HANGAR';
+      AudioSys.playPowerClick();
+      return;
+    }
+    if (won && inp.overtimePressed) {
+      this.startEndlessOvertime();
+      return;
+    }
+    if (Input.mouse.justLeft) {
+      const mx = Input.mouse.x, my = Input.mouse.y;
+      if (mx >= 210 && mx <= 460 && my >= 368 && my <= 414) {
+        this.state = 'HANGAR';
+        AudioSys.playPowerClick();
+      } else if (mx >= 500 && mx <= 750 && my >= 368 && my <= 414) {
+        this.resetRun(false);
+        this.state = 'PLAYING';
+        AudioSys.playDash();
+      } else if (won && mx >= 310 && mx <= 650 && my >= 426 && my <= 466) {
+        this.startEndlessOvertime();
+      }
+    }
+  },
+
+  startEndlessOvertime() {
+    this.endlessMode = true;
+    this.stats.hull = this.stats.maxHull;
+    this.stats.shield = this.stats.maxShield;
+    this.enterWarpTransition();
+  },
+
+  // ==========================================================================
+  // 1ST-PERSON SNOW-WARP TUNNEL (8.5s) & WORKSHOP DRAFT
+  // ==========================================================================
+  enterWarpTransition() {
+    this.state = 'WARP';
+    this.warpTimer = CONFIG.WARP_DURATION;
+    this.warpTilt = 0;
+    AudioSys.playWarpStart();
+
+    const ownedIds = new Set(this.stats.ownedUpgrades.map(u => u.id));
+    const available = UPGRADE_POOL.filter(u => !ownedIds.has(u.id) || u.id === 'reactor');
+    this.workshopChoices = [];
+    const copy = [...available];
+    for (let i = 0; i < 3 && copy.length > 0; i++) {
+      const idx = randInt(0, copy.length - 1);
+      this.workshopChoices.push(copy.splice(idx, 1)[0]);
+    }
+    const ownedReindeer = new Set(this.stats.reindeer.map(r => r.id));
+    const nextR = REINDEER_ROSTER.filter(r => !ownedReindeer.has(r.id));
+    // Bond Lv 3 ensures Rudolph becomes recruitable sooner!
+    if (SaveData.data.stableBondLv >= 3 && !ownedReindeer.has('rudolph') && this.night >= 4) {
+      this.workshopRecruit = REINDEER_ROSTER.find(r => r.id === 'rudolph');
+    } else {
+      this.workshopRecruit = nextR.length > 0 ? nextR[0] : null;
+    }
+  },
+
+  updateWarp(dt, inp) {
+    this.warpTimer -= dt;
+    this.warpTilt = lerp(this.warpTilt, inp.moveX * 26, dt * 6);
+    for (const st of this.warpStars) {
+      st.dist += st.speed * dt * (1 + st.dist * 0.018);
+      if (st.dist > 560) st.dist = rand(8, 35);
+    }
+    const skipAllowed = this.warpTimer < (CONFIG.WARP_DURATION - CONFIG.WARP_SKIP_GRACE);
+    if ((skipAllowed && inp.anyConfirm) || this.warpTimer <= 0) {
+      this.state = 'WORKSHOP';
+    }
+  },
+
+  updateWorkshopInput(inp) {
+    if (inp.power1 && this.workshopChoices[0]) this.pickWorkshopUpgrade(0);
+    if (inp.power2 && this.workshopChoices[1]) this.pickWorkshopUpgrade(1);
+    if (inp.power3 && this.workshopChoices[2]) this.pickWorkshopUpgrade(2);
+    if (inp.recruitPressed) this.tryRecruitReindeer();
+    if (inp.repairPressed) this.tryRepairHull();
+
+    if (Input.mouse.justLeft) {
+      const mx = Input.mouse.x, my = Input.mouse.y;
+      for (let i = 0; i < this.workshopChoices.length; i++) {
+        const cx = 110 + i * 260, cy = 148, cw = 228, ch = 175;
+        if (mx >= cx && mx <= cx + cw && my >= cy && my <= cy + ch) {
+          this.pickWorkshopUpgrade(i);
+          return;
+        }
+      }
+      if (mx >= 110 && mx <= 460 && my >= 355 && my <= 435) this.tryRecruitReindeer();
+      if (mx >= 500 && mx <= 850 && my >= 355 && my <= 435) this.tryRepairHull();
+    }
+  },
+
+  tryRecruitReindeer() {
+    if (this.workshopRecruit && this.cheer >= 55) {
+      this.cheer -= 55;
+      this.stats.reindeer.push(this.workshopRecruit);
+      this.workshopRecruit.apply(this.stats, this.stats.perkMult);
+      this.workshopRecruit = null;
+      AudioSys.playBullseye(5);
+    }
+  },
+
+  tryRepairHull() {
+    if (this.cheer >= 35 && this.stats.hull < this.stats.maxHull) {
+      this.cheer -= 35;
+      this.stats.hull = Math.min(this.stats.maxHull, this.stats.hull + 2);
+      AudioSys.playDelivered();
+    }
+  },
+
+  pickWorkshopUpgrade(idx) {
+    const upg = this.workshopChoices[idx];
+    if (!upg) return;
+    upg.apply(this.stats);
+    this.stats.ownedUpgrades.push(upg);
+    this.player.giftAmmo = this.stats.maxGifts;
+    this.stats.shield = this.stats.maxShield;
+    AudioSys.playBullseye(4);
+    this.setupSector(this.night + 1, false);
+    this.state = 'PLAYING';
+  },
+
+  // ==========================================================================
+  // NORTH POLE HANGAR (META-HUB LOGIC)
+  // ==========================================================================
+  updateHangarInput(inp) {
+    if (inp.power1) this.hangarTab = 0;
+    if (inp.power2) this.hangarTab = 1;
+    if (inp.power3) this.hangarTab = 2;
+    if (inp.power4) this.hangarTab = 3;
+    if (inp.enterPressed) {
+      this.resetRun(false);
+      this.state = 'PLAYING';
+      AudioSys.playDash();
+      return;
+    }
+    if (inp.pausePressed) {
+      this.state = 'TITLE';
+      return;
+    }
+
+    if (!Input.mouse.justLeft) return;
+    const mx = Input.mouse.x, my = Input.mouse.y;
+    const sv = SaveData.data;
+
+    // Header buttons
+    if (mx >= 655 && mx <= 810 && my >= 14 && my <= 46) {
+      this.resetRun(false);
+      this.state = 'PLAYING';
+      AudioSys.playDash();
+      return;
+    }
+    if (mx >= 822 && mx <= 942 && my >= 14 && my <= 46) {
+      this.state = 'TITLE';
+      return;
+    }
+
+    // 4 Bay Tabs
+    for (let t = 0; t < 4; t++) {
+      const tx = 40 + t * 225;
+      if (mx >= tx && mx <= tx + 210 && my >= 58 && my <= 92) {
+        this.hangarTab = t;
+        AudioSys.playPowerClick();
+        return;
+      }
+    }
+
+    // Bay 0: Sleigh Rigging & Frames
+    if (this.hangarTab === 0) {
+      const chassisKeys = [
+        { k: 'hullLv',    max: 4, base: 30 },
+        { k: 'shieldLv',  max: 3, base: 40 },
+        { k: 'reactorLv', max: 2, base: 65 },
+        { k: 'sackLv',    max: 4, base: 35 }
+      ];
+      for (let i = 0; i < 4; i++) {
+        const cx = 40 + i * 225, cy = 122;
+        if (mx >= cx && mx <= cx + 210 && my >= cy && my <= cy + 140) {
+          const item = chassisKeys[i];
+          const lv = sv.chassis[item.k];
+          const cost = item.base + lv * 30;
+          if (lv < item.max && sv.starlight >= cost) {
+            sv.starlight -= cost;
+            sv.chassis[item.k]++;
+            sv.save();
+            AudioSys.playBullseye(3);
+          }
+          return;
+        }
+      }
+      // Frames row
+      for (let i = 0; i < SLEIGH_FRAMES.length; i++) {
+        const fx = 40 + i * 300, fy = 290;
+        if (mx >= fx && mx <= fx + 280 && my >= fy && my <= fy + 150) {
+          const fr = SLEIGH_FRAMES[i];
+          if (sv.unlockedFrames.includes(fr.id)) {
+            sv.sleighFrame = fr.id;
+            sv.save();
+            AudioSys.playPowerClick();
+          } else if (sv.starlight >= fr.cost) {
+            sv.starlight -= fr.cost;
+            sv.unlockedFrames.push(fr.id);
+            sv.sleighFrame = fr.id;
+            sv.save();
+            AudioSys.playBullseye(5);
+          }
+          return;
+        }
+      }
+    }
+
+    // Bay 1: Elf Barracks
+    if (this.hangarTab === 1) {
+      for (let i = 0; i < ELF_ROSTER.length; i++) {
+        const ex = 40 + i * 225, ey = 132;
+        if (mx >= ex && mx <= ex + 210 && my >= ey && my <= ey + 260) {
+          const elf = ELF_ROSTER[i];
+          if (!sv.elves.includes(elf.id) && sv.starlight >= elf.cost) {
+            sv.starlight -= elf.cost;
+            sv.elves.push(elf.id);
+            sv.save();
+            AudioSys.playBullseye(4);
+          }
+          return;
+        }
+      }
+    }
+
+    // Bay 2: Gift Assembly Line & Wrapping Stations
+    if (this.hangarTab === 2) {
+      const stations = [
+        { lvKey: 'benchLv', elfKey: 'benchElf', base: 35 },
+        { lvKey: 'paintLv', elfKey: 'paintElf', base: 40 },
+        { lvKey: 'wrapLv',  elfKey: 'wrapElf',  base: 45 }
+      ];
+      for (let i = 0; i < 3; i++) {
+        const sx = 40 + i * 300;
+        // Upgrade station tier button
+        if (mx >= sx && mx <= sx + 280 && my >= 230 && my <= 335) {
+          const st = stations[i];
+          const lv = sv.stations[st.lvKey];
+          const cost = st.base + lv * 35;
+          if (lv < 3 && sv.starlight >= cost) {
+            sv.starlight -= cost;
+            sv.stations[st.lvKey]++;
+            sv.save();
+            AudioSys.playBullseye(4);
+          }
+          return;
+        }
+        // Assign/Cycle Elf button
+        if (mx >= sx && mx <= sx + 280 && my >= 350 && my <= 425) {
+          if (sv.elves.length > 0) {
+            const st = stations[i];
+            const cur = sv.stations[st.elfKey];
+            const idx = cur ? sv.elves.indexOf(cur) : -1;
+            sv.stations[st.elfKey] = idx + 1 < sv.elves.length ? sv.elves[idx + 1] : null;
+            sv.save();
+            AudioSys.playPowerClick();
+          }
+          return;
+        }
+      }
+    }
+
+    // Bay 3: Reindeer Stables
+    if (this.hangarTab === 3) {
+      // Stable Bond Upgrade
+      if (mx >= 40 && mx <= 460 && my >= 340 && my <= 440) {
+        const cost = 55 + sv.stableBondLv * 55;
+        if (sv.stableBondLv < 3 && sv.starlight >= cost) {
+          sv.starlight -= cost;
+          sv.stableBondLv++;
+          sv.save();
+          AudioSys.playBullseye(5);
+        }
+        return;
+      }
+      // Lead Blessing Cycle + Cozy Mode Toggle
+      if (mx >= 500 && mx <= 920 && my >= 340 && my <= 440) {
+        const blessings = ['none', 'speed', 'magnet', 'lightning'];
+        sv.leadBlessing = blessings[(blessings.indexOf(sv.leadBlessing) + 1) % blessings.length];
+        sv.save();
+        AudioSys.playPowerClick();
+      }
+    }
+  },
+
+  // ==========================================================================
+  // PARTICLES & EFFECTS
+  // ==========================================================================
+  updateSnowAndParticles(dt) {
+    const wind = (this.night === 7 || this.night === 8) ? -85 : -35;
+    for (const f of this.snow) {
+      f.x += (f.vx + wind * (0.4 + f.layer * 0.35)) * dt;
+      f.y += f.vy * (0.7 + f.layer * 0.35) * dt;
+      f.rot += dt * 0.8;
+      if (f.x < -25) f.x = CONFIG.W + 25;
+      if (f.y > CONFIG.H + 25) { f.y = -20; f.x = rand(0, CONFIG.W); }
+    }
+
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.life -= dt;
+      if (pt.x !== undefined && pt.vx !== undefined) {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+      }
+      if (pt.ring) pt.r = lerp(pt.r, pt.maxR, dt * 12);
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const pp = this.popups[i];
+      pp.life -= dt;
+      pp.y -= 28 * dt;
+      if (pp.life <= 0) this.popups.splice(i, 1);
+    }
+  },
+
+  spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = rand(0, Math.PI * 2);
+      const sp = rand(35, 175);
+      this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, size: randInt(2, 4), color, life: rand(0.25, 0.55), maxLife: 0.55 });
+    }
+  },
+
+  spawnRing(x, y, color, maxR) {
+    this.particles.push({ x, y, r: 4, maxR, color, ring: true, life: 0.32, maxLife: 0.32 });
+  },
+
+  spawnPopup(x, y, text, color) {
+    this.popups.push({ x, y, text, color, life: 1.35, maxLife: 1.35 });
+  },
+
+  // ==========================================================================
+  // 8. RENDERING PIPELINE
+  // ==========================================================================
+  render() {
+    ctx.save();
+    if (this.shake > 0) {
+      ctx.translate(rand(-this.shake, this.shake), rand(-this.shake, this.shake));
+    }
+
+    if (this.state === 'WARP') {
+      this.renderWarpTunnel();
+      ctx.restore();
+      return;
+    }
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, CONFIG.H);
+    skyGrad.addColorStop(0, CONFIG.PAL.skyTop);
+    skyGrad.addColorStop(0.6, CONFIG.PAL.skyMid);
+    skyGrad.addColorStop(1, CONFIG.PAL.skyLow);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    ctx.fillStyle = CONFIG.PAL.gridDot;
+    const gridOff = (this.worldX * 0.08) % 36;
+    for (let gx = -gridOff; gx < CONFIG.W; gx += 36) {
+      for (let gy = 24; gy < CONFIG.GROUND_Y - 120; gy += 36) {
+        if (((Math.floor((gx + gridOff) / 36) + Math.floor(gy / 36)) % 3) === 0) {
+          ctx.fillRect(Math.floor(gx), gy, 4, 4);
+        }
+      }
+    }
+
+    for (const st of this.stars) {
+      const tw = 0.45 + 0.55 * Math.sin(this.time * st.speed + st.phase);
+      ctx.fillStyle = `rgba(220, 238, 255, ${tw.toFixed(2)})`;
+      ctx.fillRect(st.x, st.y, st.size * 2, st.size * 2);
+    }
+    this.drawMoon(820, 74);
+
+    this.drawParallaxMountains(0.12, 310, '#101b2e', 95);
+    this.drawParallaxMountains(0.24, 365, '#15243b', 65);
+    this.renderTown();
+
+    ctx.fillStyle = '#dceaff';
+    ctx.fillRect(0, CONFIG.GROUND_Y, CONFIG.W, CONFIG.H - CONFIG.GROUND_Y);
+    ctx.fillStyle = '#b4c9e3';
+    ctx.fillRect(0, CONFIG.GROUND_Y + 14, CONFIG.W, CONFIG.H - CONFIG.GROUND_Y - 14);
+
+    if (this.state !== 'HANGAR') {
+      this.renderEnemies();
+      this.renderGifts();
+      this.renderBullets();
+      if (this.isBossNight(this.night) && this.boss) this.renderBoss();
+      this.renderPlayerSleigh();
+    }
+    this.renderParticlesAndSnow();
+
+    if ((this.night === 7 || this.night === 8) && this.state === 'PLAYING') {
+      this.renderBlizzardFog();
+    }
+    if (this.riftBlend > 0.02) {
+      this.renderRiftOverlay();
+    }
+    if (this.flash > 0) {
+      ctx.fillStyle = `rgba(224, 45, 58, ${this.flash * 0.35})`;
+      ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+    }
+
+    if (this.state === 'TITLE') this.renderTitle();
+    else if (this.state === 'HANGAR') this.renderHangar();
+    else if (this.state === 'PLAYING') { this.renderHUD(); if (Input.isTouchUI()) this.renderTouchControls(); }
+    else if (this.state === 'WORKSHOP') this.renderWorkshop();
+    else if (this.state === 'PAUSED') { this.renderHUD(); this.renderPauseOverlay(); }
+    else if (this.state === 'GAMEOVER' || this.state === 'VICTORY') this.renderEndScreen();
+
+    ctx.restore();
+  },
+
+  drawMoon(mx, my) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 226, 148, 0.09)';
+    ctx.beginPath(); ctx.arc(mx, my, 48, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffebb3';
+    ctx.beginPath(); ctx.arc(mx, my, 22, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = CONFIG.PAL.skyTop;
+    ctx.beginPath(); ctx.arc(mx + 8, my - 4, 19, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  },
+
+  drawParallaxMountains(factor, baseY, color, amp) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(0, CONFIG.GROUND_Y);
+    const step = 48;
+    for (let sx = 0; sx <= CONFIG.W + step; sx += step) {
+      const wx = sx + this.worldX * factor;
+      const h = Math.sin(wx * 0.004) * amp * 0.6 + Math.cos(wx * 0.011) * amp * 0.4;
+      ctx.lineTo(sx, baseY - Math.abs(h));
+    }
+    ctx.lineTo(CONFIG.W, CONFIG.GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+  },
+
+  renderTown() {
+    for (const h of this.houses) {
+      const sx = Math.floor(h.x - this.worldX);
+      if (sx + h.w < -40 || sx > CONFIG.W + 40) continue;
+
+      ctx.fillStyle = h.baseColor;
+      ctx.fillRect(sx, h.y, h.w, h.h);
+
+      for (const w of h.windows) {
+        if (w.lit) {
+          const glow = 0.8 + 0.2 * Math.sin(this.time * 4 + w.flicker);
+          ctx.fillStyle = `rgba(255, 190, 85, ${glow * 0.16})`;
+          ctx.fillRect(sx + w.ox - 4, h.y + w.oy - 4, 20, 22);
+          ctx.fillStyle = '#ffcb66';
+        } else {
+          ctx.fillStyle = '#182233';
+        }
+        ctx.fillRect(sx + w.ox, h.y + w.oy, 12, 14);
+        ctx.fillStyle = '#332218';
+        ctx.fillRect(sx + w.ox + 5, h.y + w.oy, 2, 14);
+        ctx.fillRect(sx + w.ox, h.y + w.oy + 6, 12, 2);
+      }
+
+      ctx.fillStyle = '#4f2b18';
+      ctx.fillRect(sx + Math.floor(h.w / 2) - 8, CONFIG.GROUND_Y - 26, 16, 26);
+      ctx.fillStyle = '#299e57';
+      ctx.fillRect(sx + Math.floor(h.w / 2) - 4, CONFIG.GROUND_Y - 20, 8, 8);
+      ctx.fillStyle = '#e02938';
+      ctx.fillRect(sx + Math.floor(h.w / 2) - 1, CONFIG.GROUND_Y - 17, 2, 2);
+
+      ctx.fillStyle = '#1d2738';
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, h.y);
+      ctx.lineTo(sx + h.w / 2, h.y - h.roofH);
+      ctx.lineTo(sx + h.w + 6, h.y);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = CONFIG.PAL.snow;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(sx - 6, h.y);
+      ctx.lineTo(sx + h.w / 2, h.y - h.roofH);
+      ctx.lineTo(sx + h.w + 6, h.y);
+      ctx.stroke();
+
+      ctx.fillStyle = CONFIG.PAL.pineDark;
+      ctx.fillRect(sx - 2, h.y, h.w + 4, 4);
+      const blinkPhase = Math.floor(this.time * 3);
+      for (let i = 0; i < h.lights.length; i++) {
+        const lt = h.lights[i];
+        const on = (i + blinkPhase) % 2 === 0;
+        ctx.fillStyle = on ? lt.color : 'rgba(255,255,255,0.22)';
+        ctx.fillRect(sx + lt.ox, h.y + 3 + Math.floor(lt.oy), 4, 4);
+      }
+    }
+
+    for (const c of this.chimneys) {
+      const sx = Math.floor(c.x - this.worldX);
+      if (sx < -40 || sx > CONFIG.W + 40) continue;
+
+      ctx.fillStyle = c.golden ? CONFIG.PAL.goldDark : '#663434';
+      ctx.fillRect(sx - 9, c.y, 18, c.h);
+      ctx.fillStyle = c.golden ? CONFIG.PAL.gold : '#8c4949';
+      ctx.fillRect(sx - 11, c.y, 22, 5);
+      ctx.fillStyle = CONFIG.PAL.snow;
+      ctx.fillRect(sx - 11, c.y - 2, 22, 3);
+
+      if (!c.delivered) {
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+        ctx.fillStyle = c.golden ? `rgba(255, 213, 79, ${0.25 + pulse * 0.25})` : `rgba(255, 165, 65, ${0.18 + pulse * 0.16})`;
+        ctx.beginPath(); ctx.arc(sx, c.y, 16 + pulse * 4, 0, Math.PI * 2); ctx.fill();
+        if (c.golden) {
+          ctx.fillStyle = CONFIG.PAL.gold;
+          ctx.fillRect(sx - 2, c.y - 12 - Math.floor(pulse * 4), 4, 4);
+        }
+      } else {
+        ctx.fillStyle = CONFIG.PAL.pineBright;
+        ctx.fillRect(sx - 3, c.y - 8, 6, 6);
+      }
+    }
+
+    for (const pr of this.props) {
+      const sx = Math.floor(pr.x - this.worldX);
+      if (sx < -80 || sx > CONFIG.W + 80) continue;
+
+      if (pr.type === 'streetLamp') {
+        const cone = ctx.createRadialGradient(sx + 8, pr.y + 8, 4, sx + 8, pr.y + 24, 54);
+        cone.addColorStop(0, 'rgba(255, 200, 95, 0.36)');
+        cone.addColorStop(1, 'rgba(255, 180, 60, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath(); ctx.arc(sx + 8, pr.y + 20, 54, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(Sprites.streetLamp, sx, pr.y);
+      } else if (pr.type === 'wagon') {
+        ctx.fillStyle = 'rgba(255, 232, 150, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(sx, pr.y + 12);
+        ctx.lineTo(sx - 44, pr.y + 4);
+        ctx.lineTo(sx - 44, pr.y + 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.drawImage(Sprites.wagon, sx, pr.y);
+      } else if (pr.type === 'nativity') {
+        const glow = ctx.createRadialGradient(sx + 26, pr.y + 22, 4, sx + 26, pr.y + 22, 42);
+        glow.addColorStop(0, 'rgba(255, 215, 100, 0.34)');
+        glow.addColorStop(1, 'rgba(255, 190, 70, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath(); ctx.arc(sx + 26, pr.y + 22, 42, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(Sprites.nativity, sx, pr.y);
+      } else if (pr.type === 'xmasTree') {
+        ctx.drawImage(Sprites.xmasTree, sx, pr.y);
+      } else if (pr.type === 'smallTree') {
+        ctx.drawImage(Sprites.smallTree, sx, pr.y);
+      } else if (pr.type === 'snowman') {
+        ctx.drawImage(Sprites.snowman, sx, pr.y);
+      }
+    }
+  },
+
+  renderEnemies() {
+    for (const e of this.enemies) {
+      const sx = Math.floor(e.x - this.worldX);
+      if (sx < -60 || sx > CONFIG.W + 60) continue;
+
+      if (e.type === 'turret') {
+        ctx.drawImage(Sprites.turretSnowman, sx - 13, e.y - 17);
+      } else if (e.type === 'mine') {
+        ctx.strokeStyle = 'rgba(130, 175, 210, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(sx, e.y + 12); ctx.lineTo(sx, CONFIG.GROUND_Y); ctx.stroke();
+        ctx.drawImage(Sprites.iceMine, sx - 12, e.y - 14);
+      } else if (e.type === 'searchlight') {
+        ctx.fillStyle = '#334257';
+        ctx.fillRect(sx - 6, e.y - 14, 12, 54);
+        ctx.fillStyle = CONFIG.PAL.amber;
+        ctx.fillRect(sx - 5, e.y - 18, 10, 8);
+
+        ctx.save();
+        ctx.translate(sx, e.y - 14);
+        ctx.rotate(e.angle);
+        const cone = ctx.createLinearGradient(0, 0, 360, 0);
+        cone.addColorStop(0, 'rgba(255, 232, 130, 0.42)');
+        cone.addColorStop(1, 'rgba(255, 232, 130, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(360, -68);
+        ctx.lineTo(360, 68);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      } else if (e.type === 'elf') {
+        ctx.drawImage(Sprites.elfRocket, sx - 18, e.y - 10);
+        ctx.fillStyle = Math.random() < 0.5 ? CONFIG.PAL.amberWarm : CONFIG.PAL.gold;
+        ctx.fillRect(sx + 16, e.y - 3, randInt(4, 10), 6);
+      }
+    }
+
+    for (const e of this.enemies) {
+      if (e.type === 'elf') {
+        const sx = e.x - this.worldX;
+        if (sx > CONFIG.W) {
+          ctx.fillStyle = CONFIG.PAL.crimson;
+          ctx.fillRect(CONFIG.W - 18, e.y - 6, 10, 12);
+          ctx.fillStyle = '#fff';
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText('!', CONFIG.W - 15, e.y + 4);
+        }
+      }
+    }
+
+    for (const s of this.enemyShots) {
+      const sx = Math.floor(s.x - this.worldX);
+      ctx.fillStyle = s.flak ? CONFIG.PAL.amberWarm : CONFIG.PAL.ice;
+      ctx.fillRect(sx - 4, s.y - 4, 8, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - 2, s.y - 2, 4, 4);
+    }
+  },
+
+  renderBoss() {
+    const b = this.boss;
+    ctx.save();
+    ctx.translate(b.screenX, b.y);
+    const pulse = 0.6 + 0.4 * Math.sin(this.time * 9);
+
+    if (b.kind === 'zeppelin') {
+      // ACT I BOSS: ABOMINABLE FROST-ZEPPELIN
+      ctx.fillStyle = b.hurtFlash > 0 ? '#ffffff' : '#c6e2f7';
+      ctx.beginPath(); ctx.ellipse(0, -10, 96, 40, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#d92b3a';
+      ctx.fillRect(-86, -14, 172, 10);
+      ctx.fillStyle = '#4c6782';
+      ctx.fillRect(-46, 26, 92, 16);
+      if (b.phase >= 2) {
+        ctx.fillStyle = `rgba(255, 205, 65, ${0.45 + pulse * 0.5})`;
+        ctx.fillRect(-16, -54, 32, 10);
+        ctx.fillStyle = CONFIG.PAL.gold;
+        ctx.font = 'bold 10px monospace';
+        ctx.fillText('DROP', -12, -60);
+      }
+    } else if (b.kind === 'ironclad') {
+      // ACT II BOSS: NUTCRACKER IRONCLAD
+      ctx.fillStyle = b.hurtFlash > 0 ? '#ffffff' : '#734222';
+      ctx.fillRect(-94, -24, 188, 48);
+      ctx.fillStyle = '#c98818';
+      ctx.fillRect(-98, -8, 196, 12);
+      ctx.fillStyle = '#d92b3a';
+      ctx.fillRect(-30, -34, 60, 12);
+      for (const sx of [-28, 14]) {
+        ctx.fillStyle = '#4a301e';
+        ctx.fillRect(sx, -48, 16, 24);
+        if (b.phase >= 2) {
+          ctx.fillStyle = `rgba(255, 205, 65, ${0.45 + pulse * 0.5})`;
+          ctx.fillRect(sx + 2, -52, 12, 8);
+          ctx.fillStyle = CONFIG.PAL.gold;
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText('DROP', sx - 5, -58);
+        }
+      }
+    } else {
+      // ACT III FINALE: KRAMPUS'S IRON DREADNOUGHT
+      ctx.fillStyle = b.hurtFlash > 0 ? '#ffffff' : '#2a303d';
+      ctx.fillRect(-92, -26, 184, 52);
+      ctx.fillStyle = '#181c24';
+      ctx.fillRect(-108, -14, 216, 28);
+      ctx.fillStyle = '#991b27';
+      ctx.fillRect(-104, -4, 208, 8);
+      ctx.fillStyle = '#c98818';
+      ctx.fillRect(-88, -26, 176, 4);
+      for (const sx of [-28, 14]) {
+        ctx.fillStyle = '#404a5c';
+        ctx.fillRect(sx, -48, 16, 22);
+        if (b.phase >= 2) {
+          ctx.fillStyle = `rgba(255, 205, 65, ${0.45 + pulse * 0.5})`;
+          ctx.fillRect(sx + 2, -52, 12, 8);
+          ctx.fillStyle = CONFIG.PAL.gold;
+          ctx.font = 'bold 10px monospace';
+          ctx.fillText('DROP', sx - 5, -58);
+        }
+      }
+    }
+
+    // Bottom Exposed Furnace / Core (Turret Target in Phase 2+)
+    ctx.fillStyle = b.phase >= 2 ? `rgba(255, 130, 45, ${0.7 + pulse * 0.3})` : `rgba(255, 110, 35, ${pulse * 0.5})`;
+    ctx.fillRect(-48, 8, 96, 14);
+    if (b.phase >= 2) {
+      ctx.strokeStyle = CONFIG.PAL.gold;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-49, 7, 98, 16);
+    }
+
+    // Phase 1 Shield Pylons / Gondolas
+    for (const py of b.pylons) {
+      if (py.hp > 0) {
+        ctx.fillStyle = CONFIG.PAL.ice;
+        ctx.fillRect(py.ox - 8, py.oy - 10, 16, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(py.ox - 4, py.oy - 6, 8, 12);
+        ctx.strokeStyle = 'rgba(126, 232, 255, 0.38)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(0, -24, 72, Math.PI, 0); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  },
+
+  renderGifts() {
+    for (const g of this.gifts) {
+      const sx = Math.floor(g.x - this.worldX);
+      ctx.save();
+      ctx.translate(sx, g.y);
+      ctx.rotate(g.rot);
+      const spr = (g.mini || g.wrappedGold) ? Sprites.giftGold : Sprites.giftRed;
+      const sc = g.mini ? 0.72 : 1;
+      ctx.drawImage(spr, -9 * sc, -8 * sc, 18 * sc, 16 * sc);
+      ctx.restore();
+    }
+  },
+
+  renderBullets() {
+    for (const b of this.bullets) {
+      const sx = Math.floor(b.x - this.worldX);
+      ctx.fillStyle = b.ember ? CONFIG.PAL.amberWarm : CONFIG.PAL.gold;
+      ctx.fillRect(sx - 4, b.y - 4, 8, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx - 2, b.y - 2, 4, 4);
+    }
+  },
+
+  renderPlayerSleigh() {
+    const p = this.player;
+    const s = this.stats;
+
+    for (const t of p.trail) {
+      ctx.fillStyle = t.color;
+      ctx.globalAlpha = clamp(t.life * 2, 0, 1);
+      ctx.fillRect(Math.floor(t.x), Math.floor(t.y), 4, 3);
+    }
+    ctx.globalAlpha = 1;
+
+    if (this.state === 'PLAYING') {
+      const isBoss = this.isBossNight(this.night);
+      ctx.fillStyle = this.inRift ? 'rgba(126, 232, 255, 0.6)' : 'rgba(255, 213, 79, 0.48)';
+      let simX = p.x + 16;
+      let simY = p.y + 26;
+      let simVx = isBoss ? (p.screenVx * 0.35) : (p.vx * 0.52 - p.vx);
+      let simVy = Math.max(40, p.vy * 0.35 + 45);
+      let endX = simX, endY = simY;
+      for (let step = 0; step < 16; step++) {
+        const dtStep = 0.08;
+        simVy += CONFIG.GIFT_GRAVITY * dtStep;
+        if (!isBoss) simVx -= 18 * dtStep;
+        simX += simVx * dtStep;
+        simY += simVy * dtStep;
+        if (simY > CONFIG.GROUND_Y) break;
+        endX = simX; endY = simY;
+        ctx.fillRect(Math.floor(simX) - 1, Math.floor(simY) - 1, 3, 3);
+      }
+      ctx.strokeStyle = this.inRift ? 'rgba(126, 232, 255, 0.7)' : 'rgba(255, 213, 79, 0.65)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(Math.floor(endX), Math.floor(endY), 6, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    if (p.invuln > 0 && Math.floor(this.time * 18) % 2 === 0) return;
+
+    const team = s.reindeer;
+    const rPositions = [];
+    const sleighAnchorX = p.x + 48;
+    const sleighAnchorY = p.y + 18;
+
+    if (team.length <= 4) {
+      for (let i = 0; i < team.length; i++) {
+        const rx = sleighAnchorX + 26 + i * 24;
+        const wave = Math.sin(this.time * 7 - i * 0.7) * 4 + p.pitch * (i + 1) * 10;
+        rPositions.push({ r: team[i], x: rx, y: sleighAnchorY + wave - 12 });
+      }
+    } else {
+      let pairIdx = 0;
+      for (let i = 0; i < team.length; i++) {
+        const r = team[i];
+        if (r.isRudolph) {
+          const rx = sleighAnchorX + 28 + Math.ceil((team.length - 1) / 2) * 24;
+          const wave = Math.sin(this.time * 7 - 2) * 4 + p.pitch * 36;
+          rPositions.push({ r, x: rx, y: sleighAnchorY + wave - 12 });
+        } else {
+          const col = Math.floor(pairIdx / 2);
+          const row = pairIdx % 2 === 0 ? -9 : 9;
+          const rx = sleighAnchorX + 22 + col * 24;
+          const wave = Math.sin(this.time * 7 - col * 0.7) * 4 + p.pitch * (col + 1) * 11;
+          rPositions.push({ r, x: rx, y: sleighAnchorY + row + wave - 12 });
+          pairIdx++;
+        }
+      }
+    }
+
+    ctx.strokeStyle = CONFIG.PAL.crimson;
+    ctx.lineWidth = 2;
+    const handX = p.x + 36;
+    const handY = p.y + 15;
+    for (const rp of rPositions) {
+      ctx.beginPath();
+      ctx.moveTo(handX, handY);
+      ctx.quadraticCurveTo((handX + rp.x) * 0.5, Math.max(handY, rp.y + 10) + 4, rp.x + 12, rp.y + 10);
+      ctx.stroke();
+    }
+
+    if (s.hasRudolph) {
+      const rud = rPositions.find(rp => rp.r.isRudolph);
+      if (rud) {
+        const lx = rud.x + 34, ly = rud.y + 12;
+        const cone = ctx.createLinearGradient(lx, ly, lx + 280, ly);
+        cone.addColorStop(0, 'rgba(255, 70, 70, 0.35)');
+        cone.addColorStop(1, 'rgba(255, 70, 70, 0)');
+        ctx.fillStyle = cone;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + 280, ly - 55);
+        ctx.lineTo(lx + 280, ly + 55);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
+    const gallopFrame = Math.floor(this.time * 10) % 2;
+    for (const rp of rPositions) {
+      const spr = rp.r.isRudolph
+        ? (gallopFrame === 0 ? Sprites.rudolphA : Sprites.rudolphB)
+        : (gallopFrame === 0 ? Sprites.reindeerA : Sprites.reindeerB);
+      ctx.save();
+      ctx.translate(rp.x, rp.y);
+      ctx.rotate(p.pitch * 0.65);
+      ctx.drawImage(spr, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(p.x + 28, p.y + 18);
+    ctx.rotate(p.pitch);
+    ctx.drawImage(Sprites.sleigh, -28, -18);
+
+    if (s.shield > 0) {
+      ctx.strokeStyle = 'rgba(126, 232, 255, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(0, 0, 34, 24, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+
+    if (this.state === 'PLAYING' && !Input.isTouchUI()) {
+      const ax = Input.activeMode === 'KBM' && Input.mouse.active ? Input.mouse.x : p.x + 36 + Math.cos(p.aimAngle) * 110;
+      const ay = Input.activeMode === 'KBM' && Input.mouse.active ? Input.mouse.y : p.y + 18 + Math.sin(p.aimAngle) * 110;
+      ctx.strokeStyle = 'rgba(255, 213, 79, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(Math.floor(ax) - 6, Math.floor(ay) - 6, 12, 12);
+    }
+  },
+
+  renderParticlesAndSnow() {
+    for (const pt of this.particles) {
+      const alpha = clamp(pt.life / pt.maxLife, 0, 1);
+      if (pt.lightning) {
+        ctx.strokeStyle = `rgba(126, 232, 255, ${alpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo((pt.x + pt.tx) * 0.5 + rand(-8, 8), (pt.y + pt.ty) * 0.5 + rand(-8, 8));
+        ctx.lineTo(pt.tx, pt.ty);
+        ctx.stroke();
+      } else if (pt.ring) {
+        ctx.strokeStyle = pt.color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.fillStyle = pt.color;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(Math.floor(pt.x), Math.floor(pt.y), pt.size, pt.size);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    for (const f of this.snow) {
+      if (f.layer === 2) {
+        ctx.save();
+        ctx.translate(Math.floor(f.x), Math.floor(f.y));
+        ctx.rotate(f.rot);
+        ctx.globalAlpha = 0.72;
+        ctx.drawImage(Sprites.snowflake, -11, -11);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = f.layer === 1 ? 'rgba(235, 245, 255, 0.75)' : 'rgba(210, 228, 250, 0.45)';
+        const sz = f.layer === 1 ? 3 : 2;
+        ctx.fillRect(Math.floor(f.x), Math.floor(f.y), sz, sz);
+      }
+    }
+
+    ctx.font = 'bold 13px monospace';
+    ctx.textAlign = 'center';
+    for (const pp of this.popups) {
+      ctx.globalAlpha = clamp(pp.life / pp.maxLife, 0, 1);
+      ctx.fillStyle = '#000';
+      ctx.fillText(pp.text, Math.floor(pp.x) + 1, Math.floor(pp.y) + 1);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, Math.floor(pp.x), Math.floor(pp.y));
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  },
+
+  renderBlizzardFog() {
+    const rad = this.stats.hasRudolph ? 350 : 220;
+    const g = ctx.createRadialGradient(this.player.x + 80, this.player.y + 18, 90, this.player.x + 80, this.player.y + 18, rad + 160);
+    g.addColorStop(0, 'rgba(10, 18, 32, 0)');
+    g.addColorStop(1, 'rgba(10, 18, 32, 0.60)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+  },
+
+  renderRiftOverlay() {
+    const a = this.riftBlend;
+    ctx.fillStyle = `rgba(38, 120, 185, ${0.22 * a})`;
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    ctx.strokeStyle = `rgba(126, 232, 255, ${0.75 * a})`;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(4, 4, CONFIG.W - 8, CONFIG.H - 8);
+
+    ctx.beginPath();
+    ctx.arc(this.player.x + 36, this.player.y + 18, 62 + Math.sin(this.time * 4) * 4, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(126, 232, 255, ${0.55 * a})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    if (this.inRift) {
+      ctx.fillStyle = 'rgba(10, 18, 32, 0.72)';
+      ctx.fillRect(CONFIG.W / 2 - 220, 48, 440, 44);
+      ctx.strokeStyle = CONFIG.PAL.ice;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(CONFIG.W / 2 - 220, 48, 440, 44);
+
+      ctx.fillStyle = CONFIG.PAL.ice;
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('TEMPORAL STORM RIFT — SAFE SANCTUARY', CONFIG.W / 2, 67);
+      ctx.fillStyle = '#d4ebff';
+      ctx.font = '11px monospace';
+      ctx.fillText('TIME FROZEN | ROUTE FTL POWER [1/2/3] | PRESS [TAB / Q / RB] TO EXIT', CONFIG.W / 2, 84);
+      ctx.textAlign = 'left';
+    }
+  },
+
+  // ==========================================================================
+  // 1ST-PERSON SNOW-WARP TUNNEL (8.5s)
+  // ==========================================================================
+  renderWarpTunnel() {
+    ctx.fillStyle = '#050b16';
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    const cx = CONFIG.W / 2 + this.warpTilt * 1.4;
+    const cy = CONFIG.H * 0.42;
+
+    const vortex = ctx.createRadialGradient(cx, cy, 10, cx, cy, 440);
+    vortex.addColorStop(0, '#9cf0ff');
+    vortex.addColorStop(0.18, '#1d568a');
+    vortex.addColorStop(0.55, '#0c1c36');
+    vortex.addColorStop(1, '#040811');
+    ctx.fillStyle = vortex;
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    for (const st of this.warpStars) {
+      const x1 = cx + Math.cos(st.angle) * st.dist;
+      const y1 = cy + Math.sin(st.angle) * st.dist;
+      const x2 = cx + Math.cos(st.angle) * (st.dist + 32 + st.dist * 0.19);
+      const y2 = cy + Math.sin(st.angle) * (st.dist + 32 + st.dist * 0.19);
+      ctx.strokeStyle = st.color;
+      ctx.lineWidth = st.dist > 150 ? 3 : 2;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    }
+
+    const team = this.stats.reindeer;
+    const bob = Math.sin(this.time * 16) * 4;
+    for (let i = team.length - 1; i >= 0; i--) {
+      const r = team[i];
+      const depth = i / Math.max(1, team.length);
+      const col = r.isRudolph ? 0 : (i % 2 === 0 ? -1 : 1);
+      const rx = cx + col * lerp(68, 24, depth) + this.warpTilt * (depth * 0.8);
+      const ry = cy + lerp(98, 22, depth) + Math.sin(this.time * 16 + i) * 4;
+      const sc = lerp(1.3, 0.6, depth);
+
+      ctx.fillStyle = '#753f16';
+      ctx.fillRect(rx - 12 * sc, ry - 10 * sc, 24 * sc, 20 * sc);
+      ctx.fillStyle = '#c77328';
+      ctx.fillRect(rx - 8 * sc, ry - 20 * sc, 16 * sc, 14 * sc);
+      ctx.fillStyle = '#e0b060';
+      ctx.fillRect(rx - 14 * sc, ry - 30 * sc, 6 * sc, 10 * sc);
+      ctx.fillRect(rx + 8 * sc, ry - 30 * sc, 6 * sc, 10 * sc);
+      if (r.isRudolph) {
+        ctx.fillStyle = 'rgba(255, 50, 60, 0.45)';
+        ctx.beginPath(); ctx.arc(rx, ry - 18, 24, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ff3040';
+        ctx.fillRect(rx - 4, ry - 20, 8, 8);
+      }
+
+      ctx.strokeStyle = CONFIG.PAL.crimson;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(CONFIG.W / 2 + (col <= 0 ? -68 : 68) - this.warpTilt * 0.5, CONFIG.H - 68 + bob);
+      ctx.lineTo(rx, ry);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#6b0f18';
+    ctx.fillRect(0, CONFIG.H - 76, CONFIG.W, 76);
+    ctx.fillStyle = CONFIG.PAL.crimson;
+    ctx.fillRect(0, CONFIG.H - 66, CONFIG.W, 66);
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.fillRect(0, CONFIG.H - 76, CONFIG.W, 6);
+
+    for (const side of [-1, 1]) {
+      const mx = CONFIG.W / 2 + side * 72 - this.warpTilt * 0.5;
+      const my = CONFIG.H - 74 + bob;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mx - 18, my + 12, 36, 14);
+      ctx.fillStyle = '#c41d2c';
+      ctx.fillRect(mx - 16, my - 10, 32, 24);
+    }
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText(`SNOW-WARP SLIPSTREAM — APPROACHING NIGHT ${this.night + 1}`, CONFIG.W / 2, 52);
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.font = '13px monospace';
+    const nextIsBoss = this.isBossNight(this.night + 1);
+    ctx.fillText(nextIsBoss ? 'ALERT: MASSIVE HOSTILE AIRSHIP DETECTED IN SECTOR!' : 'STEER [A/D] THROUGH THE AURORA — WORKSHOP RENDEZVOUS AHEAD', CONFIG.W / 2, 76);
+
+    if (this.warpTimer < CONFIG.WARP_DURATION - CONFIG.WARP_SKIP_GRACE) {
+      ctx.fillStyle = 'rgba(255,255,255,0.8)';
+      ctx.fillText(`[SPACE / TAP / A] SKIP SLIPSTREAM (${Math.ceil(this.warpTimer)}s)`, CONFIG.W / 2, CONFIG.H - 22);
+    } else {
+      ctx.fillStyle = 'rgba(126,232,255,0.75)';
+      ctx.fillText(`HYPERSPACE LOCKED... ${Math.ceil(this.warpTimer)}s`, CONFIG.W / 2, CONFIG.H - 22);
+    }
+    ctx.textAlign = 'left';
+  },
+
+  // ==========================================================================
+  // TOUCH CONTROLS OVERLAY (Option A — Auto-Detected on Tablet!)
+  // ==========================================================================
+  renderTouchControls() {
+    // Floating Left Thumbstick
+    if (Input.touchStick.id !== null) {
+      const st = Input.touchStick;
+      ctx.strokeStyle = 'rgba(126, 232, 255, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(st.originX, st.originY, 54, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(126, 232, 255, 0.45)';
+      ctx.beginPath(); ctx.arc(st.originX + st.dx * 54, st.originY + st.dy * 54, 24, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // Subtle anchor hint on bottom-left
+      ctx.strokeStyle = 'rgba(126, 232, 255, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(105, 425, 46, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(126, 232, 255, 0.45)';
+      ctx.font = 'bold 11px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('STEER', 105, 429);
+      ctx.textAlign = 'left';
+    }
+
+    // Right Thumb Action Circles
+    const tb = Input.touchButtons;
+    const drawBtn = (b, label, color) => {
+      ctx.fillStyle = 'rgba(8, 14, 26, 0.55)';
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, b.x, b.y + 5);
+    };
+    drawBtn(tb.drop, 'DROP', CONFIG.PAL.gold);
+    drawBtn(tb.zap,  'ZAP',  CONFIG.PAL.ice);
+    drawBtn(tb.dash, 'DASH', CONFIG.PAL.amberWarm);
+    ctx.textAlign = 'left';
+  },
+
+  // ==========================================================================
+  // HUD & MENUS
+  // ==========================================================================
+  renderHUD() {
+    const p = this.player;
+    const s = this.stats;
+
+    ctx.fillStyle = 'rgba(8, 13, 22, 0.78)';
+    ctx.fillRect(0, 0, CONFIG.W, 42);
+    ctx.fillStyle = 'rgba(255, 213, 79, 0.25)';
+    ctx.fillRect(0, 41, CONFIG.W, 1);
+
+    ctx.font = 'bold 12px monospace';
+    ctx.fillStyle = '#e8f1ff';
+    ctx.fillText('HULL', 14, 17);
+    for (let i = 0; i < s.maxHull; i++) {
+      ctx.fillStyle = i < s.hull ? CONFIG.PAL.crimson : '#263245';
+      ctx.fillRect(52 + i * 12, 8, 9, 10);
+    }
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.fillText('SHD', 14, 34);
+    for (let i = 0; i < s.maxShield; i++) {
+      ctx.fillStyle = i < s.shield ? CONFIG.PAL.ice : '#263245';
+      ctx.fillRect(52 + i * 12, 24, 9, 10);
+    }
+
+    const rx = 185;
+    const systems = [
+      { key: 'hearth', label: '[1]HEARTH', color: CONFIG.PAL.ice },
+      { key: 'reins',  label: '[2]REINS',  color: CONFIG.PAL.gold },
+      { key: 'forge',  label: '[3]FORGE',  color: CONFIG.PAL.amberWarm }
+    ];
+    systems.forEach((sys, idx) => {
+      const bx = rx + idx * 82;
+      ctx.fillStyle = sys.color;
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(sys.label, bx, 15);
+      for (let pip = 0; pip < 3; pip++) {
+        ctx.fillStyle = pip < this.reactor[sys.key] ? sys.color : '#212c3d';
+        ctx.fillRect(bx + pip * 20, 21, 16, 12);
+      }
+    });
+
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(`SACK (${p.giftAmmo}/${s.maxGifts})${s.goldenCargoCharges > 0 ? ' ★' + s.goldenCargoCharges : ''}`, 446, 15);
+    for (let i = 0; i < Math.min(s.maxGifts, 9); i++) {
+      ctx.fillStyle = i < p.giftAmmo ? CONFIG.PAL.crimson : '#263245';
+      ctx.fillRect(446 + i * 13, 21, 10, 12);
+    }
+
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.fillText('RIFT [TAB]', 582, 15);
+    ctx.fillStyle = '#1b2738';
+    ctx.fillRect(582, 22, 86, 10);
+    ctx.fillStyle = this.inRift ? '#ffffff' : CONFIG.PAL.ice;
+    ctx.fillRect(582, 22, Math.floor((this.riftDust / this.riftMaxDust) * 86), 10);
+
+    if (!this.isBossNight(this.night)) {
+      const pct = clamp(this.sectorDist / this.getCurrentSectorLength(), 0, 1);
+      ctx.fillStyle = '#eef4ff';
+      ctx.fillText(`NIGHT ${this.night}${this.endlessMode ? '+' : '/9'} | DEER:${s.reindeer.length}`, 686, 15);
+      ctx.fillStyle = '#1b2738';
+      ctx.fillRect(686, 22, 155, 10);
+      ctx.fillStyle = CONFIG.PAL.pineBright;
+      ctx.fillRect(686, 22, Math.floor(pct * 155), 10);
+    } else if (this.boss) {
+      const b = this.boss;
+      const totHp = b.phase === 1
+        ? b.pylons.reduce((acc, py) => acc + Math.max(0, py.hp), 0)
+        : Math.max(0, b.boilerHp);
+      const maxHp = b.phase === 1 ? b.pylons.reduce((acc, py) => acc + py.maxHp, 0) : b.boilerMaxHp;
+      ctx.fillStyle = CONFIG.PAL.crimson;
+      ctx.fillText(b.phase === 1 ? 'BOSS SHIELDS' : 'BOSS CORE/BOILER', 686, 15);
+      ctx.fillStyle = '#2b1318';
+      ctx.fillRect(686, 22, 155, 10);
+      ctx.fillStyle = b.phase === 1 ? CONFIG.PAL.ice : CONFIG.PAL.amberWarm;
+      ctx.fillRect(686, 22, Math.floor((totHp / maxHp) * 155), 10);
+    }
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 13px monospace';
+    ctx.fillText(`${this.score}`, CONFIG.W - 14, 16);
+    ctx.fillStyle = '#9cf5b8';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(`CH:${this.cheer} x${Math.max(1, this.combo)}`, CONFIG.W - 14, 33);
+    ctx.textAlign = 'left';
+
+    if (!Input.isTouchUI()) {
+      ctx.fillStyle = 'rgba(8, 13, 22, 0.65)';
+      ctx.fillRect(0, CONFIG.H - 22, CONFIG.W, 22);
+      ctx.fillStyle = '#9bb3cf';
+      ctx.font = '11px monospace';
+      const hint = Input.activeMode === 'GAMEPAD'
+        ? '[L-STICK] Fly  |  [A] Drop Gift  |  [R-STICK+RT] Turret  |  [B/LB] Dash  |  [Y/RB] Rift  |  [D-PAD] FTL Power'
+        : '[WASD/ARROWS] Fly  |  [SPACE/L-CLICK] Drop  |  [MOUSE+R-CLICK / F] Turret  |  [SHIFT] Dash  |  [TAB/Q] Rift  |  [1/2/3] FTL  |  [M] Mute';
+      ctx.fillText(hint, 14, CONFIG.H - 7);
+    }
+  },
+
+  renderTitle() {
+    ctx.drawImage(Sprites.xmasTree, 24, CONFIG.GROUND_Y - 52);
+    ctx.drawImage(Sprites.smallTree, 66, CONFIG.GROUND_Y - 32);
+    ctx.drawImage(Sprites.xmasTree, CONFIG.W - 64, CONFIG.GROUND_Y - 52);
+    ctx.drawImage(Sprites.wagon, 110, CONFIG.GROUND_Y - 26);
+    ctx.drawImage(Sprites.nativity, CONFIG.W - 150, CONFIG.GROUND_Y - 32);
+
+    // Widened Yellow Wireframe Surround (700px wide for clean breathing room!)
+    const bx = CONFIG.W / 2 - 350;
+    const by = 66;
+    const bw = 700;
+    const bh = 365;
+    ctx.fillStyle = 'rgba(8, 14, 24, 0.84)';
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.strokeStyle = CONFIG.PAL.gold;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx, by, bw, bh);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CONFIG.PAL.crimson;
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText('OPERATION: SILENT NIGHT', CONFIG.W / 2, 98);
+
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 42px monospace';
+    ctx.fillText('ONE MORE RUN', CONFIG.W / 2, 142);
+
+    ctx.fillStyle = '#c9dcf2';
+    ctx.font = '13px monospace';
+    ctx.fillText('3-ACT TACTICAL SLEIGH ROGUELITE  •  9 NIGHTS + ENDLESS OVERTIME', CONFIG.W / 2, 168);
+
+    ctx.fillStyle = '#9bb3cf';
+    ctx.font = '12px monospace';
+    ctx.fillText('Fly & Surge [WASD / L-Stick / Touch]  •  Drop Gifts [SPACE / L-Click / A]', CONFIG.W / 2, 202);
+    ctx.fillText('Starlight Turret [R-Click / F / RT]  •  Dash [SHIFT / B]  •  Storm Rift [TAB / Q / Y]', CONFIG.W / 2, 222);
+    ctx.fillText('FTL Power Routing [1 / 2 / 3 / D-Pad]  •  All Reindeer 4 -> 9 & North Pole Hangar', CONFIG.W / 2, 242);
+
+    // Launch & Hangar Action Buttons
+    ctx.fillStyle = '#183629';
+    ctx.fillRect(170, 295, 295, 50);
+    ctx.strokeStyle = CONFIG.PAL.pineBright;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(170, 295, 295, 50);
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText('[SPACE / ENTER] LAUNCH RUN', 317, 325);
+
+    ctx.fillStyle = '#1a273d';
+    ctx.fillRect(495, 295, 295, 50);
+    ctx.strokeStyle = CONFIG.PAL.ice;
+    ctx.strokeRect(495, 295, 295, 50);
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.fillText(`[H] NORTH POLE HANGAR (★${SaveData.data.starlight})`, 642, 325);
+
+    // Mode & Touch Toggles
+    const cozy = SaveData.data.cozyMode;
+    ctx.fillStyle = cozy ? '#2d2342' : '#121b2b';
+    ctx.fillRect(170, 355, 295, 30);
+    ctx.strokeStyle = cozy ? '#d49cff' : '#435570';
+    ctx.strokeRect(170, 355, 295, 30);
+    ctx.fillStyle = cozy ? '#e5c4ff' : '#9bb3cf';
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText(`DIFFICULTY: ${cozy ? 'COZY / KIDS MODE' : 'STANDARD MODE'}`, 317, 374);
+
+    ctx.fillStyle = '#121b2b';
+    ctx.fillRect(495, 355, 295, 30);
+    ctx.strokeStyle = '#435570';
+    ctx.strokeRect(495, 355, 295, 30);
+    ctx.fillStyle = '#9bb3cf';
+    ctx.fillText(`TABLET TOUCH UI: ${Input.touchModeSetting}`, 642, 374);
+
+    // Padded Stats Line comfortably inside the 700px box
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.font = '12px monospace';
+    ctx.fillText(`BEST: ${SaveData.data.bestScore}  |  NIGHT: ${SaveData.data.bestNight}  |  GIFTS: ${SaveData.data.totalGifts}  |  WINS: ${SaveData.data.wins}  |  [M] AUDIO: ${AudioSys.muted ? 'OFF' : 'ON'}`, CONFIG.W / 2, 412);
+    ctx.textAlign = 'left';
+  },
+
+  // ==========================================================================
+  // NORTH POLE HANGAR RENDERER (4 BAYS + LIVE ASSEMBLY LINE)
+  // ==========================================================================
+  renderHangar() {
+    ctx.fillStyle = 'rgba(7, 11, 18, 0.90)';
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+    const sv = SaveData.data;
+
+    // Header
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 20px monospace';
+    ctx.fillText('NORTH POLE COMMAND HANGAR', 40, 36);
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`STARLIGHT DUST: ★${sv.starlight}`, 395, 36);
+
+    ctx.fillStyle = '#183629';
+    ctx.fillRect(655, 14, 155, 32);
+    ctx.strokeStyle = CONFIG.PAL.pineBright;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(655, 14, 155, 32);
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('[ENTER] LAUNCH', 732, 34);
+
+    ctx.fillStyle = '#1c2433';
+    ctx.fillRect(822, 14, 120, 32);
+    ctx.strokeStyle = '#6c7e99';
+    ctx.strokeRect(822, 14, 120, 32);
+    ctx.fillStyle = '#dbe9ff';
+    ctx.fillText('[ESC] TITLE', 882, 34);
+
+    // 4 Bay Tabs
+    const tabs = ['[1] SLEIGH BAY', '[2] ELF BARRACKS', '[3] ASSEMBLY LINE', '[4] STABLES'];
+    for (let i = 0; i < 4; i++) {
+      const tx = 40 + i * 225;
+      const active = this.hangarTab === i;
+      ctx.fillStyle = active ? '#1a2b46' : '#0f1726';
+      ctx.fillRect(tx, 58, 210, 34);
+      ctx.strokeStyle = active ? CONFIG.PAL.gold : '#374863';
+      ctx.strokeRect(tx, 58, 210, 34);
+      ctx.fillStyle = active ? CONFIG.PAL.gold : '#8ca4c4';
+      ctx.fillText(tabs[i], tx + 105, 79);
+    }
+
+    if (this.hangarTab === 0) {
+      // BAY 1: SLEIGH RIGGING & FRAMES
+      const upgrades = [
+        { name: 'Reinforced Runners', desc: '+1 Starting Hull', lv: sv.chassis.hullLv, max: 4, base: 30 },
+        { name: 'Thermal Shield Coil', desc: '+1 Max Shield', lv: sv.chassis.shieldLv, max: 3, base: 40 },
+        { name: 'FTL Auxiliary Core', desc: '+1 Reactor Pip', lv: sv.chassis.reactorLv, max: 2, base: 65 },
+        { name: 'Expanded Burlap Hold', desc: '+1 Sack Capacity', lv: sv.chassis.sackLv, max: 4, base: 35 }
+      ];
+      upgrades.forEach((u, i) => {
+        const cx = 40 + i * 225, cy = 122;
+        const cost = u.base + u.lv * 30;
+        const maxed = u.lv >= u.max;
+        const can = !maxed && sv.starlight >= cost;
+        ctx.fillStyle = '#111b2d';
+        ctx.fillRect(cx, cy, 210, 140);
+        ctx.strokeStyle = maxed ? CONFIG.PAL.pineBright : (can ? CONFIG.PAL.gold : '#394963');
+        ctx.strokeRect(cx, cy, 210, 140);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(u.name, cx + 105, cy + 30);
+        ctx.fillStyle = '#9db7d9';
+        ctx.font = '12px monospace';
+        ctx.fillText(u.desc, cx + 105, cy + 54);
+        ctx.fillStyle = CONFIG.PAL.ice;
+        ctx.fillText(`LEVEL ${u.lv} / ${u.max}`, cx + 105, cy + 84);
+        ctx.fillStyle = maxed ? CONFIG.PAL.pineBright : (can ? CONFIG.PAL.gold : '#6c7a8f');
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(maxed ? 'MAXED' : `UPGRADE ★${cost}`, cx + 105, cy + 118);
+      });
+
+      ctx.fillStyle = CONFIG.PAL.amber;
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText('SELECT OR UNLOCK SLEIGH FRAME', CONFIG.W / 2, 278);
+
+      SLEIGH_FRAMES.forEach((fr, i) => {
+        const fx = 40 + i * 300, fy = 290;
+        const unlocked = sv.unlockedFrames.includes(fr.id);
+        const equipped = sv.sleighFrame === fr.id;
+        ctx.fillStyle = equipped ? '#1a322b' : '#111b2d';
+        ctx.fillRect(fx, fy, 280, 150);
+        ctx.strokeStyle = equipped ? CONFIG.PAL.pineBright : (unlocked ? CONFIG.PAL.ice : '#465670');
+        ctx.strokeRect(fx, fy, 280, 150);
+        ctx.drawImage(Sprites.sleigh, fx + 112, fy + 14);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(fr.name, fx + 140, fy + 74);
+        ctx.fillStyle = '#a8c2e0';
+        ctx.font = '11px monospace';
+        ctx.fillText(fr.desc.slice(0, 38), fx + 140, fy + 96);
+        ctx.fillText(fr.desc.slice(38), fx + 140, fy + 112);
+        ctx.fillStyle = equipped ? CONFIG.PAL.pineBright : (unlocked ? CONFIG.PAL.ice : (sv.starlight >= fr.cost ? CONFIG.PAL.gold : '#6c7a8f'));
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(equipped ? 'EQUIPPED' : (unlocked ? 'CLICK TO EQUIP' : `UNLOCK ★${fr.cost}`), fx + 140, fy + 136);
+      });
+    } else if (this.hangarTab === 1) {
+      // BAY 2: ELF RECRUITMENT BARRACKS
+      ctx.fillStyle = '#b9d0ea';
+      ctx.font = '13px monospace';
+      ctx.fillText('RECRUIT MASTER ELVES — PERMANENT CREW BONUSES & ASSEMBLY STAFFING', CONFIG.W / 2, 114);
+      ELF_ROSTER.forEach((elf, i) => {
+        const ex = 40 + i * 225, ey = 132;
+        const owned = sv.elves.includes(elf.id);
+        const can = !owned && sv.starlight >= elf.cost;
+        ctx.fillStyle = owned ? '#162d27' : '#111b2d';
+        ctx.fillRect(ex, ey, 210, 260);
+        ctx.strokeStyle = owned ? CONFIG.PAL.pineBright : (can ? CONFIG.PAL.gold : '#3a4a66');
+        ctx.strokeRect(ex, ey, 210, 260);
+        ctx.drawImage(Sprites.elf, ex + 84, ey + 26, 42, 40);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px monospace';
+        ctx.fillText(elf.name, ex + 105, ey + 96);
+        ctx.fillStyle = CONFIG.PAL.amber;
+        ctx.font = '12px monospace';
+        ctx.fillText(elf.role, ex + 105, ey + 118);
+        ctx.fillStyle = '#b8cce3';
+        const p1 = elf.perk.slice(0, 22), p2 = elf.perk.slice(22);
+        ctx.fillText(p1, ex + 105, ey + 156);
+        ctx.fillText(p2, ex + 105, ey + 174);
+        ctx.fillStyle = owned ? CONFIG.PAL.pineBright : (can ? CONFIG.PAL.gold : '#6c7a8f');
+        ctx.font = 'bold 14px monospace';
+        ctx.fillText(owned ? 'RECRUITED' : `HIRE ★${elf.cost}`, ex + 105, ey + 228);
+      });
+    } else if (this.hangarTab === 2) {
+      // BAY 3: ANIMATED GIFT ASSEMBLY LINE & WRAPPING STATIONS!
+      ctx.fillStyle = '#b9d0ea';
+      ctx.font = '13px monospace';
+      ctx.fillText('LIVE CONVEYOR PRODUCTION — UPGRADE STATIONS & ASSIGN RECRUITED ELVES', CONFIG.W / 2, 114);
+
+      // Animated Pixel Conveyor Belt
+      ctx.fillStyle = '#202b3d';
+      ctx.fillRect(40, 140, 880, 56);
+      ctx.strokeStyle = CONFIG.PAL.gold;
+      ctx.strokeRect(40, 140, 880, 56);
+      const beltSpeed = 55 + (sv.stations.benchLv + sv.stations.paintLv + sv.stations.wrapLv) * 18;
+      const offset = (this.time * beltSpeed) % 80;
+      ctx.fillStyle = '#405370';
+      for (let rx = 50 + (offset % 24); rx < 910; rx += 24) {
+        ctx.fillRect(Math.floor(rx), 186, 8, 6);
+      }
+      for (let gx = 48 + offset; gx < 890; gx += 80) {
+        const spr = gx > 620 ? Sprites.giftGold : Sprites.giftRed;
+        ctx.drawImage(spr, Math.floor(gx), 156);
+      }
+
+      const stDefs = [
+        { title: '1. TOY CARVING BENCH', lv: sv.stations.benchLv, elf: sv.stations.benchElf, base: 35, bonus: '+25 Start Cheer / Lv' },
+        { title: '2. PAINT & POLISH',    lv: sv.stations.paintLv, elf: sv.stations.paintElf, base: 40, bonus: '+15% Cheer Mult / Lv' },
+        { title: '3. RIBBON WRAPPING',   lv: sv.stations.wrapLv,  elf: sv.stations.wrapElf,  base: 45, bonus: '+1 Golden Cargo / Lv' }
+      ];
+      stDefs.forEach((st, i) => {
+        const sx = 40 + i * 300;
+        const cost = st.base + st.lv * 35;
+        const maxed = st.lv >= 3;
+        ctx.fillStyle = '#111b2d';
+        ctx.fillRect(sx, 230, 280, 105);
+        ctx.strokeStyle = maxed ? CONFIG.PAL.pineBright : CONFIG.PAL.ice;
+        ctx.strokeRect(sx, 230, 280, 105);
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`${st.title} (Lv ${st.lv}/3)`, sx + 140, 256);
+        ctx.fillStyle = '#9cf5b8';
+        ctx.font = '12px monospace';
+        ctx.fillText(st.bonus, sx + 140, 280);
+        ctx.fillStyle = maxed ? CONFIG.PAL.pineBright : (sv.starlight >= cost ? CONFIG.PAL.gold : '#6c7a8f');
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(maxed ? 'STATION MAXED' : `UPGRADE ★${cost}`, sx + 140, 314);
+
+        // Elf Assignment Box
+        ctx.fillStyle = '#152036';
+        ctx.fillRect(sx, 350, 280, 75);
+        ctx.strokeStyle = st.elf ? CONFIG.PAL.pineBright : '#445570';
+        ctx.strokeRect(sx, 350, 280, 75);
+        ctx.fillStyle = st.elf ? CONFIG.PAL.gold : '#8ca4c4';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(st.elf ? `ASSIGNED ELF: ${st.elf.toUpperCase()}` : (sv.elves.length ? 'CLICK TO ASSIGN ELF' : 'HIRE ELVES IN BAY 2'), sx + 140, 384);
+        ctx.fillStyle = '#a5bfd9';
+        ctx.font = '11px monospace';
+        ctx.fillText('Boosts Station Output & Dust Bonus', sx + 140, 408);
+      });
+    } else if (this.hangarTab === 3) {
+      // BAY 4: REINDEER STABLES
+      ctx.fillStyle = '#b9d0ea';
+      ctx.font = '13px monospace';
+      ctx.fillText('THE FULL 9-REINDEER ROSTER — RECRUIT DURING RUNS TO COMPLETE THE TEAM', CONFIG.W / 2, 114);
+      const startCnt = sv.stableBondLv >= 2 ? 5 : 4;
+      REINDEER_ROSTER.forEach((r, i) => {
+        const col = i % 3, row = Math.floor(i / 3);
+        const rx = 40 + col * 300, ry = 132 + row * 64;
+        const isStarter = i < startCnt;
+        ctx.fillStyle = isStarter ? '#182b24' : '#111b2d';
+        ctx.fillRect(rx, ry, 280, 54);
+        ctx.strokeStyle = r.isRudolph ? CONFIG.PAL.crimson : (isStarter ? CONFIG.PAL.pineBright : '#3b4a66');
+        ctx.strokeRect(rx, ry, 280, 54);
+        ctx.drawImage(r.isRudolph ? Sprites.rudolphA : Sprites.reindeerA, rx + 8, ry + 12);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = r.isRudolph ? '#ff8f99' : '#fff';
+        ctx.font = 'bold 13px monospace';
+        ctx.fillText(`${r.name} ${isStarter ? '(STARTER)' : ''}`, rx + 52, ry + 22);
+        ctx.fillStyle = '#a3bddb';
+        ctx.font = '11px monospace';
+        ctx.fillText(r.perk, rx + 52, ry + 40);
+        ctx.textAlign = 'center';
+      });
+
+      const bondCost = 55 + sv.stableBondLv * 55;
+      const bondMax = sv.stableBondLv >= 3;
+      ctx.fillStyle = '#111b2d';
+      ctx.fillRect(40, 340, 420, 100);
+      ctx.strokeStyle = bondMax ? CONFIG.PAL.pineBright : CONFIG.PAL.gold;
+      ctx.strokeRect(40, 340, 420, 100);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`STABLE BONDS (LV ${sv.stableBondLv}/3)`, 250, 368);
+      ctx.fillStyle = '#a3bddb';
+      ctx.font = '11px monospace';
+      ctx.fillText('+25% Reindeer Perk Power/Lv • Lv2: Start w/ 5 • Lv3: Early Rudolph', 250, 392);
+      ctx.fillStyle = bondMax ? CONFIG.PAL.pineBright : (sv.starlight >= bondCost ? CONFIG.PAL.gold : '#6c7a8f');
+      ctx.font = 'bold 13px monospace';
+      ctx.fillText(bondMax ? 'BONDS MAXED' : `STRENGTHEN BONDS ★${bondCost}`, 250, 422);
+
+      ctx.fillStyle = '#111b2d';
+      ctx.fillRect(500, 340, 420, 100);
+      ctx.strokeStyle = CONFIG.PAL.ice;
+      ctx.strokeRect(500, 340, 420, 100);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`LEAD BLESSING: ${sv.leadBlessing.toUpperCase()}`, 710, 372);
+      ctx.fillStyle = CONFIG.PAL.ice;
+      ctx.font = '12px monospace';
+      ctx.fillText('CLICK TO CYCLE: NONE / SPEED / MAGNET / LIGHTNING', 710, 408);
+    }
+
+    ctx.textAlign = 'left';
+  },
+
+  renderWorkshop() {
+    ctx.fillStyle = 'rgba(7, 11, 18, 0.88)';
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 26px monospace';
+    ctx.fillText(`MOBILE WORKSHOP — PREP FOR NIGHT ${this.night + 1}`, CONFIG.W / 2, 62);
+    ctx.fillStyle = '#9cf5b8';
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`CHEER: ${this.cheer}   |   HULL: ${this.stats.hull}/${this.stats.maxHull}   |   REINDEER TEAM: ${this.stats.reindeer.length}/9`, CONFIG.W / 2, 92);
+    ctx.fillStyle = '#b9d0ea';
+    ctx.font = '13px monospace';
+    ctx.fillText('CHOOSE 1 FREE SYNERGY MODULE TO ADVANCE (TAP / CLICK OR [1], [2], [3])', CONFIG.W / 2, 122);
+
+    for (let i = 0; i < this.workshopChoices.length; i++) {
+      const u = this.workshopChoices[i];
+      const cx = 110 + i * 260, cy = 148, cw = 228, ch = 175;
+      const hover = Input.mouse.x >= cx && Input.mouse.x <= cx + cw && Input.mouse.y >= cy && Input.mouse.y <= cy + ch;
+
+      ctx.fillStyle = hover ? '#1a2942' : '#111b2d';
+      ctx.fillRect(cx, cy, cw, ch);
+      ctx.strokeStyle = hover ? CONFIG.PAL.gold : CONFIG.PAL.ice;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(cx, cy, cw, ch);
+
+      ctx.fillStyle = CONFIG.PAL.amber;
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText(`[${i + 1}] ${u.tag}`, cx + cw / 2, cy + 26);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(u.title, cx + cw / 2, cy + 54);
+
+      ctx.fillStyle = '#b8cce3';
+      ctx.font = '12px monospace';
+      const words = u.desc.split(' ');
+      let line = '', ly = cy + 88;
+      for (const w of words) {
+        if ((line + w).length > 26) {
+          ctx.fillText(line.trim(), cx + cw / 2, ly);
+          line = w + ' ';
+          ly += 18;
+        } else {
+          line += w + ' ';
+        }
+      }
+      if (line.trim()) ctx.fillText(line.trim(), cx + cw / 2, ly);
+    }
+
+    if (this.workshopRecruit) {
+      const canBuy = this.cheer >= 55;
+      ctx.fillStyle = canBuy ? '#162d27' : '#181c24';
+      ctx.fillRect(110, 355, 350, 80);
+      ctx.strokeStyle = canBuy ? CONFIG.PAL.pineBright : '#3b4557';
+      ctx.strokeRect(110, 355, 350, 80);
+      ctx.fillStyle = canBuy ? CONFIG.PAL.gold : '#6c7a8f';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText(`[R] RECRUIT ${this.workshopRecruit.name.toUpperCase()} (55 CHEER)`, 285, 386);
+      ctx.font = '12px monospace';
+      ctx.fillText(this.workshopRecruit.perk, 285, 412);
+    }
+
+    const canHeal = this.cheer >= 35 && this.stats.hull < this.stats.maxHull;
+    ctx.fillStyle = canHeal ? '#2b1b22' : '#181c24';
+    ctx.fillRect(500, 355, 350, 80);
+    ctx.strokeStyle = canHeal ? CONFIG.PAL.crimson : '#3b4557';
+    ctx.strokeRect(500, 355, 350, 80);
+    ctx.fillStyle = canHeal ? '#ff99a4' : '#6c7a8f';
+    ctx.font = 'bold 14px monospace';
+    ctx.fillText('[H] PATCH SLEIGH HULL +2 (35 CHEER)', 675, 386);
+    ctx.font = '12px monospace';
+    ctx.fillText(`Current Hull: ${this.stats.hull}/${this.stats.maxHull}`, 675, 412);
+
+    ctx.textAlign = 'left';
+  },
+
+  renderPauseOverlay() {
+    ctx.fillStyle = 'rgba(7, 11, 18, 0.80)';
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 30px monospace';
+    ctx.fillText('PAUSED', CONFIG.W / 2, 195);
+    ctx.fillStyle = '#d4e6fa';
+    ctx.font = '13px monospace';
+    ctx.fillText('[ESC / P / ENTER] RESUME   |   [M] MUTE AUDIO', CONFIG.W / 2, 230);
+
+    ctx.fillStyle = '#183629';
+    ctx.fillRect(CONFIG.W / 2 - 140, 255, 280, 40);
+    ctx.strokeStyle = CONFIG.PAL.pineBright;
+    ctx.strokeRect(CONFIG.W / 2 - 140, 255, 280, 40);
+    ctx.fillStyle = CONFIG.PAL.gold;
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText('RESUME FLIGHT', CONFIG.W / 2, 280);
+
+    ctx.fillStyle = '#1a273d';
+    ctx.fillRect(CONFIG.W / 2 - 140, 310, 280, 40);
+    ctx.strokeStyle = CONFIG.PAL.ice;
+    ctx.strokeRect(CONFIG.W / 2 - 140, 310, 280, 40);
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.fillText('RETURN TO HANGAR', CONFIG.W / 2, 335);
+    ctx.textAlign = 'left';
+  },
+
+  renderEndScreen() {
+    const won = this.state === 'VICTORY';
+    ctx.fillStyle = 'rgba(7, 11, 18, 0.88)';
+    ctx.fillRect(0, 0, CONFIG.W, CONFIG.H);
+
+    ctx.strokeStyle = won ? CONFIG.PAL.gold : CONFIG.PAL.crimson;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(CONFIG.W / 2 - 290, 62, 580, 422);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = won ? CONFIG.PAL.gold : CONFIG.PAL.crimson;
+    ctx.font = 'bold 32px monospace';
+    ctx.fillText(won ? 'CHRISTMAS SAVED!' : 'SLEIGH GROUNDED', CONFIG.W / 2, 116);
+
+    ctx.fillStyle = '#e6f0ff';
+    ctx.font = '15px monospace';
+    ctx.fillText(`FINAL SCORE: ${this.score}   |   NIGHT REACHED: ${this.night}`, CONFIG.W / 2, 162);
+    ctx.fillText(`GIFTS DELIVERED: ${this.deliveredCount} (${this.bullseyeCount} BULLSEYES)`, CONFIG.W / 2, 192);
+    ctx.fillText(`BEST COMBO: x${this.bestCombo}   |   REINDEER TEAM: ${this.stats.reindeer.length}/9`, CONFIG.W / 2, 222);
+
+    ctx.fillStyle = CONFIG.PAL.ice;
+    ctx.font = 'bold 15px monospace';
+    ctx.fillText(`EARNED: +★${this.lastStarlightGain} STARLIGHT  +  ★${this.lastAssemblyBonus} ASSEMBLY BONUS`, CONFIG.W / 2, 266);
+    ctx.fillStyle = '#a5bfd9';
+    ctx.font = '13px monospace';
+    ctx.fillText(`TOTAL HANGAR STARLIGHT: ★${SaveData.data.starlight}   |   ALL-TIME BEST: ${SaveData.data.bestScore}`, CONFIG.W / 2, 296);
+
+    if (this.endLockTimer > 0) {
+      ctx.fillStyle = CONFIG.PAL.amber;
+      ctx.font = 'bold 15px monospace';
+      ctx.fillText(`TALLYING CHRISTMAS LEDGER... (${this.endLockTimer.toFixed(1)}s)`, CONFIG.W / 2, 385);
+    } else {
+      ctx.fillStyle = '#1a273d';
+      ctx.fillRect(210, 368, 250, 46);
+      ctx.strokeStyle = CONFIG.PAL.ice;
+      ctx.strokeRect(210, 368, 250, 46);
+      ctx.fillStyle = CONFIG.PAL.ice;
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('[H] NORTH POLE HANGAR', 335, 396);
+
+      ctx.fillStyle = '#183629';
+      ctx.fillRect(500, 368, 250, 46);
+      ctx.strokeStyle = CONFIG.PAL.pineBright;
+      ctx.strokeRect(500, 368, 250, 46);
+      ctx.fillStyle = CONFIG.PAL.gold;
+      ctx.fillText('[ENTER] NEW RUN', 625, 396);
+
+      if (won) {
+        ctx.fillStyle = '#2d1c3d';
+        ctx.fillRect(310, 426, 340, 40);
+        ctx.strokeStyle = '#d49cff';
+        ctx.strokeRect(310, 426, 340, 40);
+        ctx.fillStyle = '#e8c9ff';
+        ctx.fillText('[O] CONTINUE ENDLESS OVERTIME+', 480, 451);
+      }
+    }
+    ctx.textAlign = 'left';
+  }
+};
+
+// ============================================================================
+// 9. BOOTSTRAP & ANIMATION LOOP
+// ============================================================================
+Game.init();
+let lastTime = performance.now();
+function loop(now) {
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+  Game.update(dt);
+  Game.render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>

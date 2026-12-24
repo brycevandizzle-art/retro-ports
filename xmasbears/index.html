@@ -1,0 +1,2844 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<title>Bramble &amp; Butter: North Pole Salon &amp; Bakery</title>
+<style>
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #1c100b;
+    font-family: 'Trebuchet MS', 'Comic Sans MS', 'Chalkboard SE', sans-serif;
+    touch-action: none;
+  }
+  #gameCanvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    touch-action: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas"></canvas>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. CANVAS & RESPONSIVE COORD SETUP (Logical 1280x720 iPad-First Space)
+  // =========================================================================
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const LOGICAL_W = 1280;
+  const LOGICAL_H = 720;
+
+  let viewScale = 1;
+  let viewOffsetX = 0;
+  let viewOffsetY = 0;
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    viewScale = Math.min(w / LOGICAL_W, h / LOGICAL_H);
+    viewOffsetX = (w - LOGICAL_W * viewScale) / 2;
+    viewOffsetY = (h - LOGICAL_H * viewScale) / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function toLogical(clientX, clientY) {
+    return {
+      x: (clientX - viewOffsetX) / viewScale,
+      y: (clientY - viewOffsetY) / 2
+    };
+  }
+
+  // =========================================================================
+  // 2. PROCEDURAL WEB AUDIO ENGINE (Cozy SFX + Holiday Chimes + Whoopie!)
+  // =========================================================================
+  const SFX = (() => {
+    let audioCtx = null;
+    let muted = false;
+    let musicTimer = null;
+    let musicPlaying = false;
+    let noteIdx = 0;
+
+    // Cozy holiday chime melody (frequencies in Hz)
+    const melody = [
+      392, 523.25, 523.25, 587.33, 523.25, 493.88, 440, 440,
+      440, 587.33, 587.33, 659.25, 587.33, 523.25, 493.88, 392,
+      392, 659.25, 659.25, 698.46, 659.25, 587.33, 523.25, 440,
+      392, 392, 440, 587.33, 493.88, 523.25, 0, 0
+    ];
+
+    function ensure() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function unlock() {
+      const c = ensure();
+      if (c && !musicPlaying && !muted) startMusic();
+    }
+
+    function setMuted(m) {
+      muted = m;
+      if (muted) stopMusic();
+      else startMusic();
+    }
+
+    function isMuted() { return muted; }
+
+    function playTone(freq, dur, type = 'sine', vol = 0.14, slideTo = null, delay = 0) {
+      if (muted) return;
+      const c = ensure();
+      if (!c) return;
+      const t = c.currentTime + delay;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(vol, t + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    }
+
+    function playNoise(dur, filterFreq = 1200, filterType = 'bandpass', vol = 0.12) {
+      if (muted) return;
+      const c = ensure();
+      if (!c) return;
+      const bufSize = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, bufSize, c.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const filter = c.createBiquadFilter();
+      filter.type = filterType;
+      filter.frequency.value = filterFreq;
+      const gain = c.createGain();
+      const t = c.currentTime;
+      gain.gain.setValueAtTime(vol, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(c.destination);
+      src.start(t);
+    }
+
+    function startMusic() {
+      if (musicPlaying || muted) return;
+      musicPlaying = true;
+      musicTimer = setInterval(() => {
+        if (muted) return;
+        const f = melody[noteIdx % melody.length];
+        noteIdx++;
+        if (f > 0) playTone(f, 0.28, 'triangle', 0.035);
+      }, 360);
+    }
+
+    function stopMusic() {
+      musicPlaying = false;
+      if (musicTimer) {
+        clearInterval(musicTimer);
+        musicTimer = null;
+      }
+    }
+
+    return {
+      unlock,
+      setMuted,
+      isMuted,
+      pop: () => playTone(460, 0.09, 'sine', 0.14, 720),
+      squish: () => playTone(260, 0.12, 'triangle', 0.16, 130),
+      snip: () => {
+        playNoise(0.05, 2800, 'highpass', 0.13);
+        playTone(920, 0.04, 'triangle', 0.07, 500);
+      },
+      bubble: () => playTone(380 + Math.random() * 340, 0.08, 'sine', 0.09, 850),
+      grow: () => playTone(330 + Math.random() * 140, 0.14, 'sine', 0.09, 680),
+      dryer: () => playNoise(0.11, 700, 'lowpass', 0.09),
+      dye: () => playTone(520 + Math.random() * 180, 0.07, 'sine', 0.08, 620),
+      bell: () => {
+        playTone(1046.5, 0.35, 'sine', 0.15);
+        playTone(1567.98, 0.4, 'sine', 0.09, null, 0.06);
+      },
+      ovenDing: () => {
+        playTone(1318.5, 0.5, 'sine', 0.18);
+        playTone(1760, 0.55, 'sine', 0.1, null, 0.05);
+      },
+      munch: () => {
+        playNoise(0.07, 900, 'bandpass', 0.14);
+        playTone(180, 0.08, 'square', 0.06, 110, 0.06);
+      },
+      cheer: () => {
+        playTone(523.25, 0.14, 'triangle', 0.14, null, 0);
+        playTone(659.25, 0.14, 'triangle', 0.14, null, 0.09);
+        playTone(783.99, 0.18, 'triangle', 0.15, null, 0.18);
+        playTone(1046.5, 0.32, 'triangle', 0.16, null, 0.27);
+      },
+      baldSqueak: () => playTone(880, 0.16, 'sine', 0.14, 1450),
+      wolfBlow: () => {
+        playNoise(0.26, 1100, 'bandpass', 0.13);
+        playTone(620, 0.22, 'sine', 0.08, 860, 0.18); // cute tiny awooo~
+      },
+      sneeze: () => {
+        playTone(500, 0.1, 'sine', 0.1, 700);
+        playNoise(0.22, 1800, 'highpass', 0.18);
+      },
+      whoopie: () => {
+        if (muted) return;
+        const c = ensure();
+        if (!c) return;
+        const dur = 0.42 + Math.random() * 0.28;
+        const base = 75 + Math.random() * 45;
+        const t = c.currentTime;
+        const osc = c.createOscillator();
+        const lfo = c.createOscillator();
+        const lfoGain = c.createGain();
+        const gain = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(base * 1.4, t);
+        osc.frequency.exponentialRampToValueAtTime(base * 0.72, t + dur);
+        lfo.type = 'sine';
+        lfo.frequency.value = 26 + Math.random() * 14;
+        lfoGain.gain.value = 28;
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        gain.gain.setValueAtTime(0.001, t);
+        gain.gain.linearRampToValueAtTime(0.22, t + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(t);
+        lfo.start(t);
+        osc.stop(t + dur + 0.02);
+        lfo.stop(t + dur + 0.02);
+      }
+    };
+  })();
+
+  // =========================================================================
+  // 3. GAME CONSTANTS & CHARACTER DATA
+  // =========================================================================
+  const COOKIE_SHAPES = [
+    { id: 'circle', label: 'Circle', icon: '⚪' },
+    { id: 'heart',  label: 'Heart',  icon: '❤️' },
+    { id: 'tree',   label: 'Tree',   icon: '🌲' },
+    { id: 'star',   label: 'Star',   icon: '⭐' }
+  ];
+
+  const FROSTING_COLORS = [
+    { id: 'white',   hex: '#fffaf0', name: 'Snow' },
+    { id: 'red',     hex: '#e63946', name: 'Berry' },
+    { id: 'green',   hex: '#2a9d5c', name: 'Mint' },
+    { id: 'pink',    hex: '#ff7eb6', name: 'Sugar' },
+    { id: 'gold',    hex: '#ffb703', name: 'Gold' },
+    { id: 'rainbow', hex: 'rainbow', name: 'Rainbow' }
+  ];
+
+  const HAIR_COLORS = [
+    { id: 'red',     hex: '#e63946', name: 'Candy Red' },
+    { id: 'green',   hex: '#2a9d5c', name: 'Pine Green' },
+    { id: 'blue',    hex: '#38a3f1', name: 'Frost Blue' },
+    { id: 'gold',    hex: '#ffb703', name: 'Star Gold' },
+    { id: 'pink',    hex: '#ff70b8', name: 'Bubblegum' },
+    { id: 'rainbow', hex: 'rainbow', name: 'Rainbow!' }
+  ];
+
+  const CLIPS = [
+    { id: 'bells',   label: 'Bells' },
+    { id: 'antlers', label: 'Antlers' },
+    { id: 'star',    label: 'Star' },
+    { id: 'bow',     label: 'Bow' },
+    { id: 'glitter', label: 'Glitter' }
+  ];
+
+  const HAIR_STYLES = ['bob', 'curly', 'spiky', 'beehive'];
+
+  const POLAROID_CAPTIONS = [
+    'Certified North Pole Fashion Icon! 10/10!',
+    'Too Much Glitter, Not Enough Rules!',
+    'Papa Bramble & Mama Maple Approve!',
+    'Warning: May Cause Spontaneous Giggling!',
+    'Tilly & Dot Voted This Most Festive!',
+    'Small Good Wolf Says: Very Polite Look!',
+    '100% Whoopie Cushion Approved!'
+  ];
+
+  const DAY_THEMES = [
+    { day: 1, title: 'Day 1: Cozy Cookie Warm-Up', note: 'Circle & Heart Cookies + Classic Cuts!' },
+    { day: 2, title: 'Day 2: Tilly, Dot & Wolf Visit!', note: 'Tall & Short Sisters + Small Good Wolf!' },
+    { day: 3, title: 'Day 3: Static & Rudolph Fog!', note: 'Wipe Rudolph fog & watch out for zaps!' },
+    { day: 4, title: 'Day 4: North Pole Mega Party!', note: 'Silly haircuts, pranks & cookie rush!' }
+  ];
+
+  // =========================================================================
+  // 4. GAME STATE
+  // =========================================================================
+  const state = {
+    screen: 'menu', // 'menu' | 'playing' | 'relayPause' | 'dayEnd' | 'polaroid'
+    mode: 'busy',   // 'busy' | 'sandbox'
+    playStyle: 'coop', // 'coop' | 'relay'
+    relayTurn: 'baker', // 'baker' | 'stylist'
+    relayCounter: 0,
+    day: 1,
+    timeLeft: 90,
+    score: 0,
+    customersServed: 0,
+    showHelp: false,
+
+    // Bakery state
+    doughSlots: [null, null],       // raw cookies awaiting bake
+    ovenSlots: [null, null],        // baking cookies
+    ovenOpen: true,
+    coolingRack: [null, null],      // baked cookies ready to frost
+    selectedFrostColor: FROSTING_COLORS[1],
+    wolfCooldownTimer: 0,
+    wolfPresent: false,
+    wolfBounce: 0,
+    mamaAnim: 0,
+    fireplaceBoost: 0,
+
+    // Pass-Through / Center state
+    slidingCookies: [],             // { cookie, progress, fromX, toX, y }
+    snackStand: [],                 // max 4 ready cookies for Salon
+    cubRunAnim: 0,
+    rudolphFog: 0,                  // 0..1 window fog opacity
+    rudolphTimer: 22,
+
+    // Salon state
+    customer: null,
+    activeTool: 'shampoo',          // 'shampoo' | 'scissors' | 'grow' | 'dye' | 'dryer' | 'clips'
+    selectedHairColor: HAIR_COLORS[0],
+    selectedClipIdx: 0,
+    whoopieArmed: false,
+    whoopieBounce: 0,
+    papaShockTimer: 0,
+    papaAnim: 0,
+    queueCount: 0,
+
+    // FX & Speech
+    particles: [],
+    bubbles: [],
+    speechQueue: [],
+    snowflakes: Array.from({ length: 42 }, () => ({
+      x: Math.random() * LOGICAL_W,
+      y: Math.random() * LOGICAL_H,
+      r: 1.5 + Math.random() * 3,
+      sp: 18 + Math.random() * 28,
+      drift: Math.random() * Math.PI * 2
+    })),
+
+    // Drag & Multi-touch pointers
+    pointers: new Map(), // pointerId -> { x, y, dragType, data, lastX, lastY }
+    polaroidCaption: ''
+  };
+
+  let nextCookieId = 1;
+  function makeCookie(shapeId) {
+    return {
+      id: nextCookieId++,
+      shape: shapeId,
+      bakeProgress: 0, // 0..1 (0.55..0.85 golden, >0.85 hot, >=1.15 burnt)
+      state: 'raw',    // 'raw' | 'baking' | 'golden' | 'hot' | 'burnt'
+      frostingStrokes: [], // { color, pts: [{x,y}] }
+      sprinkles: []        // { x, y, color }
+    };
+  }
+
+  function addSpeech(x, y, text, color = '#fff7e8', dur = 2.4) {
+    state.speechQueue.push({ x, y, text, color, life: dur, maxLife: dur });
+  }
+
+  function spawnParticles(x, y, color, count = 10, speed = 130, shape = 'circle') {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.3 + Math.random() * 0.7) * speed;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        r: 3 + Math.random() * 5,
+        color,
+        shape,
+        life: 0.5 + Math.random() * 0.6,
+        maxLife: 1.0
+      });
+    }
+  }
+
+  // =========================================================================
+  // 5. CUSTOMER SPAWNER (Elves, Tilly & Dot Duo, Small Good Wolf!)
+  // =========================================================================
+  function spawnCustomer(forceKind = null) {
+    state.queueCount++;
+    const pool = ['elf', 'elf', 'sisters', 'wolf', 'sneezy', 'grumpy', 'zap'];
+    let kind = forceKind;
+    if (!kind) {
+      if (state.queueCount === 2) kind = 'sisters';
+      else if (state.queueCount === 3) kind = 'wolf';
+      else kind = pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    const reqColor = HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)];
+    let reqStyle = HAIR_STYLES[Math.floor(Math.random() * HAIR_STYLES.length)];
+    let reqCookie = Math.random() < 0.6
+      ? (Math.random() < 0.5 ? 'circle' : 'heart')
+      : COOKIE_SHAPES[Math.floor(Math.random() * COOKIE_SHAPES.length)].id;
+    const reqClip = CLIPS[Math.floor(Math.random() * CLIPS.length)].id;
+
+    let name = 'Sprout';
+    let skin = '#ffd6b8';
+    let suit = '#d62828';
+    let hairInitColor = '#6b4226';
+    let initialLength = 1.45;
+    let isStatic = false;
+
+    if (kind === 'sisters') {
+      name = 'Tilly & Dot';
+      reqStyle = 'beehive'; // Dot wants to be tall like Tilly!
+      reqCookie = 'heart';
+      suit = '#2a9d5c';
+      hairInitColor = '#9b5de5';
+    } else if (kind === 'wolf') {
+      name = 'Small Good Wolf';
+      suit = '#c1121f';
+      hairInitColor = '#8d99ae';
+      initialLength = 1.25;
+    } else if (kind === 'grumpy') {
+      name = 'Grumpy Gus';
+      suit = '#4a5759';
+      hairInitColor = '#5c3c24';
+      reqStyle = 'spiky';
+    } else if (kind === 'sneezy') {
+      name = 'Sneezy Pep';
+      suit = '#0096c7';
+      hairInitColor = '#e09f3e';
+    } else if (kind === 'zap') {
+      name = 'Zap-Zap Elf';
+      suit = '#f77f00';
+      hairInitColor = '#ffb703';
+      isStatic = true;
+    } else {
+      const elfNames = ['Tinsel', 'Jingle', 'Twinkle', 'Merry'];
+      name = elfNames[Math.floor(Math.random() * elfNames.length)];
+      const suits = ['#d62828', '#2a9d5c', '#457b9d', '#9b5de5'];
+      suit = suits[Math.floor(Math.random() * suits.length)];
+    }
+
+    state.customer = {
+      kind,
+      name,
+      skin,
+      suit,
+      hairLength: initialLength,
+      hairStyle: 'messy',
+      hairColor: hairInitColor,
+      dirt: isStatic ? 1.0 : 0.85,
+      foam: 0,
+      wet: 0,
+      clip: null,
+      sideways: false,
+      isStatic,
+      fedCookie: null,
+      pranked: false,
+      jumpY: 0,
+      blush: 0,
+      patience: 1.0, // 1..0
+      reqStyle,
+      reqColor,
+      reqClip,
+      reqCookie,
+      enterAnim: 1.0
+    };
+
+    // Check if Whoopie Cushion trap was already set on the chair!
+    if (state.whoopieArmed) {
+      triggerWhoopiePrank();
+    } else {
+      if (kind === 'sisters') {
+        addSpeech(995, 220, 'Dot wants a TALL beehive & Heart cookie!', '#fff0f6', 3.0);
+      } else if (kind === 'wolf') {
+        addSpeech(995, 220, 'Excuse me, just a polite trim please!', '#eef7ff', 2.8);
+      } else if (kind === 'grumpy') {
+        addSpeech(995, 220, 'Hmph! Make it snappy!', '#ffe8e8', 2.5);
+      }
+    }
+  }
+
+  function triggerWhoopiePrank() {
+    state.whoopieArmed = false;
+    SFX.whoopie();
+    spawnParticles(995, 420, '#8ac926', 18, 160, 'circle');
+    spawnParticles(995, 410, '#c7f9cc', 10, 110, 'circle');
+
+    const c = state.customer;
+    if (!c) return;
+    c.pranked = true;
+    c.jumpY = -55;
+    c.blush = 1.0;
+
+    if (c.kind === 'sisters') {
+      c.patience = 1.0;
+      addSpeech(995, 195, 'DOT WAS THAT YOU?! 😂', '#fff3b0', 3.0);
+    } else if (c.kind === 'wolf') {
+      c.patience = Math.min(1, c.patience + 0.35);
+      addSpeech(995, 195, 'Oh my! Not very good-wolf of me! 😳', '#fff0f6', 3.2);
+    } else if (c.kind === 'grumpy') {
+      c.dirt = 0; // Shook all tangles out!
+      c.isStatic = false;
+      c.patience = Math.min(1, c.patience + 0.3);
+      addSpeech(995, 195, 'MY DIGNITY!! (Hey, knots are gone!)', '#ffe5ec', 3.0);
+    } else {
+      c.patience = Math.min(1, c.patience + 0.35);
+      addSpeech(995, 195, 'HEHEHE! WHO DID THAT?! 💨', '#e2ece9', 2.8);
+    }
+    state.score += 15;
+  }
+
+  // =========================================================================
+  // 6. START / RESET / MODE TRANSITIONS
+  // =========================================================================
+  function startGame(mode, playStyle) {
+    SFX.unlock();
+    SFX.bell();
+    state.mode = mode;
+    state.playStyle = playStyle;
+    state.screen = 'playing';
+    state.day = 1;
+    state.score = 0;
+    state.customersServed = 0;
+    state.queueCount = 0;
+    state.timeLeft = 90;
+    state.relayTurn = 'baker';
+    state.relayCounter = 0;
+
+    state.doughSlots = [null, null];
+    state.ovenSlots = [null, null];
+    state.coolingRack = [null, null];
+    state.slidingCookies = [];
+    state.snackStand = [];
+    state.whoopieArmed = false;
+    state.rudolphFog = 0;
+    state.rudolphTimer = 20;
+    state.wolfPresent = false;
+    state.particles = [];
+    state.speechQueue = [];
+    state.showHelp = false;
+
+    // Give 1 starter cookie on snack stand in Co-op/Sandbox so Salon can test immediately!
+    if (playStyle === 'coop') {
+      const starter = makeCookie('heart');
+      starter.state = 'golden';
+      starter.bakeProgress = 0.7;
+      state.snackStand.push(starter);
+    }
+
+    spawnCustomer('elf');
+  }
+
+  function startNextDay() {
+    state.day++;
+    state.timeLeft = 90;
+    state.screen = 'playing';
+    state.relayTurn = 'baker';
+    state.relayCounter = 0;
+    state.rudolphFog = 0;
+    SFX.bell();
+    spawnCustomer();
+  }
+
+  function switchRelayTurn() {
+    SFX.bell();
+    if (state.relayTurn === 'baker') {
+      state.relayTurn = 'stylist';
+      state.relayCounter = 0;
+    } else {
+      state.relayTurn = 'baker';
+      state.relayCounter = 0;
+    }
+    state.screen = 'relayPause';
+  }
+
+  function finishCustomerLook() {
+    const c = state.customer;
+    if (!c) return;
+
+    let pts = 30;
+    let feedback = 'So Festive!';
+
+    if (c.hairLength <= 0.18) {
+      pts += 25;
+      feedback = 'SHINY WALNUT! Haha! 🌰';
+    } else {
+      if (c.hairStyle === c.reqStyle) pts += 25;
+      if (c.hairColor === c.reqColor.hex || (c.hairColor === 'rainbow' && c.reqColor.id === 'rainbow')) pts += 25;
+      if (c.clip === c.reqClip) pts += 15;
+    }
+
+    if (c.fedCookie) {
+      pts += 25;
+      if (c.fedCookie.shape === c.reqCookie) pts += 20;
+      if (c.fedCookie.shape === 'heart') pts += 15; // Heart cozy bonus!
+    }
+    if (c.pranked) pts += 15;
+
+    state.score += pts;
+    state.customersServed++;
+    SFX.cheer();
+    spawnParticles(995, 320, '#ffd166', 22, 180, 'star');
+    addSpeech(995, 190, `${feedback} +${pts} 🌰`, '#fff3b0', 2.4);
+
+    if (state.playStyle === 'relay' && state.relayTurn === 'stylist') {
+      state.relayCounter++;
+      if (state.relayCounter >= 2) {
+        setTimeout(() => {
+          if (state.screen === 'playing') switchRelayTurn();
+        }, 700);
+      }
+    }
+
+    spawnCustomer();
+  }
+
+  // =========================================================================
+  // 7. POINTER & MULTI-TOUCH HANDLER (Simultaneous Co-Op!)
+  // =========================================================================
+  function hitRect(p, x, y, w, h) {
+    return p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h;
+  }
+
+  function isBakeryLocked() {
+    return state.playStyle === 'relay' && state.relayTurn === 'stylist';
+  }
+  function isSalonLocked() {
+    return state.playStyle === 'relay' && state.relayTurn === 'baker';
+  }
+
+  function getCoolingCookieRect(idx) {
+    return { x: 225 + idx * 145, y: 112, w: 120, h: 120, cx: 285 + idx * 145, cy: 172 };
+  }
+
+  function getSnackCookiePos(idx) {
+    return { x: 640, y: 495 + idx * 54, r: 24 };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    SFX.unlock();
+    const p = toLogical(e.clientX, e.clientY);
+    const ptr = { x: p.x, y: p.y, lastX: p.x, lastY: p.y, dragType: null, data: null };
+    state.pointers.set(e.pointerId, ptr);
+
+    // --- GLOBAL MODAL / MENU CLICKS ---
+    if (state.screen === 'menu') {
+      handleMenuClick(p);
+      return;
+    }
+    if (state.screen === 'relayPause') {
+      if (hitRect(p, 380, 420, 520, 100)) {
+        SFX.pop();
+        state.screen = 'playing';
+      }
+      return;
+    }
+    if (state.screen === 'dayEnd') {
+      if (hitRect(p, 390, 440, 230, 82)) {
+        startNextDay();
+      } else if (hitRect(p, 660, 440, 230, 82)) {
+        SFX.pop();
+        state.screen = 'menu';
+      }
+      return;
+    }
+    if (state.screen === 'polaroid') {
+      if (hitRect(p, 490, 585, 300, 70)) {
+        SFX.pop();
+        state.screen = 'playing';
+      }
+      return;
+    }
+
+    // --- HUD BAR CLICKS ---
+    if (state.showHelp) {
+      state.showHelp = false;
+      SFX.pop();
+      return;
+    }
+    if (hitRect(p, 16, 12, 110, 44)) {
+      SFX.pop();
+      state.screen = 'menu';
+      return;
+    }
+    if (hitRect(p, 1155, 12, 52, 44)) {
+      SFX.setMuted(!SFX.isMuted());
+      return;
+    }
+    if (hitRect(p, 1214, 12, 50, 44)) {
+      SFX.pop();
+      state.showHelp = !state.showHelp;
+      return;
+    }
+    if (state.mode === 'sandbox' && hitRect(p, 870, 12, 155, 44)) {
+      SFX.cheer();
+      state.polaroidCaption = POLAROID_CAPTIONS[Math.floor(Math.random() * POLAROID_CAPTIONS.length)];
+      state.screen = 'polaroid';
+      return;
+    }
+    if (state.playStyle === 'relay' && state.relayTurn === 'baker' && hitRect(p, 845, 12, 230, 44)) {
+      switchRelayTurn();
+      return;
+    }
+
+    // --- RUDOLPH WINDOW WIPE ---
+    if (state.rudolphFog > 0.05 && hitRect(p, 565, 80, 150, 130)) {
+      ptr.dragType = 'wipeFog';
+      SFX.pop();
+      return;
+    }
+
+    // --- LEFT HALF: BAKERY ---
+    if (p.x < 565 && !isBakeryLocked()) {
+      handleBakeryDown(p, ptr);
+      return;
+    }
+
+    // --- CENTER: SNACK STAND COOKIE DRAG ---
+    if (!isSalonLocked()) {
+      for (let i = 0; i < state.snackStand.length; i++) {
+        const sp = getSnackCookiePos(i);
+        if (Math.hypot(p.x - sp.x, p.y - sp.y) < 34) {
+          ptr.dragType = 'snackCookie';
+          ptr.data = { index: i, cookie: state.snackStand[i] };
+          SFX.pop();
+          return;
+        }
+      }
+    }
+
+    // --- RIGHT HALF: SALON ---
+    if (p.x >= 565 && !isSalonLocked()) {
+      handleSalonDown(p, ptr);
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    e.preventDefault();
+    const ptr = state.pointers.get(e.pointerId);
+    if (!ptr) return;
+    const p = toLogical(e.clientX, e.clientY);
+    const dx = p.x - ptr.lastX;
+    const dy = p.y - ptr.lastY;
+    const dist = Math.hypot(dx, dy);
+    ptr.x = p.x;
+    ptr.y = p.y;
+
+    if (state.screen !== 'playing') {
+      ptr.lastX = p.x;
+      ptr.lastY = p.y;
+      return;
+    }
+
+    if (ptr.dragType === 'wipeFog') {
+      if (dist > 4) {
+        state.rudolphFog = Math.max(0, state.rudolphFog - dist * 0.0045);
+        if (state.rudolphFog <= 0.05) {
+          state.rudolphFog = 0;
+          state.score += 20;
+          SFX.cheer();
+          addSpeech(640, 140, 'Boop! Thanks Rudolph! +20 🌰', '#ffe8e8', 2.2);
+          ptr.dragType = null;
+        }
+      }
+    } else if (ptr.dragType === 'frostPaint') {
+      const idx = ptr.data.rackIdx;
+      const cookie = state.coolingRack[idx];
+      const rect = getCoolingCookieRect(idx);
+      if (cookie && dist > 2) {
+        const lx = p.x - rect.cx;
+        const ly = p.y - rect.cy;
+        if (Math.hypot(lx, ly) < 52) {
+          const stroke = ptr.data.stroke;
+          stroke.pts.push({ x: lx, y: ly });
+          if (Math.random() < 0.18) SFX.dye();
+        }
+      }
+    } else if (ptr.dragType === 'salonBrush') {
+      applySalonToolMove(p, dist);
+    }
+
+    ptr.lastX = p.x;
+    ptr.lastY = p.y;
+  });
+
+  function releasePointer(e) {
+    const ptr = state.pointers.get(e.pointerId);
+    if (!ptr) return;
+    const p = toLogical(e.clientX, e.clientY);
+
+    if (state.screen === 'playing') {
+      if (ptr.dragType === 'coolingCookie') {
+        const idx = ptr.data.idx;
+        const cookie = state.coolingRack[idx];
+        if (cookie) {
+          // Dropped onto Fireplace?
+          if (hitRect(p, 420, 325, 130, 165)) {
+            state.coolingRack[idx] = null;
+            state.fireplaceBoost = 8.0;
+            state.score += cookie.state === 'burnt' ? 20 : 10;
+            SFX.squish();
+            spawnParticles(485, 420, '#ff9f1c', 18, 150, 'star');
+            addSpeech(485, 315, 'Cozy Fireplace Boost! 🔥', '#fff3b0', 2.0);
+          } else if (p.x > 515) {
+            // Slide across pass-through to Salon Snack Stand!
+            sendCookieToSalon(idx);
+          }
+        }
+      } else if (ptr.dragType === 'whoopie') {
+        // Dropped onto Barber Chair?
+        if (hitRect(p, 895, 240, 200, 270)) {
+          state.whoopieArmed = true;
+          SFX.pop();
+          if (state.customer) {
+            triggerWhoopiePrank();
+          } else {
+            addSpeech(995, 340, 'Hehe! Trap set! 🤫', '#ffd6ff', 1.8);
+          }
+        } else {
+          // Just tapping/dropping makes a silly fart noise anyway!
+          SFX.whoopie();
+          state.whoopieBounce = 1.0;
+        }
+      } else if (ptr.dragType === 'snackCookie') {
+        // Dropped onto Customer?
+        if (state.customer && hitRect(p, 860, 200, 260, 300)) {
+          feedCustomerCookie(ptr.data.index);
+        }
+      }
+    }
+
+    state.pointers.delete(e.pointerId);
+  }
+
+  canvas.addEventListener('pointerup', releasePointer);
+  canvas.addEventListener('pointercancel', releasePointer);
+
+  // =========================================================================
+  // 8. MENU, BAKERY & SALON INTERACTION LOGIC
+  // =========================================================================
+  function handleMenuClick(p) {
+    // Play Style Toggle pills
+    if (hitRect(p, 355, 245, 275, 58)) {
+      state.playStyle = 'coop';
+      SFX.pop();
+      return;
+    }
+    if (hitRect(p, 650, 245, 275, 58)) {
+      state.playStyle = 'relay';
+      SFX.pop();
+      return;
+    }
+    // Mode A: Busy Shop
+    if (hitRect(p, 260, 345, 360, 185)) {
+      startGame('busy', state.playStyle);
+      return;
+    }
+    // Mode B: Goof-Off Sandbox
+    if (hitRect(p, 660, 345, 360, 185)) {
+      startGame('sandbox', state.playStyle);
+      return;
+    }
+  }
+
+  function handleBakeryDown(p, ptr) {
+    // 1. Small Good Wolf cooling cameo tap!
+    if (state.wolfPresent && hitRect(p, 300, 325, 115, 150)) {
+      SFX.wolfBlow();
+      state.wolfBounce = 1.0;
+      state.wolfPresent = false;
+      state.wolfCooldownTimer = 16;
+      spawnParticles(220, 395, '#caf0f8', 16, 130, 'circle');
+      for (let i = 0; i < 2; i++) {
+        const c = state.ovenSlots[i];
+        if (c && c.state !== 'burnt') {
+          c.state = 'golden';
+          c.bakeProgress = 0.72;
+          moveOvenToRack(i);
+        }
+      }
+      addSpeech(355, 315, 'Pffft! Nicely cooled! *awooo~* 🐺', '#e0fbfc', 2.6);
+      state.score += 15;
+      return;
+    }
+
+    // 2. Shape Stamps (Bottom-left row: y: 610..692)
+    for (let i = 0; i < COOKIE_SHAPES.length; i++) {
+      const bx = 30 + i * 95;
+      if (hitRect(p, bx, 610, 86, 80)) {
+        const emptyIdx = state.doughSlots.findIndex(s => s === null);
+        if (emptyIdx !== -1) {
+          state.doughSlots[emptyIdx] = makeCookie(COOKIE_SHAPES[i].id);
+          SFX.squish();
+          state.mamaAnim = 1.0;
+          spawnParticles(75 + emptyIdx * 100, 560, '#f4d58d', 8, 80);
+        } else {
+          addSpeech(140, 510, 'Tray full! Bake first!', '#fff3b0', 1.5);
+        }
+        return;
+      }
+    }
+
+    // 3. BAKE! button (moves doughSlots -> ovenSlots)
+    if (hitRect(p, 245, 515, 150, 76)) {
+      let moved = false;
+      for (let i = 0; i < 2; i++) {
+        if (state.doughSlots[i] && !state.ovenSlots[i]) {
+          state.ovenSlots[i] = state.doughSlots[i];
+          state.ovenSlots[i].state = 'baking';
+          state.doughSlots[i] = null;
+          moved = true;
+        }
+      }
+      if (moved) {
+        SFX.pop();
+        state.mamaAnim = 1.0;
+      }
+      return;
+    }
+
+    // 4. Tap Oven to take cookies out!
+    if (hitRect(p, 28, 325, 270, 175)) {
+      let took = false;
+      for (let i = 0; i < 2; i++) {
+        if (state.ovenSlots[i]) {
+          if (moveOvenToRack(i)) took = true;
+        }
+      }
+      if (took) SFX.pop();
+      return;
+    }
+
+    // 5. Frosting Color Swatches (x: 410..545, y: 515..692)
+    for (let i = 0; i < FROSTING_COLORS.length; i++) {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const sx = 415 + col * 64;
+      const sy = 515 + row * 58;
+      if (hitRect(p, sx, sy, 56, 50)) {
+        state.selectedFrostColor = FROSTING_COLORS[i];
+        SFX.pop();
+        return;
+      }
+    }
+
+    // 6. Sprinkles button (x: 205, y: 245, w: 155, h: 52)
+    if (hitRect(p, 205, 245, 155, 52)) {
+      let sprinkled = false;
+      for (let i = 0; i < 2; i++) {
+        const c = state.coolingRack[i];
+        if (c) {
+          sprinkled = true;
+          const colors = ['#ff4d6d', '#4cc9f0', '#ffd166', '#8ac926', '#ffffff'];
+          for (let k = 0; k < 8; k++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = Math.random() * 36;
+            c.sprinkles.push({
+              x: Math.cos(ang) * rad,
+              y: Math.sin(ang) * rad,
+              color: colors[Math.floor(Math.random() * colors.length)]
+            });
+          }
+          const rect = getCoolingCookieRect(i);
+          spawnParticles(rect.cx, rect.cy, '#ffd166', 10, 90);
+        }
+      }
+      if (sprinkled) SFX.bell();
+      return;
+    }
+
+    // 7. Send Cookie ➡️ button (x: 375, y: 245, w: 165, h: 52)
+    if (hitRect(p, 375, 245, 165, 52)) {
+      for (let i = 0; i < 2; i++) {
+        if (state.coolingRack[i]) {
+          sendCookieToSalon(i);
+          return;
+        }
+      }
+      return;
+    }
+
+    // 8. Cooling Rack Cookies: Finger-paint inside circle, OR drag from edge/label!
+    for (let i = 0; i < 2; i++) {
+      const c = state.coolingRack[i];
+      if (!c) continue;
+      const rect = getCoolingCookieRect(i);
+      const d = Math.hypot(p.x - rect.cx, p.y - rect.cy);
+      if (d <= 48) {
+        // Start Finger-Paint Frosting!
+        const col = state.selectedFrostColor.hex === 'rainbow'
+          ? `hsl(${Math.floor(Math.random() * 360)}, 90%, 60%)`
+          : state.selectedFrostColor.hex;
+        const stroke = { color: col, pts: [{ x: p.x - rect.cx, y: p.y - rect.cy }] };
+        c.frostingStrokes.push(stroke);
+        ptr.dragType = 'frostPaint';
+        ptr.data = { rackIdx: i, stroke };
+        SFX.dye();
+        return;
+      } else if (hitRect(p, rect.x, rect.y, rect.w, rect.h)) {
+        // Grabbed outer cookie tray border -> Drag to Fireplace or Salon!
+        ptr.dragType = 'coolingCookie';
+        ptr.data = { idx: i };
+        SFX.pop();
+        return;
+      }
+    }
+  }
+
+  function moveOvenToRack(ovenIdx) {
+    const emptyRack = state.coolingRack.findIndex(r => r === null);
+    if (emptyRack === -1) {
+      addSpeech(350, 100, 'Cooling rack full! Send a cookie ➡️', '#fff3b0', 1.8);
+      return false;
+    }
+    state.coolingRack[emptyRack] = state.ovenSlots[ovenIdx];
+    state.ovenSlots[ovenIdx] = null;
+    return true;
+  }
+
+  function sendCookieToSalon(rackIdx) {
+    const c = state.coolingRack[rackIdx];
+    if (!c) return;
+    if (state.snackStand.length + state.slidingCookies.length >= 4) {
+      addSpeech(640, 460, 'Snack Stand Full!', '#ffe5ec', 1.5);
+      return;
+    }
+    state.coolingRack[rackIdx] = null;
+    const startRect = getCoolingCookieRect(rackIdx);
+    state.slidingCookies.push({
+      cookie: c,
+      progress: 0,
+      fromX: startRect.cx,
+      fromY: startRect.cy
+    });
+    state.cubRunAnim = 1.0;
+    SFX.bell();
+
+    if (state.playStyle === 'relay' && state.relayTurn === 'baker') {
+      state.relayCounter++;
+    }
+  }
+
+  function handleSalonDown(p, ptr) {
+    // 1. Whoopie Cushion (x: 745, y: 495, w: 155, h: 95)
+    if (hitRect(p, 745, 495, 155, 95)) {
+      ptr.dragType = 'whoopie';
+      SFX.pop();
+      return;
+    }
+
+    // 2. FINISH LOOK! ✨ button (x: 745, y: 605, w: 165, h: 80)
+    if (hitRect(p, 745, 605, 165, 80)) {
+      finishCustomerLook();
+      return;
+    }
+
+    // 3. Salon Tool Rack (x: 1140..1260, y: 82..688)
+    const tools = [
+      { id: 'shampoo', label: '🫧 Scrub' },
+      { id: 'scissors', label: '✂️ Snip' },
+      { id: 'grow', label: '🧪 Grow' },
+      { id: 'dye', label: '🎨 Dye' },
+      { id: 'dryer', label: '💨 Dry' },
+      { id: 'clips', label: '🎀 Clips' }
+    ];
+    for (let i = 0; i < tools.length; i++) {
+      const ty = 86 + i * 98;
+      if (hitRect(p, 1142, ty, 116, 86)) {
+        state.activeTool = tools[i].id;
+        SFX.pop();
+        if (state.activeTool === 'clips' && state.customer) {
+          state.selectedClipIdx = (state.selectedClipIdx + 1) % CLIPS.length;
+          state.customer.clip = CLIPS[state.selectedClipIdx].id;
+          spawnParticles(995, 250, '#ffd166', 12, 110, 'star');
+          SFX.bell();
+        }
+        return;
+      }
+    }
+
+    // 4. Dye Color Palette / Clip Picker at bottom right (x: 925..1130, y: 605..690)
+    if (state.activeTool === 'dye') {
+      for (let i = 0; i < HAIR_COLORS.length; i++) {
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const cx = 930 + col * 66;
+        const cy = 602 + row * 45;
+        if (hitRect(p, cx, cy, 58, 40)) {
+          state.selectedHairColor = HAIR_COLORS[i];
+          SFX.pop();
+          return;
+        }
+      }
+    } else if (state.activeTool === 'clips') {
+      for (let i = 0; i < CLIPS.length; i++) {
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const cx = 925 + col * 68;
+        const cy = 602 + row * 45;
+        if (hitRect(p, cx, cy, 62, 40)) {
+          state.selectedClipIdx = i;
+          if (state.customer) {
+            state.customer.clip = CLIPS[i].id;
+            spawnParticles(995, 250, '#ffd166', 12, 110, 'star');
+            SFX.bell();
+          }
+          return;
+        }
+      }
+    }
+
+    // 5. Touching Customer's Head directly with active tool!
+    if (state.customer && hitRect(p, 880, 170, 240, 280)) {
+      ptr.dragType = 'salonBrush';
+      applySalonToolMove(p, 14);
+      return;
+    }
+  }
+
+  function applySalonToolMove(p, dist) {
+    const c = state.customer;
+    if (!c || dist < 3) return;
+    if (!hitRect(p, 875, 160, 250, 300)) return;
+    state.papaAnim = 1.0;
+
+    // Static Shock Check!
+    if (c.isStatic && state.activeTool !== 'shampoo') {
+      c.isStatic = false;
+      state.papaShockTimer = 2.6;
+      SFX.sneeze();
+      spawnParticles(835, 310, '#ffd166', 16, 150, 'star');
+      addSpeech(835, 220, 'ZAP! My fur went POOF! ⚡', '#fff3b0', 2.4);
+      return;
+    }
+
+    switch (state.activeTool) {
+      case 'shampoo':
+        c.dirt = Math.max(0, c.dirt - dist * 0.008);
+        c.isStatic = false;
+        c.foam = Math.min(1, c.foam + dist * 0.015);
+        c.wet = Math.min(1, c.wet + dist * 0.012);
+        if (Math.random() < 0.25) {
+          SFX.bubble();
+          state.bubbles.push({
+            x: p.x + (Math.random() - 0.5) * 40,
+            y: p.y + (Math.random() - 0.5) * 30,
+            r: 6 + Math.random() * 10,
+            vy: -25 - Math.random() * 30,
+            life: 0.9
+          });
+        }
+        break;
+
+      case 'scissors':
+        if (dist > 6) {
+          const prevLen = c.hairLength;
+          c.hairLength = Math.max(0.05, c.hairLength - dist * 0.0055);
+          if (Math.random() < 0.35) {
+            SFX.snip();
+            spawnParticles(p.x, p.y, c.hairColor === 'rainbow' ? '#ff70b8' : c.hairColor, 4, 90);
+          }
+          if (prevLen > 0.16 && c.hairLength <= 0.16) {
+            c.hairStyle = 'bald';
+            c.blush = 1.0;
+            SFX.baldSqueak();
+            addSpeech(995, 195, 'I LOOK LIKE A SHINY WALNUT! 🌰', '#ffe5ec', 2.8);
+          } else if (c.hairLength < 0.65 && c.hairStyle !== 'bob') {
+            c.hairStyle = 'bob';
+          }
+        }
+        break;
+
+      case 'grow':
+        c.hairLength = Math.min(2.2, c.hairLength + dist * 0.0075);
+        if (c.hairStyle === 'bald' && c.hairLength > 0.3) c.hairStyle = 'messy';
+        if (Math.random() < 0.2) {
+          SFX.grow();
+          spawnParticles(p.x, p.y - 20, '#80ffdb', 4, 70, 'star');
+        }
+        break;
+
+      case 'dye':
+        c.hairColor = state.selectedHairColor.hex;
+        if (Math.random() < 0.25) {
+          SFX.dye();
+          const col = c.hairColor === 'rainbow' ? '#ff70b8' : c.hairColor;
+          spawnParticles(p.x, p.y, col, 4, 75);
+        }
+        break;
+
+      case 'dryer':
+        c.foam = Math.max(0, c.foam - dist * 0.02);
+        c.wet = Math.max(0, c.wet - dist * 0.02);
+        if (c.kind === 'sneezy' && !c.sideways && Math.random() < 0.08) {
+          c.sideways = true;
+          SFX.sneeze();
+          spawnParticles(995, 290, '#ffffff', 16, 170);
+          addSpeech(995, 190, 'ACHOO!! My hair blew sideways! 🤧', '#e0fbfc', 2.6);
+        } else {
+          if (c.hairLength > 1.35) c.hairStyle = 'beehive';
+          else if (c.hairLength > 0.9) c.hairStyle = c.reqStyle === 'spiky' ? 'spiky' : 'curly';
+          else if (c.hairLength > 0.16) c.hairStyle = 'bob';
+          if (Math.random() < 0.22) SFX.dryer();
+        }
+        break;
+    }
+  }
+
+  function feedCustomerCookie(snackIdx) {
+    const cookie = state.snackStand[snackIdx];
+    const c = state.customer;
+    if (!cookie || !c) return;
+    state.snackStand.splice(snackIdx, 1);
+    c.fedCookie = cookie;
+    c.patience = Math.min(1.0, c.patience + (cookie.shape === 'heart' ? 0.65 : 0.4));
+    SFX.munch();
+    spawnParticles(995, 340, '#f4d58d', 14, 120);
+
+    if (cookie.state === 'burnt') {
+      if (c.kind === 'grumpy') {
+        c.patience = 1.0;
+        addSpeech(995, 195, 'CRUNCHY COAL! My favorite!! 🖤', '#e2ece9', 2.5);
+      } else {
+        addSpeech(995, 195, '*cough* Extra smoky cookie!! 💨', '#ffe5ec', 2.5);
+      }
+    } else if (cookie.shape === 'heart') {
+      addSpeech(995, 195, 'Warm Heart Cookie! So cozy! ❤️', '#ffe5ec', 2.4);
+    } else {
+      addSpeech(995, 195, 'NOM NOM! Yummy cookie! 🍪', '#fff3b0', 2.2);
+    }
+  }
+
+  // =========================================================================
+  // 9. UPDATE LOOP
+  // =========================================================================
+  let lastTime = performance.now();
+
+  function update(dt) {
+    // Snowflakes always drift softly
+    for (const s of state.snowflakes) {
+      s.y += s.sp * dt;
+      s.x += Math.sin(s.drift + s.y * 0.015) * 14 * dt;
+      if (s.y > LOGICAL_H) { s.y = -5; s.x = Math.random() * LOGICAL_W; }
+    }
+
+    // Particles & Bubbles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vy += 240 * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.bubbles.length - 1; i >= 0; i--) {
+      const b = state.bubbles[i];
+      b.y += b.vy * dt;
+      b.life -= dt;
+      if (b.life <= 0) state.bubbles.splice(i, 1);
+    }
+    for (let i = state.speechQueue.length - 1; i >= 0; i--) {
+      state.speechQueue[i].life -= dt;
+      if (state.speechQueue[i].life <= 0) state.speechQueue.splice(i, 1);
+    }
+
+    if (state.screen !== 'playing') return;
+
+    // Animations
+    state.mamaAnim = Math.max(0, state.mamaAnim - dt * 2.5);
+    state.papaAnim = Math.max(0, state.papaAnim - dt * 2.5);
+    state.whoopieBounce = Math.max(0, state.whoopieBounce - dt * 3);
+    state.wolfBounce = Math.max(0, state.wolfBounce - dt * 2.5);
+    state.cubRunAnim = Math.max(0, state.cubRunAnim - dt * 1.6);
+    if (state.papaShockTimer > 0) state.papaShockTimer = Math.max(0, state.papaShockTimer - dt);
+    if (state.fireplaceBoost > 0) state.fireplaceBoost = Math.max(0, state.fireplaceBoost - dt);
+
+    // Day Timer (Busy Shop only!)
+    if (state.mode === 'busy') {
+      state.timeLeft -= dt;
+      if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        state.screen = 'dayEnd';
+        SFX.cheer();
+        return;
+      }
+    }
+
+    // Oven Baking Logic
+    const bakeSpeed = state.fireplaceBoost > 0 ? 0.24 : 0.16;
+    let anySteaming = false;
+    for (let i = 0; i < 2; i++) {
+      const c = state.ovenSlots[i];
+      if (!c) continue;
+      c.bakeProgress += bakeSpeed * dt;
+      if (c.bakeProgress >= 0.55 && c.state === 'baking') {
+        c.state = 'golden';
+        SFX.ovenDing();
+      } else if (c.bakeProgress >= 0.9 && c.state === 'golden') {
+        c.state = 'hot';
+        anySteaming = true;
+      } else if (c.bakeProgress >= 1.25 && c.state === 'hot') {
+        c.state = 'burnt';
+        spawnParticles(110 + i * 95, 360, '#555', 6, 60);
+      }
+      if (c.state === 'hot') anySteaming = true;
+    }
+
+    // Small Good Wolf Cameo Appearance when cookies are hot!
+    if (state.wolfCooldownTimer > 0) state.wolfCooldownTimer -= dt;
+    if (anySteaming && !state.wolfPresent && state.wolfCooldownTimer <= 0) {
+      state.wolfPresent = true;
+      addSpeech(355, 315, 'Excuse me! May I cool those? 🐺', '#e0fbfc', 2.8);
+    }
+    if (!anySteaming && state.wolfPresent) {
+      state.wolfPresent = false;
+    }
+
+    // Sliding Cookies from Bakery -> Salon Snack Stand
+    for (let i = state.slidingCookies.length - 1; i >= 0; i--) {
+      const sc = state.slidingCookies[i];
+      sc.progress += dt * 1.45;
+      if (sc.progress >= 1) {
+        if (state.snackStand.length < 4) state.snackStand.push(sc.cookie);
+        state.slidingCookies.splice(i, 1);
+      }
+    }
+
+    // Rudolph Window Fog Event (Day 2+ or occasional)
+    if (state.mode === 'busy' || state.day >= 1) {
+      state.rudolphTimer -= dt;
+      if (state.rudolphTimer <= 0) {
+        state.rudolphTimer = 24 + Math.random() * 14;
+        state.rudolphFog = 0.92;
+        addSpeech(640, 225, 'Rudolph fogged the window! Wipe it! 🔴', '#ffe5ec', 2.5);
+      }
+    }
+
+    // Customer Jump / Patience
+    const c = state.customer;
+    if (c) {
+      c.enterAnim = Math.max(0, c.enterAnim - dt * 3);
+      c.jumpY += (0 - c.jumpY) * Math.min(1, dt * 8);
+      c.blush = Math.max(0, c.blush - dt * 0.35);
+
+      if (state.mode === 'busy' && !isSalonLocked()) {
+        const drain = c.kind === 'grumpy' ? 0.024 : 0.017;
+        c.patience -= drain * dt;
+        if (c.patience <= 0) {
+          addSpeech(995, 200, 'Gotta dash to Santa’s workshop! ⏰', '#ffe5ec', 2.2);
+          spawnCustomer();
+        }
+      }
+    }
+  }
+
+  // =========================================================================
+  // 10. DRAWING HELPERS (Cozy Storybook Cabin, Bears, Elves, Wolf & Cookies!)
+  // =========================================================================
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+  }
+
+  function drawCookieShapePath(cx, cy, r, shape) {
+    ctx.beginPath();
+    if (shape === 'circle') {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    } else if (shape === 'heart') {
+      const s = r * 0.95;
+      ctx.moveTo(cx, cy + s * 0.85);
+      ctx.bezierCurveTo(cx - s * 1.4, cy + s * 0.05, cx - s * 0.95, cy - s * 1.05, cx, cy - s * 0.35);
+      ctx.bezierCurveTo(cx + s * 0.95, cy - s * 1.05, cx + s * 1.4, cy + s * 0.05, cx, cy + s * 0.85);
+    } else if (shape === 'tree') {
+      ctx.moveTo(cx, cy - r * 1.05);
+      ctx.lineTo(cx + r * 0.55, cy - r * 0.25);
+      ctx.lineTo(cx + r * 0.3, cy - r * 0.25);
+      ctx.lineTo(cx + r * 0.85, cy + r * 0.55);
+      ctx.lineTo(cx + r * 0.2, cy + r * 0.55);
+      ctx.lineTo(cx + r * 0.2, cy + r * 0.95);
+      ctx.lineTo(cx - r * 0.2, cy + r * 0.95);
+      ctx.lineTo(cx - r * 0.2, cy + r * 0.55);
+      ctx.lineTo(cx - r * 0.85, cy + r * 0.55);
+      ctx.lineTo(cx - r * 0.3, cy - r * 0.25);
+      ctx.lineTo(cx - r * 0.55, cy - r * 0.25);
+      ctx.closePath();
+    } else {
+      // Star
+      for (let i = 0; i < 10; i++) {
+        const rad = i % 2 === 0 ? r * 1.05 : r * 0.45;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = cx + Math.cos(a) * rad;
+        const py = cy + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    }
+  }
+
+  function drawCookie(cookie, cx, cy, r) {
+    ctx.save();
+    let fill = '#f2cc8f'; // raw
+    let stroke = '#d4a373';
+    if (cookie.state === 'baking') { fill = '#e0a96d'; stroke = '#b07d4f'; }
+    else if (cookie.state === 'golden') { fill = '#d48c46'; stroke = '#9c5c22'; }
+    else if (cookie.state === 'hot') { fill = '#c8732d'; stroke = '#7f3b0d'; }
+    else if (cookie.state === 'burnt') { fill = '#353535'; stroke = '#1a1a1a'; }
+
+    drawCookieShapePath(cx, cy, r, cookie.shape);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Clip frosting strokes & sprinkles inside cookie shape!
+    ctx.clip();
+    const scale = r / 48;
+    for (const st of cookie.frostingStrokes) {
+      if (st.pts.length < 1) continue;
+      ctx.beginPath();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 8 * scale;
+      ctx.strokeStyle = st.color;
+      ctx.moveTo(cx + st.pts[0].x * scale, cy + st.pts[0].y * scale);
+      if (st.pts.length === 1) {
+        ctx.lineTo(cx + st.pts[0].x * scale + 0.1, cy + st.pts[0].y * scale);
+      } else {
+        for (let i = 1; i < st.pts.length; i++) {
+          ctx.lineTo(cx + st.pts[i].x * scale, cy + st.pts[i].y * scale);
+        }
+      }
+      ctx.stroke();
+    }
+    for (const sp of cookie.sprinkles) {
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(cx + sp.x * scale, cy + sp.y * scale, 3.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (cookie.state === 'burnt') {
+      // Silly grumpy coal eyes!
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.25, cy - r * 0.1, r * 0.1, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.25, cy - r * 0.1, r * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBear(x, y, scale, role, anim = 0, shocked = false) {
+    ctx.save();
+    ctx.translate(x, y - Math.sin(anim * Math.PI) * 10);
+    ctx.scale(scale, scale);
+
+    // Shocked marshmallow puff aura!
+    if (shocked) {
+      ctx.fillStyle = '#d4a373';
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 44, -10 + Math.sin(a) * 44, 24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Ears
+    const fur = role === 'mama' ? '#9c6644' : role === 'papa' ? '#7f5539' : '#b08968';
+    ctx.fillStyle = fur;
+    ctx.beginPath();
+    ctx.arc(-28, -38, 14, 0, Math.PI * 2);
+    ctx.arc(28, -38, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e6ccb2';
+    ctx.beginPath();
+    ctx.arc(-28, -38, 7, 0, Math.PI * 2);
+    ctx.arc(28, -38, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Body
+    ctx.fillStyle = fur;
+    roundRect(-36, 12, 72, 60, 24);
+    ctx.fill();
+
+    // Apron
+    ctx.fillStyle = role === 'mama' ? '#e63946' : '#f8f9fa';
+    roundRect(-24, 22, 48, 48, 12);
+    ctx.fill();
+
+    // Head
+    ctx.fillStyle = fur;
+    ctx.beginPath();
+    ctx.arc(0, -10, 36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Snout
+    ctx.fillStyle = '#ede0d4';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Nose & Smile
+    ctx.fillStyle = '#3d251e';
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 6, 4.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#3d251e';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 3, 6, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+
+    // Eyes
+    ctx.fillStyle = '#1b120e';
+    const eyeR = shocked ? 5.5 : 4;
+    ctx.beginPath();
+    ctx.arc(-13, -15, eyeR, 0, Math.PI * 2);
+    ctx.arc(13, -15, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Accessories
+    if (role === 'mama') {
+      // Chef hat
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, -56, 20, 0, Math.PI * 2);
+      ctx.arc(-14, -50, 12, 0, Math.PI * 2);
+      ctx.arc(14, -50, 12, 0, Math.PI * 2);
+      ctx.fill();
+      roundRect(-20, -45, 40, 12, 4);
+      ctx.fill();
+    } else if (role === 'papa') {
+      // Red bow tie
+      ctx.fillStyle = '#d62828';
+      ctx.beginPath();
+      ctx.moveTo(0, 24); ctx.lineTo(-14, 17); ctx.lineTo(-14, 31); ctx.closePath();
+      ctx.moveTo(0, 24); ctx.lineTo(14, 17); ctx.lineTo(14, 31); ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawHairShape(cx, cy, style, len, colorHex, sideways) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (sideways) ctx.rotate(0.42);
+
+    let fill = colorHex;
+    if (colorHex === 'rainbow') {
+      const grad = ctx.createLinearGradient(-50, -80, 50, 20);
+      grad.addColorStop(0, '#ff595e');
+      grad.addColorStop(0.25, '#ffca3a');
+      grad.addColorStop(0.5, '#8ac926');
+      grad.addColorStop(0.75, '#1982c4');
+      grad.addColorStop(1, '#c77dff');
+      fill = grad;
+    }
+
+    if (len <= 0.17 || style === 'bald') {
+      // Shiny Walnut highlight!
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath();
+      ctx.ellipse(-12, -26, 10, 5, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = 2.5;
+    const h = 38 * len;
+
+    if (style === 'beehive') {
+      for (let i = 0; i < 4; i++) {
+        const w = 44 - i * 6;
+        const y = -28 - i * (h * 0.28);
+        ctx.beginPath();
+        ctx.ellipse(0, y, w, 18 + len * 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (style === 'spiky') {
+      ctx.beginPath();
+      ctx.moveTo(-40, -10);
+      const spikes = 7;
+      for (let i = 0; i <= spikes; i++) {
+        const sx = -40 + (i / spikes) * 80;
+        const sy = i % 2 === 0 ? -25 : -42 - h * 0.9;
+        ctx.lineTo(sx, sy);
+      }
+      ctx.lineTo(40, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (style === 'curly') {
+      for (let i = 0; i < 9; i++) {
+        const a = -Math.PI * 0.95 + (i / 8) * Math.PI * 0.9;
+        const r = 34 + len * 12;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r, -15 + Math.sin(a) * r, 16 + len * 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    } else if (style === 'bob') {
+      ctx.beginPath();
+      ctx.arc(0, -15, 42 + len * 10, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.lineTo(46, 15 + len * 12);
+      ctx.lineTo(-46, 15 + len * 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Messy wild hair
+      for (let i = 0; i < 8; i++) {
+        const a = -Math.PI + (i / 7) * Math.PI;
+        const rx = Math.cos(a) * (36 + len * 14);
+        const ry = -16 + Math.sin(a) * (34 + len * 16);
+        ctx.beginPath();
+        ctx.ellipse(rx, ry, 20, 14 + len * 5, a, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawHairClip(cx, cy, clipId) {
+    if (!clipId) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (clipId === 'antlers') {
+      ctx.strokeStyle = '#6f4518';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s * 20, 0);
+        ctx.lineTo(s * 34, -34);
+        ctx.moveTo(s * 27, -18);
+        ctx.lineTo(s * 16, -32);
+        ctx.stroke();
+      }
+    } else if (clipId === 'bells') {
+      for (const s of [-22, 22]) {
+        ctx.fillStyle = '#ffd166';
+        ctx.beginPath();
+        ctx.arc(s, -6, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#b07d19';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    } else if (clipId === 'star') {
+      ctx.fillStyle = '#ffd166';
+      drawCookieShapePath(22, -12, 16, 'star');
+      ctx.fill();
+      ctx.strokeStyle = '#e09f3e';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (clipId === 'bow') {
+      ctx.fillStyle = '#e63946';
+      ctx.beginPath();
+      ctx.moveTo(0, -8); ctx.lineTo(-22, -20); ctx.lineTo(-22, 4); ctx.closePath();
+      ctx.moveTo(0, -8); ctx.lineTo(22, -20); ctx.lineTo(22, 4); ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -8, 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (clipId === 'glitter') {
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 6; i++) {
+        drawCookieShapePath(-35 + i * 14, -10 - (i % 2) * 14, 7, 'star');
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawCustomer(c) {
+    if (!c) return;
+    const baseX = 995 + c.enterAnim * 180;
+    const baseY = 335 + c.jumpY;
+
+    ctx.save();
+
+    // If Tilly & Dot Sister Duo: Dot sits on 3 stacked cookie tins in the chair, Tilly towers next to her!
+    if (c.kind === 'sisters') {
+      // Tall Tilly standing right next to chair!
+      ctx.save();
+      ctx.translate(baseX - 92, baseY - 25);
+      // Tilly tall body
+      ctx.fillStyle = '#e63946';
+      roundRect(-24, -10, 48, 120, 16);
+      ctx.fill();
+      // Tilly head
+      ctx.fillStyle = '#ffd6b8';
+      ctx.beginPath();
+      ctx.arc(0, -34, 24, 0, Math.PI * 2);
+      ctx.fill();
+      // Tilly pointy elf ears
+      ctx.beginPath();
+      ctx.moveTo(-22, -36); ctx.lineTo(-36, -44); ctx.lineTo(-22, -26);
+      ctx.moveTo(22, -36); ctx.lineTo(36, -44); ctx.lineTo(22, -26);
+      ctx.fill();
+      // Tilly tall hat squished at top!
+      ctx.fillStyle = '#2a9d5c';
+      ctx.beginPath();
+      ctx.moveTo(-24, -52); ctx.lineTo(8, -110); ctx.lineTo(24, -52); ctx.closePath();
+      ctx.fill();
+      // Tilly smile
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.arc(-8, -36, 3, 0, Math.PI * 2);
+      ctx.arc(8, -36, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#222';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, -29, 7, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.stroke();
+      ctx.restore();
+
+      // Three stacked cookie tins under little Dot!
+      const tinColors = ['#e63946', '#2a9d5c', '#ffb703'];
+      for (let t = 0; t < 3; t++) {
+        ctx.fillStyle = tinColors[t];
+        roundRect(baseX - 38, baseY + 68 - t * 20, 76, 18, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    const headY = c.kind === 'sisters' ? baseY - 22 : baseY - 12;
+
+    // Customer Body
+    ctx.fillStyle = c.suit;
+    roundRect(baseX - 38, baseY + 25, 76, 72, 22);
+    ctx.fill();
+
+    // Small Good Wolf fluffy ears & scarf!
+    if (c.kind === 'wolf') {
+      ctx.fillStyle = '#8d99ae';
+      ctx.beginPath();
+      ctx.moveTo(baseX - 30, headY - 22); ctx.lineTo(baseX - 38, headY - 58); ctx.lineTo(baseX - 10, headY - 32);
+      ctx.moveTo(baseX + 30, headY - 22); ctx.lineTo(baseX + 38, headY - 58); ctx.lineTo(baseX + 10, headY - 32);
+      ctx.fill();
+    } else {
+      // Elf pointy ears!
+      ctx.fillStyle = c.skin;
+      ctx.beginPath();
+      ctx.moveTo(baseX - 34, headY); ctx.lineTo(baseX - 58, headY - 14); ctx.lineTo(baseX - 34, headY + 12);
+      ctx.moveTo(baseX + 34, headY); ctx.lineTo(baseX + 58, headY - 14); ctx.lineTo(baseX + 34, headY + 12);
+      ctx.fill();
+    }
+
+    // Head
+    ctx.fillStyle = c.kind === 'wolf' ? '#adb5bd' : c.skin;
+    ctx.beginPath();
+    ctx.arc(baseX, headY, 38, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair!
+    drawHairShape(baseX, headY, c.hairStyle, c.hairLength, c.hairColor, c.sideways);
+
+    // Clip!
+    drawHairClip(baseX, headY - 34 - c.hairLength * 22, c.clip);
+
+    // Wolf snout & cute glasses!
+    if (c.kind === 'wolf') {
+      ctx.fillStyle = '#edf2f4';
+      ctx.beginPath();
+      ctx.ellipse(baseX, headY + 10, 18, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2b2d42';
+      ctx.beginPath();
+      ctx.arc(baseX, headY + 4, 5, 0, Math.PI * 2);
+      ctx.fill();
+      // Glasses
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(baseX - 13, headY - 5, 9, 0, Math.PI * 2);
+      ctx.arc(baseX + 13, headY - 5, 9, 0, Math.PI * 2);
+      ctx.moveTo(baseX - 4, headY - 5);
+      ctx.lineTo(baseX + 4, headY - 5);
+      ctx.stroke();
+    }
+
+    // Eyes & Mouth
+    ctx.fillStyle = '#231917';
+    ctx.beginPath();
+    ctx.arc(baseX - 13, headY - 5, 4, 0, Math.PI * 2);
+    ctx.arc(baseX + 13, headY - 5, 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Blush
+    if (c.blush > 0.05) {
+      ctx.fillStyle = `rgba(255, 77, 109, ${c.blush * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(baseX - 22, headY + 8, 8, 0, Math.PI * 2);
+      ctx.arc(baseX + 22, headY + 8, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Grumpy eyebrows or smile
+    ctx.strokeStyle = '#231917';
+    ctx.lineWidth = 2.5;
+    if (c.kind === 'grumpy' && !c.fedCookie) {
+      ctx.beginPath();
+      ctx.moveTo(baseX - 20, headY - 14); ctx.lineTo(baseX - 7, headY - 10);
+      ctx.moveTo(baseX + 20, headY - 14); ctx.lineTo(baseX + 7, headY - 10);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(baseX, headY + 20, 8, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(baseX, headY + 11, 9, 0.1 * Math.PI, 0.9 * Math.PI);
+      ctx.stroke();
+    }
+
+    // Static Zaps or Dirt Tangles overlay
+    if (c.isStatic) {
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('⚡', baseX - 52, headY - 35);
+      ctx.fillText('⚡', baseX + 35, headY - 40);
+    } else if (c.dirt > 0.35) {
+      ctx.fillStyle = '#6c584c';
+      ctx.font = '18px sans-serif';
+      ctx.fillText('〰️', baseX - 30, headY - 40);
+    }
+
+    // Shampoo Foam Bubbles on head!
+    if (c.foam > 0.05) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.4 + c.foam * 0.5})`;
+      for (let i = 0; i < 9; i++) {
+        const bx = baseX - 32 + (i % 3) * 32;
+        const by = headY - 42 - Math.floor(i / 3) * 16;
+        ctx.beginPath();
+        ctx.arc(bx, by, 10 + c.foam * 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Customer Name Tag
+    ctx.fillStyle = 'rgba(40, 20, 12, 0.8)';
+    roundRect(baseX - 75, baseY + 100, 150, 26, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(c.name, baseX, baseY + 118);
+
+    ctx.restore();
+  }
+
+  function drawWhoopieCushion(x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#ff4d8d';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 32, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c9184a';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Nozzle
+    ctx.fillStyle = '#ff758f';
+    roundRect(22, -6, 16, 12, 4);
+    ctx.fill();
+    // Highlight
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(-8, -8, 12, 5, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 11. MAIN RENDERER
+  // =========================================================================
+  function render() {
+    ctx.save();
+    ctx.fillStyle = '#1c100b';
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+    ctx.translate(viewOffsetX, viewOffsetY);
+    ctx.scale(viewScale, viewScale);
+
+    // Clip to logical 1280x720
+    ctx.beginPath();
+    ctx.rect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.clip();
+
+    if (state.screen === 'menu') {
+      renderMenu();
+    } else {
+      renderCabinGameplay();
+      if (state.screen === 'relayPause') renderRelayModal();
+      else if (state.screen === 'dayEnd') renderDayEndModal();
+      else if (state.screen === 'polaroid') renderPolaroidModal();
+      if (state.showHelp) renderHelpOverlay();
+    }
+
+    ctx.restore();
+  }
+
+  function renderMenu() {
+    // Cozy snowy night background
+    const bg = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+    bg.addColorStop(0, '#1d3557');
+    bg.addColorStop(0.65, '#457b9d');
+    bg.addColorStop(1, '#f1faee');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Snowflakes
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (const s of state.snowflakes) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wooden Banner Card
+    ctx.fillStyle = '#5c3317';
+    roundRect(180, 42, 920, 170, 32);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 46px sans-serif';
+    ctx.fillText('🐻 Bramble & Butter 🍪', 640, 108);
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('North Pole Bear Bakery & Elf Hair Salon!', 640, 150);
+    ctx.fillStyle = '#d8f3dc';
+    ctx.font = '18px sans-serif';
+    ctx.fillText('Featuring Tilly & Dot, Small Good Wolf & the Whoopie Cushion!', 640, 186);
+
+    // Bears peeking on sides
+    drawBear(110, 430, 1.35, 'mama', 0);
+    drawBear(1170, 430, 1.35, 'papa', 0);
+
+    // Play Style Toggle (Family Co-Op vs Pass & Play Relay)
+    const coopActive = state.playStyle === 'coop';
+    ctx.fillStyle = coopActive ? '#2a9d5c' : '#3d251e';
+    roundRect(355, 245, 275, 58, 18);
+    ctx.fill();
+    ctx.strokeStyle = coopActive ? '#ffd166' : '#8d6e63';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('🙌 Side-by-Side Co-Op', 492, 281);
+
+    ctx.fillStyle = !coopActive ? '#2a9d5c' : '#3d251e';
+    roundRect(650, 245, 275, 58, 18);
+    ctx.fill();
+    ctx.strokeStyle = !coopActive ? '#ffd166' : '#8d6e63';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('🔄 Pass & Play Relay', 787, 281);
+
+    // Mode A: Busy Shop
+    ctx.fillStyle = '#d62828';
+    roundRect(260, 345, 360, 185, 26);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('⏰ Busy Shop', 440, 405);
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#ffe5ec';
+    ctx.fillText('90-Second Silly Shifts!', 440, 445);
+    ctx.fillText('Bake cookies & match elf styles', 440, 475);
+    ctx.fillText('for Golden Pinecones! 🌰', 440, 503);
+
+    // Mode B: Goof-Off Sandbox
+    ctx.fillStyle = '#457b9d';
+    roundRect(660, 345, 360, 185, 26);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('🤪 Goof-Off Mode', 840, 405);
+    ctx.font = '18px sans-serif';
+    ctx.fillStyle = '#e0fbfc';
+    ctx.fillText('No Timers! No Rules!', 840, 445);
+    ctx.fillText('Crazy hair, prank elves & snap', 840, 475);
+    ctx.fillText('a Cabin Polaroid Photo! 📸', 840, 503);
+
+    // Footer tip
+    ctx.fillStyle = '#3d251e';
+    roundRect(275, 575, 730, 82, 20);
+    ctx.fill();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('iPad Tip: Lay flat on the table! Left side = Bakery, Right side = Salon.', 640, 610);
+    ctx.font = '16px sans-serif';
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText('Both sides work at the exact same time with multi-touch!', 640, 638);
+  }
+
+  function renderCabinGameplay() {
+    // Warm Log Cabin Walls
+    ctx.fillStyle = '#7f4f24';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Left Bakery Wall (Warm Cream & Cinnamon)
+    ctx.fillStyle = '#faedcd';
+    roundRect(14, 72, 545, 635, 20);
+    ctx.fill();
+
+    // Right Salon Wall (Peppermint Mint)
+    ctx.fillStyle = '#e9f5db';
+    roundRect(721, 72, 545, 635, 20);
+    ctx.fill();
+
+    // Center Timber Divider & Window
+    ctx.fillStyle = '#582f0e';
+    ctx.fillRect(560, 72, 160, 635);
+
+    // Snowy Window at Top Center (x: 572, y: 82, w: 136, h: 126)
+    ctx.save();
+    roundRect(572, 82, 136, 126, 16);
+    ctx.fillStyle = '#1d3557';
+    ctx.fill();
+    ctx.clip();
+    ctx.fillStyle = '#fff';
+    for (const s of state.snowflakes) {
+      if (s.x > 560 && s.x < 720 && s.y < 220) {
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Rudolph Nose Fog Event!
+    if (state.rudolphFog > 0.02) {
+      ctx.fillStyle = `rgba(235, 248, 255, ${state.rudolphFog})`;
+      ctx.fillRect(572, 82, 136, 126);
+      // Glowing Red Nose pressed on glass!
+      ctx.fillStyle = `rgba(230, 57, 70, ${state.rudolphFog})`;
+      ctx.beginPath();
+      ctx.arc(640, 148, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(255,255,255,${state.rudolphFog * 0.6})`;
+      ctx.beginPath();
+      ctx.arc(632, 140, 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#d4a373';
+    ctx.lineWidth = 4;
+    roundRect(572, 82, 136, 126, 16);
+    ctx.stroke();
+
+    // ---------------- LEFT HALF: BAKERY ----------------
+    renderBakery();
+
+    // ---------------- CENTER: CUB HATCH & SNACK STAND ----------------
+    renderCenterPassThrough();
+
+    // ---------------- RIGHT HALF: SALON ----------------
+    renderSalon();
+
+    // ---------------- DRAGGED ITEMS (Follows any active finger!) ----------------
+    for (const ptr of state.pointers.values()) {
+      if (ptr.dragType === 'coolingCookie') {
+        const c = state.coolingRack[ptr.data.idx];
+        if (c) drawCookie(c, ptr.x, ptr.y, 44);
+      } else if (ptr.dragType === 'snackCookie') {
+        drawCookie(ptr.data.cookie, ptr.x, ptr.y, 32);
+      } else if (ptr.dragType === 'whoopie') {
+        drawWhoopieCushion(ptr.x, ptr.y, 1.15);
+      }
+    }
+
+    // ---------------- PARTICLES, BUBBLES & SPEECH ----------------
+    for (const pt of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life);
+      ctx.fillStyle = pt.color;
+      if (pt.shape === 'star') drawCookieShapePath(pt.x, pt.y, pt.r, 'star');
+      else { ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); }
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const b of state.bubbles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, b.life);
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = 'rgba(202, 240, 248, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Pass & Play Curtain if one side is resting
+    if (isBakeryLocked()) {
+      ctx.fillStyle = 'rgba(45, 22, 12, 0.72)';
+      roundRect(14, 72, 545, 635, 20);
+      ctx.fill();
+      ctx.fillStyle = '#fff3b0';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('☕ Mama Maple is resting!', 285, 360);
+      ctx.font = '18px sans-serif';
+      ctx.fillText('Stylist’s turn on the right!', 285, 395);
+    }
+    if (isSalonLocked()) {
+      ctx.fillStyle = 'rgba(45, 22, 12, 0.72)';
+      roundRect(721, 72, 545, 635, 20);
+      ctx.fill();
+      ctx.fillStyle = '#d8f3dc';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🧹 Papa Bramble is sweeping!', 995, 360);
+      ctx.font = '18px sans-serif';
+      ctx.fillText('Bake & send cookies first!', 995, 395);
+    }
+
+    // Speech Bubbles on top
+    for (const sp of state.speechQueue) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, sp.life * 2);
+      ctx.font = 'bold 16px sans-serif';
+      const tw = ctx.measureText(sp.text).width + 28;
+      ctx.fillStyle = sp.color;
+      roundRect(sp.x - tw / 2, sp.y - 20, tw, 36, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#582f0e';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.fillStyle = '#2b1810';
+      ctx.textAlign = 'center';
+      ctx.fillText(sp.text, sp.x, sp.y + 4);
+      ctx.restore();
+    }
+
+    // ---------------- TOP HUD BAR ----------------
+    renderHUD();
+  }
+
+  function renderBakery() {
+    // Mama Maple
+    drawBear(105, 195, 1.0, 'mama', state.mamaAnim);
+    ctx.fillStyle = '#582f0e';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Mama Maple', 105, 285);
+
+    // Cooling & Frosting Counter (Top Right of Bakery)
+    ctx.fillStyle = '#d4a373';
+    roundRect(195, 86, 350, 218, 18);
+    ctx.fill();
+    ctx.fillStyle = '#582f0e';
+    ctx.font = 'bold 15px sans-serif';
+    ctx.fillText('🎨 Finger-Paint Frosting! (Drag border to Send)', 370, 106);
+
+    for (let i = 0; i < 2; i++) {
+      const r = getCoolingCookieRect(i);
+      ctx.fillStyle = '#fff8e7';
+      roundRect(r.x, r.y, r.w, r.h, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#bc6c25';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      if (state.coolingRack[i]) {
+        drawCookie(state.coolingRack[i], r.cx, r.cy, 46);
+      } else {
+        ctx.fillStyle = '#cbb89d';
+        ctx.font = '13px sans-serif';
+        ctx.fillText('Empty Rack', r.cx, r.cy + 5);
+      }
+    }
+
+    // Sprinkles & Send Cookie buttons
+    ctx.fillStyle = '#ff70b8';
+    roundRect(205, 245, 155, 50, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 17px sans-serif';
+    ctx.fillText('✨ Sprinkles!', 282, 276);
+
+    ctx.fillStyle = '#2a9d5c';
+    roundRect(375, 245, 165, 50, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('Send Cookie ➡️', 457, 276);
+
+    // Wood-Fired Brick Oven (x: 28, y: 325, w: 265, h: 175)
+    ctx.fillStyle = '#9b2226';
+    roundRect(28, 325, 265, 175, 20);
+    ctx.fill();
+    ctx.strokeStyle = '#582f0e';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Oven Door Window
+    const ovenGlow = state.ovenSlots.some(Boolean) ? '#ff9f1c' : '#3d251e';
+    ctx.fillStyle = ovenGlow;
+    roundRect(48, 355, 225, 105, 14);
+    ctx.fill();
+
+    // Oven Slots inside
+    for (let i = 0; i < 2; i++) {
+      const c = state.ovenSlots[i];
+      const ox = 105 + i * 110;
+      const oy = 408;
+      if (c) {
+        drawCookie(c, ox, oy, 34);
+        // Progress bar
+        ctx.fillStyle = 'rgba(0,0,0,0.5)';
+        roundRect(ox - 34, oy + 36, 68, 10, 5);
+        ctx.fill();
+        ctx.fillStyle = c.state === 'burnt' ? '#333' : c.state === 'hot' ? '#ff4d6d' : c.state === 'golden' ? '#8ac926' : '#ffd166';
+        roundRect(ox - 34, oy + 36, Math.min(68, c.bakeProgress * 58), 10, 5);
+        ctx.fill();
+      }
+    }
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('🔥 OVEN (Tap to Take Out!)', 160, 346);
+
+    // Small Good Wolf Cooling Cameo!
+    if (state.wolfPresent) {
+      ctx.save();
+      const wy = 405 - Math.sin(state.wolfBounce * Math.PI) * 15;
+      ctx.fillStyle = '#8d99ae';
+      // Ears
+      ctx.beginPath();
+      ctx.moveTo(330, wy - 25); ctx.lineTo(324, wy - 56); ctx.lineTo(348, wy - 35);
+      ctx.moveTo(380, wy - 25); ctx.lineTo(386, wy - 56); ctx.lineTo(362, wy - 35);
+      ctx.fill();
+      // Head
+      ctx.fillStyle = '#adb5bd';
+      ctx.beginPath();
+      ctx.arc(355, wy - 10, 30, 0, Math.PI * 2);
+      ctx.fill();
+      // Cute Scarf
+      ctx.fillStyle = '#e63946';
+      roundRect(330, wy + 15, 50, 22, 8);
+      ctx.fill();
+      // Glasses + Eyes
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.arc(345, wy - 14, 3.5, 0, Math.PI * 2);
+      ctx.arc(365, wy - 14, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(345, wy - 14, 7, 0, Math.PI * 2);
+      ctx.arc(365, wy - 14, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#023e8a';
+      roundRect(305, wy + 40, 102, 26, 10);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText('Tap Wolf: Cool!', 356, wy + 57);
+      ctx.restore();
+    }
+
+    // Cozy Fireplace (for Burnt Coal Cookies!)
+    ctx.fillStyle = '#6c757d';
+    roundRect(425, 325, 120, 175, 16);
+    ctx.fill();
+    ctx.fillStyle = '#2b1810';
+    roundRect(442, 375, 86, 110, 12);
+    ctx.fill();
+    // Flames
+    const fScale = state.fireplaceBoost > 0 ? 1.25 : 1.0;
+    ctx.fillStyle = state.fireplaceBoost > 0 ? '#4cc9f0' : '#ff7b00';
+    ctx.beginPath();
+    ctx.moveTo(455, 480);
+    ctx.quadraticCurveTo(485, 410 - 25 * fScale, 515, 480);
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(468, 480);
+    ctx.quadraticCurveTo(485, 435 - 15 * fScale, 502, 480);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('Toss Burnt', 485, 348);
+    ctx.fillText('Cookies Here!', 485, 364);
+
+    // Dough Prep Tray (2 raw slots)
+    ctx.fillStyle = '#e6ccb2';
+    roundRect(28, 515, 205, 82, 16);
+    ctx.fill();
+    for (let i = 0; i < 2; i++) {
+      ctx.fillStyle = '#fff8e7';
+      ctx.beginPath();
+      ctx.arc(80 + i * 100, 556, 34, 0, Math.PI * 2);
+      ctx.fill();
+      if (state.doughSlots[i]) drawCookie(state.doughSlots[i], 80 + i * 100, 556, 30);
+    }
+
+    // BAKE! Button
+    ctx.fillStyle = '#e85d04';
+    roundRect(245, 515, 150, 78, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('BAKE! 🔥', 320, 563);
+
+    // Shape Stamps Row (Circle, Heart, Tree, Star)
+    for (let i = 0; i < COOKIE_SHAPES.length; i++) {
+      const sh = COOKIE_SHAPES[i];
+      const bx = 30 + i * 95;
+      ctx.fillStyle = '#bc6c25';
+      roundRect(bx, 610, 86, 80, 16);
+      ctx.fill();
+      ctx.strokeStyle = '#fff8e7';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      // Draw mini shape icon
+      ctx.fillStyle = '#f4d58d';
+      drawCookieShapePath(bx + 43, 642, 20, sh.id);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText(sh.label, bx + 43, 681);
+    }
+
+    // Frosting Swatches (Right column bottom-left)
+    for (let i = 0; i < FROSTING_COLORS.length; i++) {
+      const fc = FROSTING_COLORS[i];
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const sx = 415 + col * 64;
+      const sy = 515 + row * 58;
+      if (fc.hex === 'rainbow') {
+        const g = ctx.createLinearGradient(sx, sy, sx + 56, sy + 50);
+        g.addColorStop(0, '#ff595e'); g.addColorStop(0.5, '#ffca3a'); g.addColorStop(1, '#1982c4');
+        ctx.fillStyle = g;
+      } else {
+        ctx.fillStyle = fc.hex;
+      }
+      roundRect(sx, sy, 56, 50, 12);
+      ctx.fill();
+      const sel = state.selectedFrostColor.id === fc.id;
+      ctx.strokeStyle = sel ? '#1b120e' : '#bc6c25';
+      ctx.lineWidth = sel ? 5 : 2;
+      ctx.stroke();
+    }
+  }
+
+  function renderCenterPassThrough() {
+    // Cub Express Banner
+    ctx.fillStyle = '#d4a373';
+    roundRect(574, 224, 132, 165, 16);
+    ctx.fill();
+    ctx.fillStyle = '#3d251e';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🐻 Cub Express', 640, 246);
+
+    // Bear Cub Pip & Honey running animation!
+    const cubX = 640 + Math.sin(state.cubRunAnim * Math.PI * 2) * 26;
+    drawBear(cubX, 322, 0.55, 'cub', state.cubRunAnim);
+    ctx.fillStyle = '#3d251e';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('Pip & Honey', 640, 375);
+
+    // Sliding Cookies in flight!
+    for (const sc of state.slidingCookies) {
+      const cx = sc.fromX + (640 - sc.fromX) * sc.progress;
+      const cy = sc.fromY + (495 - sc.fromY) * sc.progress;
+      drawCookie(sc.cookie, cx, cy, 32);
+    }
+
+    // Salon Snack Stand (Drag cookies to customer!)
+    ctx.fillStyle = '#bc6c25';
+    roundRect(574, 415, 132, 282, 18);
+    ctx.fill();
+    ctx.fillStyle = '#fff8e7';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('🍪 Snack Stand', 640, 440);
+    ctx.font = '12px sans-serif';
+    ctx.fillText('Drag to Customer!', 640, 458);
+
+    for (let i = 0; i < 4; i++) {
+      const sp = getSnackCookiePos(i);
+      ctx.fillStyle = 'rgba(255,248,231,0.35)';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+      if (state.snackStand[i]) {
+        drawCookie(state.snackStand[i], sp.x, sp.y, 22);
+      }
+    }
+  }
+
+  function renderSalon() {
+    // Papa Bramble
+    drawBear(825, 325, 1.05, 'papa', state.papaAnim, state.papaShockTimer > 0);
+    ctx.fillStyle = '#2d4a22';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Papa Bramble', 825, 420);
+
+    // Barber Chair
+    ctx.fillStyle = '#b5179e';
+    roundRect(945, 365, 105, 80, 18);
+    ctx.fill();
+    ctx.fillStyle = '#6c757d';
+    ctx.fillRect(990, 445, 16, 40);
+    roundRect(960, 480, 76, 14, 6);
+    ctx.fill();
+
+    // Armed Whoopie Cushion on chair!
+    if (state.whoopieArmed) {
+      drawWhoopieCushion(995, 385, 0.85);
+    }
+
+    // Customer & Thought Bubble
+    if (state.customer) {
+      const c = state.customer;
+      drawCustomer(c);
+
+      // Thought Bubble (Top-Left of Salon)
+      ctx.fillStyle = '#ffffff';
+      roundRect(735, 84, 215, 142, 22);
+      ctx.fill();
+      ctx.strokeStyle = '#52b788';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#1b4332';
+      ctx.font = 'bold 14px sans-serif';
+      ctx.fillText('Wants Look + Cookie:', 842, 106);
+
+      // Mini target hair preview
+      ctx.save();
+      ctx.fillStyle = '#ffd6b8';
+      ctx.beginPath();
+      ctx.arc(792, 164, 18, 0, Math.PI * 2);
+      ctx.fill();
+      drawHairShape(792, 164, c.reqStyle, c.reqStyle === 'beehive' ? 1.5 : 0.9, c.reqColor.hex, false);
+      drawHairClip(792, 134, c.reqClip);
+      ctx.restore();
+
+      // Plus sign
+      ctx.fillStyle = '#2d6a4f';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText('+', 845, 168);
+
+      // Mini target cookie shape
+      ctx.fillStyle = '#d48c46';
+      drawCookieShapePath(896, 162, 24, c.reqCookie);
+      ctx.fill();
+      ctx.strokeStyle = '#7f3b0d';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Patience bar (Busy Shop only)
+      if (state.mode === 'busy') {
+        ctx.fillStyle = '#d8f3dc';
+        roundRect(752, 204, 180, 14, 7);
+        ctx.fill();
+        ctx.fillStyle = c.patience > 0.45 ? '#2a9d5c' : '#e63946';
+        roundRect(752, 204, Math.max(8, 180 * c.patience), 14, 7);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#40916c';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText('🤪 Goof-Off: Anything Goes!', 842, 216);
+      }
+    }
+
+    // Whoopie Cushion Prank Shelf (x: 745, y: 495, w: 155, h: 95)
+    ctx.fillStyle = '#fff0f6';
+    roundRect(745, 495, 155, 95, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#ff4d8d';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    drawWhoopieCushion(822, 535, 1 + state.whoopieBounce * 0.2);
+    ctx.fillStyle = '#c9184a';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText('Drag to Chair / Tap!', 822, 578);
+
+    // FINISH LOOK! ✨ Button
+    ctx.fillStyle = '#2a9d5c';
+    roundRect(745, 605, 165, 80, 20);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('ALL DONE! ✨', 827, 653);
+
+    // Salon Tool Rack (Right Edge)
+    const tools = [
+      { id: 'shampoo', icon: '🫧', label: 'Scrub' },
+      { id: 'scissors', icon: '✂️', label: 'Snip' },
+      { id: 'grow', icon: '🧪', label: 'Grow' },
+      { id: 'dye', icon: '🎨', label: 'Dye' },
+      { id: 'dryer', icon: '💨', label: 'Dry' },
+      { id: 'clips', icon: '🎀', label: 'Clips' }
+    ];
+    for (let i = 0; i < tools.length; i++) {
+      const t = tools[i];
+      const ty = 86 + i * 98;
+      const active = state.activeTool === t.id;
+      ctx.fillStyle = active ? '#ffd166' : '#52b788';
+      roundRect(1142, ty, 116, 86, 18);
+      ctx.fill();
+      ctx.strokeStyle = active ? '#d62828' : '#1b4332';
+      ctx.lineWidth = active ? 4 : 2.5;
+      ctx.stroke();
+      ctx.fillStyle = active ? '#1b120e' : '#ffffff';
+      ctx.font = '28px sans-serif';
+      ctx.fillText(t.icon, 1200, ty + 42);
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(t.label, 1200, ty + 70);
+    }
+
+    // Sub-palette at Bottom Right (Dye Colors or Clips!)
+    if (state.activeTool === 'dye') {
+      for (let i = 0; i < HAIR_COLORS.length; i++) {
+        const hc = HAIR_COLORS[i];
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const cx = 930 + col * 66;
+        const cy = 602 + row * 45;
+        if (hc.hex === 'rainbow') {
+          const g = ctx.createLinearGradient(cx, cy, cx + 58, cy + 40);
+          g.addColorStop(0, '#ff595e'); g.addColorStop(0.5, '#ffca3a'); g.addColorStop(1, '#1982c4');
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = hc.hex;
+        }
+        roundRect(cx, cy, 58, 40, 10);
+        ctx.fill();
+        ctx.strokeStyle = state.selectedHairColor.id === hc.id ? '#111' : '#fff';
+        ctx.lineWidth = state.selectedHairColor.id === hc.id ? 4 : 2;
+        ctx.stroke();
+      }
+    } else if (state.activeTool === 'clips') {
+      for (let i = 0; i < CLIPS.length; i++) {
+        const cl = CLIPS[i];
+        const col = i % 3;
+        const row = Math.floor(i / 3);
+        const cx = 925 + col * 68;
+        const cy = 602 + row * 45;
+        ctx.fillStyle = state.selectedClipIdx === i ? '#ffd166' : '#ffffff';
+        roundRect(cx, cy, 62, 40, 10);
+        ctx.fill();
+        ctx.strokeStyle = '#1b4332';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#1b4332';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.fillText(cl.label, cx + 31, cy + 25);
+      }
+    } else {
+      ctx.fillStyle = 'rgba(27,67,50,0.12)';
+      roundRect(925, 602, 200, 82, 14);
+      ctx.fill();
+      ctx.fillStyle = '#1b4332';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.fillText('Rub or Swipe Head!', 1025, 638);
+      ctx.font = '13px sans-serif';
+      ctx.fillText('Tap 🎨 or 🎀 for colors & clips', 1025, 664);
+    }
+  }
+
+  function renderHUD() {
+    ctx.fillStyle = '#3d251e';
+    ctx.fillRect(0, 0, LOGICAL_W, 64);
+
+    // Menu button
+    ctx.fillStyle = '#bc6c25';
+    roundRect(16, 12, 110, 44, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🏠 Menu', 71, 40);
+
+    // Mode & Day / Timer
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffd166';
+    ctx.font = 'bold 20px sans-serif';
+    if (state.mode === 'busy') {
+      const theme = DAY_THEMES[(state.day - 1) % DAY_THEMES.length];
+      ctx.fillText(`${theme.title}`, 145, 39);
+      // Timer Pill
+      ctx.fillStyle = state.timeLeft < 15 ? '#e63946' : '#2a9d5c';
+      roundRect(570, 12, 130, 44, 14);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.fillText(`⏰ ${Math.ceil(state.timeLeft)}s`, 635, 42);
+    } else {
+      ctx.fillText('🤪 Goof-Off Sandbox Mode', 145, 39);
+    }
+
+    // Score
+    ctx.fillStyle = '#582f0e';
+    roundRect(715, 12, 140, 44, 14);
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText(`🌰 ${state.score}`, 785, 42);
+
+    // Sandbox Polaroid 📸 Button
+    if (state.mode === 'sandbox') {
+      ctx.fillStyle = '#e63946';
+      roundRect(870, 12, 155, 44, 14);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 18px sans-serif';
+      ctx.fillText('📸 Polaroid!', 947, 40);
+    } else if (state.playStyle === 'relay' && state.relayTurn === 'baker') {
+      ctx.fillStyle = '#ff9f1c';
+      roundRect(865, 12, 225, 44, 14);
+      ctx.fill();
+      ctx.fillStyle = '#1b120e';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('Pass to Stylist! 🔔', 977, 40);
+    }
+
+    // Mute & Help
+    ctx.fillStyle = SFX.isMuted() ? '#6c757d' : '#2a9d5c';
+    roundRect(1155, 12, 52, 44, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = '22px sans-serif';
+    ctx.fillText(SFX.isMuted() ? '🔇' : '🔊', 1181, 42);
+
+    ctx.fillStyle = '#457b9d';
+    roundRect(1214, 12, 50, 44, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('?', 1239, 42);
+  }
+
+  function renderRelayModal() {
+    ctx.fillStyle = 'rgba(20, 10, 5, 0.82)';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.fillStyle = '#fff8e7';
+    roundRect(310, 175, 660, 380, 30);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#582f0e';
+    ctx.font = 'bold 38px sans-serif';
+    const nextWho = state.relayTurn === 'baker' ? '🍪 PASS iPAD TO THE BAKER!' : '✂️ PASS iPAD TO THE STYLIST!';
+    ctx.fillText(nextWho, 640, 265);
+    ctx.font = '22px sans-serif';
+    ctx.fillStyle = '#7f4f24';
+    const desc = state.relayTurn === 'baker'
+      ? 'Bake & frost cookies, then send them across!'
+      : 'Style 2 elves and feed them those yummy cookies!';
+    ctx.fillText(desc, 640, 330);
+
+    ctx.fillStyle = '#2a9d5c';
+    roundRect(380, 420, 520, 100, 24);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText('TAP TO START TURN! 🎉', 640, 480);
+  }
+
+  function renderDayEndModal() {
+    ctx.fillStyle = 'rgba(20, 10, 5, 0.82)';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.fillStyle = '#fff8e7';
+    roundRect(310, 150, 660, 420, 30);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d62828';
+    ctx.font = 'bold 42px sans-serif';
+    ctx.fillText(`🎄 Day ${state.day} Complete! 🎄`, 640, 235);
+
+    ctx.fillStyle = '#582f0e';
+    ctx.font = 'bold 28px sans-serif';
+    ctx.fillText(`Customers Happy: ${state.customersServed}`, 640, 305);
+    ctx.fillText(`Golden Pinecones: ${state.score} 🌰`, 640, 355);
+
+    ctx.fillStyle = '#2a9d5c';
+    roundRect(390, 440, 230, 82, 20);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('Next Day! ➡️', 505, 490);
+
+    ctx.fillStyle = '#457b9d';
+    roundRect(660, 440, 230, 82, 20);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText('🏠 Main Menu', 775, 490);
+  }
+
+  function renderPolaroidModal() {
+    ctx.fillStyle = 'rgba(15, 8, 4, 0.86)';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+    // Polaroid Frame
+    ctx.fillStyle = '#ffffff';
+    roundRect(360, 50, 560, 520, 14);
+    ctx.fill();
+
+    // Inner Photo Backdrop
+    ctx.save();
+    roundRect(392, 80, 496, 380, 8);
+    ctx.fillStyle = '#d8f3dc';
+    ctx.fill();
+    ctx.clip();
+
+    // Bear family photobombing!
+    drawBear(475, 360, 0.95, 'mama', 0);
+    drawBear(805, 360, 0.95, 'papa', 0, state.papaShockTimer > 0);
+    drawBear(550, 410, 0.55, 'cub', 0);
+    drawBear(730, 410, 0.55, 'cub', 0);
+
+    // Customer right in the center of the Polaroid!
+    if (state.customer) {
+      ctx.save();
+      ctx.translate(640 - 995, 290 - 335);
+      drawCustomer(state.customer);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Handwritten Polaroid Caption
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#2b1810';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(state.polaroidCaption, 640, 522);
+
+    ctx.fillStyle = '#2a9d5c';
+    roundRect(490, 585, 300, 70, 20);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText('Keep Playing! 🎉', 640, 628);
+  }
+
+  function renderHelpOverlay() {
+    ctx.fillStyle = 'rgba(15, 8, 4, 0.85)';
+    ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+    ctx.fillStyle = '#fff8e7';
+    roundRect(180, 95, 920, 530, 28);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d62828';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.fillText('How to Play Bramble & Butter', 640, 155);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#3d251e';
+    ctx.font = 'bold 20px sans-serif';
+    const lines = [
+      '🍪 LEFT SIDE (Bakery): Tap Circle/Heart/Tree/Star stamps -> BAKE! -> Tap Oven.',
+      '🎨 Finger-paint frosting right onto cookies, add Sprinkles, & tap Send Cookie ➡️!',
+      '🐺 Small Good Wolf: Tap him when cookies get hot to gently cool them!',
+      '✂️ RIGHT SIDE (Salon): Pick Scrub 🫧, Snip ✂️, Grow 🧪, Dye 🎨, Dry 💨, Clips 🎀.',
+      '💨 Whoopie Cushion: Drag it onto the chair before or during a haircut for a prank!',
+      '🍪 Drag cookies from the center Snack Stand into your customer’s mouth!',
+      '🌟 Tap anywhere to close this guide!'
+    ];
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], 235, 220 + i * 54);
+    }
+  }
+
+  // =========================================================================
+  // 12. GAME LOOP START
+  // =========================================================================
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
